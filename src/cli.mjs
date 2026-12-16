@@ -15,6 +15,7 @@ const help = 'Hecue ' + version + '\n' + [
   'Search your coding conversations across tools and devices.',
   '',
   '  hecue demo                              Explore synthetic chats at http://127.0.0.1:47821',
+  '  hecue demo-sync                         Try encrypted sync and MCP on two simulated devices',
   '  hecue init --device "Studio Mac"        Name future messages on this device',
   '  hecue import SOURCE FILE --project P    Import a file or directory [--dry-run | --watch]',
   '  hecue hook SOURCE --project P           Read one lifecycle hook from stdin',
@@ -97,6 +98,11 @@ async function main() {
   isHook = cmd === 'hook';
   if (o.version) return console.log(version);
   if (o.help || !cmd || cmd === 'help') return console.log(help);
+  if (cmd === 'demo-sync') {
+    if (arg !== undefined || Object.keys(o).length) throw new Error('demo-sync takes no arguments or options');
+    await import('../examples/two-devices.mjs');
+    return;
+  }
   const allowed = {
     init: ['device'], serve: ['port','demo'], demo: ['port'], import: ['project','dry-run','watch','interval'],
     hook: ['project'], search: ['project','source','device','limit','json','demo'],

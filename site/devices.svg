@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 640 425" width="640" height="425" fill="none" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <style>
+      @keyframes travel { to { stroke-dashoffset: -320 } }
+      .he-packets { animation: travel 9s linear infinite }
+      @media (prefers-reduced-motion: reduce) { .he-packets { animation: none } }
+    </style>
+    <linearGradient id="he-ivory" x2=".45" y2="1">
+      <stop stop-color="#fffef5"/><stop offset="1" stop-color="#daf0e7"/>
+    </linearGradient>
+    <linearGradient id="he-metal" x2=".77" y2=".7">
+      <stop stop-color="#a6d9c8"/><stop offset=".38" stop-color="#e0f7e8"/><stop offset="1" stop-color="#aedfd2"/>
+    </linearGradient>
+    <linearGradient id="he-edge" x2="1" y2=".2">
+      <stop stop-color="#63a69b"/><stop offset=".27" stop-color="#a8dbcf"/>
+      <stop offset=".32" stop-color="#83b8ac"/><stop offset=".88" stop-color="#caebd8"/><stop offset="1" stop-color="#85bfae"/>
+    </linearGradient>
+    <linearGradient id="he-glass" x2=".9" y2=".7">
+      <stop stop-color="#103e3e"/><stop offset=".6" stop-color="#132e30"/><stop offset="1" stop-color="#134443"/>
+    </linearGradient>
+    <linearGradient id="he-tile" x1=".1" x2=".9" y2="1">
+      <stop stop-color="#12997d"/><stop offset=".5" stop-color="#097265"/><stop offset="1" stop-color="#044e48"/>
+    </linearGradient>
+    <linearGradient id="he-rim" x2=".15" y2="1">
+      <stop stop-color="#ceffea"/><stop offset=".65" stop-color="#64eabd"/><stop offset="1" stop-color="#2ad196"/>
+    </linearGradient>
+    <radialGradient id="he-shadow">
+      <stop stop-color="#0b5549" stop-opacity=".22"/><stop offset=".7" stop-color="#366a5d" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#8ec7a7" stop-opacity="0"/>
+    </radialGradient>
+    <g id="he-mark">
+      <path fill="#f3fffc" d="M8 11.5a3.5 3.5 0 0 1 7 0V16q0 1 1 1h4.25l-3 6H15v2.4c0 1.7-.86 3.28-2.29 4.2L8 32.65Z"/>
+      <path fill="#74edc1" transform="rotate(180 20 20)" d="M8 11.5a3.5 3.5 0 0 1 7 0V16q0 1 1 1h4.25l-3 6H15v2.4c0 1.7-.86 3.28-2.29 4.2L8 32.65Z"/>
+    </g>
+    <path id="he-route" d="M100 182C59 74 162 22 227 79S291 220 334 244s74-23 104-70"/>
+    <g id="he-cube" stroke="#0b5449" stroke-width="1.6">
+      <path fill="#8cf3c7" d="M0-12 13-5v13L0 15l-13-7V-5Z"/>
+      <path fill="#3de49f" d="m-13-5 13 7v13l-13-7Z"/>
+      <path fill="#11aa7a" d="M13-5 0 2v13l13-7Z"/>
+      <path stroke="#e2fff4" stroke-width="1.4" d="m-8-5 8-4 6 3"/>
+    </g>
+    <path id="he-flash" fill="#0b7965" d="M0-12C1-3 3-1 10 0 3 1 1 3 0 12-1 3-3 1-10 0-3-1-1-3 0-12"/>
+    <rect id="he-key" width="11.6" height="9" rx="1.7"/>
+    <g id="he-trio"><use xlink:href="#he-key"/><use xlink:href="#he-key" x="14"/><use xlink:href="#he-key" x="28"/></g>
+    <g id="he-row">
+      <use xlink:href="#he-trio"/><use xlink:href="#he-trio" x="42"/>
+      <use xlink:href="#he-trio" x="84"/><use xlink:href="#he-trio" x="126"/>
+    </g>
+    <g id="he-keys">
+      <g transform="scale(1 .62)"><use xlink:href="#he-row"/><use xlink:href="#he-key" x="168"/></g>
+      <g transform="translate(0 8)"><use xlink:href="#he-row"/><use xlink:href="#he-key" x="168"/></g>
+      <g transform="translate(0 19.5)"><rect width="19" height="9" rx="1.5"/><use xlink:href="#he-trio" x="21.5"/><use xlink:href="#he-trio" x="63.5"/><use xlink:href="#he-trio" x="105.5"/><use xlink:href="#he-key" x="147.5"/><rect x="161.5" width="18" height="9" rx="1.5"/></g>
+      <g transform="translate(0 31)"><rect width="23" height="9" rx="1.5"/><use xlink:href="#he-trio" x="25.5"/><use xlink:href="#he-trio" x="67.5"/><use xlink:href="#he-trio" x="109.5"/><rect x="151.5" width="28" height="9" rx="1.5"/></g>
+      <g transform="translate(0 42.5)"><rect width="30" height="9" rx="1.5"/><use xlink:href="#he-trio" x="32.5"/><use xlink:href="#he-trio" x="74.5"/><use xlink:href="#he-trio" x="116.5"/><rect x="158.5" width="21" height="9" rx="1.5"/></g>
+      <g transform="translate(0 54)"><use xlink:href="#he-trio"/><rect x="42" width="16" height="9" rx="1.5"/><rect x="60.5" width="68" height="9" rx="1.5"/><rect x="131" width="20" height="9" rx="1.5"/><use xlink:href="#he-key" x="154"/><use xlink:href="#he-key" x="168"/></g>
+    </g>
+    <g id="he-search" stroke-linecap="round">
+      <circle r="4"/><path d="m3 3 4 4"/>
+    </g>
+  </defs>
+
+  <!-- Contact shadows and the route joining the two machines. -->
+  <ellipse cx="468" cy="283" rx="162" ry="46" transform="rotate(12 468 283)" fill="url(#he-shadow)"/>
+  <ellipse cx="472" cy="356" rx="142" ry="38" transform="rotate(13 472 356)" fill="url(#he-shadow)"/>
+  <ellipse cx="185" cy="347" rx="197" ry="71" transform="rotate(-5 185 347)" fill="url(#he-shadow)"/>
+  <ellipse cx="296" cy="256" rx="51" ry="14" fill="url(#he-shadow)" opacity=".65"/>
+  <use xlink:href="#he-route" stroke="#239b7b" stroke-width="3" stroke-dasharray="1.4 8"/>
+  <use xlink:href="#he-route" class="he-packets" stroke="#13c085" stroke-width="6.5" stroke-dasharray="7 153"/>
+  <use xlink:href="#he-cube" transform="translate(112 82) rotate(-12) scale(.88)"/>
+  <use xlink:href="#he-cube" transform="translate(225 78) rotate(12) scale(.72)"/>
+  <use xlink:href="#he-cube" transform="translate(334 244) rotate(-10) scale(.78)"/>
+  <g transform="translate(166 56)">
+    <circle cy="2" r="15" fill="#64ddb0" stroke="#145d50" stroke-width="1.7"/>
+    <circle r="15" fill="#ccffe4" stroke="#145d50" stroke-width="1.7"/>
+    <path d="M-4-1v-3a4 4 0 0 1 8 0v3" stroke="#086753" stroke-width="2.4"/>
+    <rect x="-7" y="-2" width="14" height="10" rx="2.5" fill="#086753"/>
+    <path d="M0 2v2" stroke="#ceffed" stroke-width="2.3"/>
+  </g>
+
+  <!-- Monitor foot and bent support. -->
+  <g stroke="#123f3b" stroke-width="2">
+    <path d="m389 281 58-31 86 22v7q0 3-4 6l-40 27q-5 3-13 1l-81-23q-6-2-6-5Z" fill="url(#he-edge)"/>
+    <path d="m393 277 39-25q4-3 11-2l85 22q9 3 2 8l-42 27q-5 3-11 1l-84-23q-8-3 0-8Z" fill="url(#he-ivory)"/>
+    <path d="M468 220h42l-8 53q-1 9-13 15l-39-12q12-6 13-15Z" fill="url(#he-metal)"/>
+    <path d="m489 288 7-38 14-20-7 45q-1 9-14 13Z" fill="#689b90"/>
+    <path d="m463 256 35 10 4-19-37-15Z" fill="#31726d" opacity=".4" stroke="none"/>
+    <path d="m458 278 35 10" stroke-width="3.5" stroke="#9fcfc2"/>
+  </g>
+  <!-- Rear bevel and glass. -->
+  <g transform="matrix(1 .28 0 1 366 23)">
+    <rect x="8" y="-7" width="246" height="176" rx="10" fill="url(#he-metal)" stroke="#113e3b" stroke-width="2.2"/>
+    <path d="m4 2 7-7 6.5-1.8H244Q253-6 254 3v154q0 9-5 12l-8 6V3Z" fill="url(#he-metal)" stroke="#113e3b" stroke-width="1.9"/>
+    <path d="m13-4.5 227-.2" stroke="#f5fff7" stroke-width="2"/>
+    <path d="M250 12v146" stroke="#70a99e" stroke-width="1.3"/>
+    <rect width="246" height="176" rx="10" fill="url(#he-ivory)" stroke="#113e3b" stroke-width="2.5"/>
+    <rect width="246" height="159" rx="9" fill="#103634"/>
+    <rect x="6.5" y="7" width="233" height="145" rx="4" fill="url(#he-glass)" stroke="#2e5a54" stroke-width="1.2"/>
+    <circle cx="123" cy="3.6" r="1.5" fill="#478880"/>
+    <circle cx="227" cy="167" r="1.8" fill="#0faf7f"/>
+    <rect x="117" y="161" width="12" height="12" rx="3" fill="#0d705c"/>
+    <use xlink:href="#he-mark" transform="translate(117 161) scale(.3)"/>
+    <path d="M14 27H232M66 28v118" stroke="#39665e" stroke-width="1.3"/>
+    <g fill="#63998c"><circle cx="17" cy="17" r="2.4"/><circle cx="25" cy="17" r="2.4"/><circle cx="33" cy="17" r="2.4"/></g>
+    <g stroke-width="3.5" stroke="#67998e">
+      <path d="M18 41h26M18 74h29M18 107h17"/>
+      <path d="M29 88h20M29 120h26M29 133h20" opacity=".65"/>
+    </g>
+    <g fill="#64dbb5"><rect x="18" y="85" width="6" height="6" rx="1.8"/><rect x="18" y="117" width="6" height="6" rx="1.8" fill="#a3c8ee"/><rect x="18" y="130" width="6" height="6" rx="1.8" fill="#ffd991"/></g>
+    <rect x="13" y="49" width="46" height="14" rx="4" fill="#246154"/>
+    <path d="M20 56h30" stroke="#87f4c9" stroke-width="3.5"/>
+    <rect x="77" y="36" width="151" height="21" rx="6" fill="#214b49" stroke="#8cd9bf" stroke-width="1.4"/>
+    <use xlink:href="#he-search" transform="translate(88 46) scale(.81)" stroke="#cafbea" stroke-width="2.1"/>
+    <path d="M100 47h52" stroke="#d5f6ee" stroke-width="3.5"/>
+    <path d="M157 43v8" stroke="#52ebae" stroke-width="1.6"/>
+    <g stroke-width="4">
+      <path d="M84 70h58m8 0h38" stroke="#75a99e"/>
+      <path d="M84 78h95" stroke="#436e66"/>
+      <path d="M84 128h37m8 0h44" stroke="#75a99e"/>
+      <path d="M84 136h68" stroke="#436e66"/>
+    </g>
+    <rect x="77" y="87" width="151" height="31" rx="6" fill="#79eec0"/>
+    <rect x="85" y="94" width="17" height="17" rx="4" fill="#075d53"/>
+    <use xlink:href="#he-mark" transform="translate(85 94) scale(.425)"/>
+    <path d="M110 99h64M183 99h22" stroke="#0d574a" stroke-width="4"/>
+    <path d="M110 107h47" stroke="#359e7e" stroke-width="3.3"/>
+    <path d="m213 102 3 3 6-7" stroke="#0c6250" stroke-width="2.3"/>
+  </g>
+
+  <!-- Compact keyboard and wireless mouse. -->
+  <g transform="matrix(.79 .222 -.64 .435 412 309)" stroke="#123f3b" stroke-width="2.7">
+    <rect x="5" y="7" width="192" height="75" rx="6" fill="#7cae9d"/>
+    <rect width="192" height="75" rx="6" fill="url(#he-ivory)"/>
+    <use xlink:href="#he-keys" x="6" y="6" fill="#b0d8cb" stroke="#55897c" stroke-width="1"/>
+    <use xlink:href="#he-keys" x="5" y="4.5" fill="#effaf4" stroke="#86b4a5" stroke-width="1.1"/>
+  </g>
+  <ellipse cx="587" cy="336" rx="36" ry="17" transform="rotate(-25 587 336)" fill="url(#he-shadow)"/>
+  <g transform="translate(4 -11)" stroke="#174841">
+    <path d="M558 347q-4-10 24-27 16-9 29 2 14 13-5 23l-20 10q-21 10-28-8Z" fill="url(#he-metal)" stroke-width="2"/>
+    <path d="M559 345q9 8 23 0l20-12q9-6 4-14" stroke="#6caa98" stroke-width="1.4"/>
+    <path d="m590 325 5-3" stroke-width="2.2"/>
+  </g>
+
+  <!-- Open laptop display and conversation. -->
+  <g transform="matrix(1 -.29 .19 1 17 185)">
+    <rect x="-6" y="-5" width="205" height="141" rx="10" fill="url(#he-metal)" stroke="#0e403e" stroke-width="2"/>
+    <path d="M-5 8v118q0 9 8 13l10 2V2L-1-2Z" fill="#74aa99"/>
+    <path d="M-6 8v118q0 10 9 13l7 2" stroke="#123f3b" stroke-width="2.3"/>
+    <rect width="205" height="142" rx="9" fill="#143f39" stroke="#103c37" stroke-width="2.2"/>
+    <rect x="6.5" y="6.5" width="192" height="127" rx="4.5" fill="#f9fff8"/>
+    <path d="M84 6h38q-1 6-5 6H89q-4 0-5-6" fill="#143f39"/>
+    <circle cx="103" cy="8.7" r="1.25" fill="#76b5a4"/>
+    <path d="M8 25h189" stroke="#c0dacf" stroke-width="1.4"/>
+    <circle cx="18" cy="16" r="2.5" fill="#559787"/><circle cx="26" cy="16" r="2.5" fill="#8acaae"/><circle cx="34" cy="16" r="2.5" fill="#badbd2"/>
+    <path d="M175 16h12" stroke="#88b4a9" stroke-width="3.6"/>
+    <g transform="translate(117 34)">
+      <path d="M6 0H66Q72 0 72 6v19l-7-4H6Q0 21 0 15V6Q0 0 6 0" fill="#0a7261"/>
+      <path d="M10 10h19m8 0h23" stroke="#dcfff3" stroke-width="4.5"/>
+    </g>
+    <rect x="17" y="61" width="19" height="19" rx="6" fill="#086e61"/>
+    <use xlink:href="#he-mark" transform="translate(17 61) scale(.475)"/>
+    <path d="M44 68h22" stroke="#16534d" stroke-width="5"/>
+    <path d="M44 79h36m10 0h64M44 98h46" stroke="#80aa9b" stroke-width="4.1"/>
+    <rect x="41" y="84" width="79" height="9" rx="2.5" fill="#82efbf"/>
+    <path d="M44 88.5h65" stroke="#066858" stroke-width="4"/>
+    <path d="M127 88.5h23" stroke="#80aa9b" stroke-width="4"/>
+    <rect x="17" y="109" width="171" height="17" rx="6" fill="#e7f2ea" stroke="#c4dbd1"/>
+    <path d="M25 117h29" stroke="#aacdbf" stroke-width="3.5"/>
+    <circle cx="179" cy="117.5" r="6" fill="#098470"/>
+    <path d="M179 121v-7m-2.5 3 2.5-3 2.5 3" stroke="#f5fff9" stroke-width="1.4"/>
+  </g>
+  <!-- Deck, recessed keyboard, trackpad, milled edge. -->
+  <path d="M44 326 249 267l99 64v6q0 5-8 8l-188 54q-9 3-15-1l-88-57q-5-3-5-8Z" stroke="#17493f" stroke-width="2.4" fill="url(#he-edge)"/>
+  <g transform="matrix(1 -.29 .83 .54 44 327)">
+    <path d="M0 0H205V111Q205 120 196 120H9Q0 120 0 111Z" fill="url(#he-ivory)" stroke="#15463e" stroke-width="2.4"/>
+    <path d="M10 2h182" stroke="#619487" stroke-width="5"/>
+    <path d="M16 2h21m131 0h21" stroke="#103d37" stroke-width="5.5"/>
+    <rect x="9.5" y="8" width="186" height="68" rx="4" fill="#9ac4b3"/>
+    <use xlink:href="#he-keys" x="12.5" y="10.5" fill="#1a4741"/>
+    <rect x="66" y="81" width="72" height="32" rx="3" fill="#cce9db" stroke="#6da394" stroke-width="1.5"/>
+    <path d="M76 118h49" stroke="#80b8a8" stroke-width="4"/>
+  </g>
+  <path d="m65 344 9 6m6 4 5 3" stroke="#0b453a" stroke-width="2.5"/>
+  <path d="m130 386 9 6q5 3 14 0l28-8" stroke="#f2ffef" stroke-width="1.5"/>
+
+  <!-- Floating two-sided Hecue tile. -->
+  <g transform="translate(251 131) rotate(-10)">
+    <rect x="-7" y="7" width="84" height="84" rx="22" fill="#209f7b" stroke="#0b5148" stroke-width="2.5"/>
+    <path d="M-6 21Q-3 5 16 1h49l14 66q-6 23-24 23H17Q-6 90-6 68Z" fill="url(#he-rim)"/>
+    <rect width="84" height="84" rx="21" fill="url(#he-rim)" stroke="#0c5d4e" stroke-width="2.2"/>
+    <rect x="5" y="5" width="74" height="74" rx="17" fill="url(#he-tile)" stroke="#ceffea" stroke-width="1.8"/>
+    <use xlink:href="#he-mark" transform="translate(1 1) scale(2.05)"/>
+    <path d="M6 13Q10 3 23 3h19" stroke="#fff" stroke-opacity=".86" stroke-width="2.8"/>
+  </g>
+  <use xlink:href="#he-flash" transform="translate(328 94)"/>
+  <use xlink:href="#he-flash" transform="translate(306 73) scale(.58)"/>
+  <use xlink:href="#he-flash" transform="translate(60 128) scale(.75)"/>
+  <circle cx="80" cy="112" r="2.7" fill="#24b182"/>
+  <circle cx="283" cy="236" r="3" fill="#2abe8c"/>
+</svg>

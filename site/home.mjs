@@ -1,0 +1,136 @@
+const base = 'https://minhechen.github.io/hecue/';
+const repo = 'https://github.com/minhechen/hecue';
+const paths = {
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  out: 'M6 18 18 6M7 6h11v11',
+  star: 'm12 2 3 6.6 7 .8-5.2 5 1.4 7L12 18l-6.2 3.4 1.4-7L2 9.4l7-.8Z',
+  terminal: 'm4 6 6 6-6 6m9 0h7',
+  copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5V4q0-1-1-1H4Q3 3 3 4v10q0 1 1 1h1',
+  search: 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0m12 5 6 6',
+  lock: 'M7 10V7a5 5 0 0 1 10 0v3M4 10h16v11H4zM12 14v3',
+  screen: 'M2 4h20v13H2zM8 21h8m-4-4v4',
+  laptop: 'M4 5h16v12H4ZM2 20h20',
+  check: 'M4 12l5 5L20 6',
+};
+function icon(name) {
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
+}
+
+export function home(zh, version, replay) {
+  const t = (en, cn) => zh ? cn : en;
+  const lang = t('en', 'zh');
+  const root = t('./', '../');
+  const docs = t(repo + '#from-a-prompt-to-a-second-computer', repo + '/blob/main/README.zh-CN.md');
+  const demo = root + 'demo/?lang=' + lang;
+  const title = t('Hecue — Search Codex, Claude Code and Cursor history across devices', 'Hecue — 跨设备搜索 Codex、Claude Code 和 Cursor 的对话记录');
+  const description = t('Find the original AI coding conversation on another computer. Search locally, sync encrypted messages and let your assistant look up one project through read-only MCP.', '在另一台电脑找回 AI 编程对话原文。支持本地离线搜索、跨设备加密同步，AI 还可以通过只读 MCP 按项目查询历史。');
+  const brand = `<a class="brand" href="${root}${t('','zh/')}"><img width="36" height="36" src="${root}icon.svg" alt="">Hecue</a>`;
+  function command(which) {
+    return `<div class="command"><code>npx --yes github:minhechen/hecue#v${version} ${which}</code>
+      <button type="button" data-copy aria-label="${t('Copy command','复制命令')} ${which}">${icon('copy')}<span>${t('Copy','复制')}</span></button></div>`;
+  }
+  const search = (source,project,term,label) => `<a class="example" href="${demo}&amp;source=${source}&amp;project=${project}&amp;q=${encodeURIComponent(term)}">
+    <span>${icon('search')}${term}</span><strong>${label}</strong><small>${{codex:'Codex',claude:'Claude Code',cursor:'Cursor'}[source]} · ${project} ${icon('out')}</small></a>`;
+  const star = `<a class="btn star" href="${repo}">${icon('star')}${t('Star on GitHub','去 GitHub 加星')}</a>`;
+  return `<!doctype html>
+<html lang="${t('en','zh-CN')}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self'; style-src 'self'; script-src 'self'">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${base}${t('','zh/')}">
+<link rel="alternate" hreflang="en" href="${base}">
+<link rel="alternate" hreflang="zh-CN" href="${base}zh/">
+<link rel="alternate" hreflang="x-default" href="${base}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Hecue">
+<meta property="og:url" content="${base}${t('','zh/')}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${base}hecue${t('','-zh')}.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${root}icon.svg">
+<link rel="stylesheet" href="${root}home.css">
+<script src="${root}tour.js" defer></script>
+</head>
+<body>
+<header><nav class="wrap">${brand}
+  <a class="wide" href="#sync">${t('How it works','同步原理')}</a>
+  <a class="wide" href="#start">${t('Quick start','快速开始')}</a>
+  <a class="wide" href="${docs}">${t('Docs','文档')}${icon('out')}</a>
+  <a class="switch" href="${t('zh/','../')}" lang="${t('zh-CN','en')}">${t('中文','EN')}</a>${star}
+</nav></header>
+<main>
+  <section class="wrap hero">
+    <div>
+      <div class="eyebrow"><i></i>${t('Open source · AI chat history','开源工具 · AI 对话历史')}</div>
+      <h1>${t('Ask in Codex.','在 Codex 提问，')}<br><em>${t('Find it in Cursor.','用 Cursor 找回。')}</em></h1>
+      <p>${t('Search your Codex, Claude Code and Cursor conversations across computers. Find the exact answer, with the project and device it came from.', '换台电脑，也能搜到 Codex、Claude Code 和 Cursor 里的对话原文。每条记录都保留了来源工具、项目和设备。')}</p>
+      <div class="buttons"><a class="btn solid" href="${demo}&amp;q=trigram">${t('Try the live demo','打开在线演示')}${icon('arrow')}</a>
+      <a class="btn" href="#start">${icon('terminal')}${t('Run locally','本地运行')}</a></div>
+      <small>${t('Nine sample chats. No install or sign-in.','9 段虚构对话，无需安装或登录。')}</small>
+    </div>
+    <div class="art"><img src="${root}devices.svg" width="640" height="425" alt="${t('A laptop and desktop exchanging chat messages through Hecue','笔记本和台式机通过 Hecue 交换消息')}"></div>
+  </section>
+  <section class="band" id="sync"><div class="wrap split">
+    <div class="story">
+      <div class="eyebrow">${icon('lock')}${t('Encrypted sync','加密同步')}</div>
+      <h2>${t('Find the question before the answer arrives.', '回复还没来，提问已经能搜到了。')}</h2>
+      <p>${t('With capture and sync enabled, your laptop can send a prompt while Codex is still thinking. A desktop assistant can look it up through read-only MCP. The reply syncs separately.', '启用采集和同步后，即使 Codex 还在处理，笔记本也能先把提问同步出去。台式机上的 AI 可以通过只读 MCP 查到提问，稍后再查回复。')}</p>
+      <a href="#start">${t('Reproduce this on one computer','用一台电脑复现')}${icon('arrow')}</a>
+    </div>
+    <div class="replay" data-tour>
+      <div class="tabs" role="group" aria-label="${t('Sync example','同步示例')}">
+        <button type="button" aria-pressed="true" aria-controls="first">${icon('screen')} 01 · ${t('On desktop','台式机查提问')}</button>
+        <button type="button" aria-pressed="false" aria-controls="second">${icon('laptop')} 02 · ${t('Back on laptop','笔记本看追问')}</button>
+      </div>
+      <div class="results" aria-live="polite">
+      ${replay.map((step,i) => `<div id="${i ? 'second':'first'}" ${i?'hidden':''}>
+        <code>${step.call}</code>
+        ${step.rows.map(row => `<div class="row"><small><b class="${row.client.toLowerCase()}"></b>${row.client} <span> / </span> ${row.device}</small><p>${row.text}</p></div>`).join('')}
+        <small class="outcome">${icon('check')}${i ? t('Both devices returned the same two results.', '两台设备查到的两条结果一致。') : t('Found the prompt before the reply.', '回复前已查到提问。')}</small>
+        </div>`).join('')}
+      </div>
+      <div class="legend"><a href="${repo}/blob/main/examples/two-devices.mjs">${t('Recorded CLI output · sample data','命令行实测输出 · 虚构数据')}${icon('out')}</a><button type="button" data-next>${t('Next step','下一步')}${icon('arrow')}</button></div>
+    </div>
+  </div></section>
+  <section class="wrap examples">
+    <div class="eyebrow">${t('Search the sample archive','搜索示例档案')}</div>
+    <h2>${t('Remember one word? Start there.', '只记得一个词？从这里找。')}</h2>
+    <p>${t('Open a result to read the source, then copy the conversation into your next chat.', '点开结果查看原文，复制整段上下文，就能带到下一次对话里。')}</p>
+    <div class="queries">
+      ${search('codex','Orbit','笔记',t('Why do short Chinese queries need a fallback?', '为什么两个字的搜索要单独处理？'))}
+      ${search('claude','Atlas','GPX',t('Which file format did we choose for GPS devices?', '上次给 GPS 设备选了哪种导出格式？'))}
+      ${search('cursor','Atlas','viewport',t('Which map tiles load first on a slow connection?', '网速慢时，应该先加载哪些地图瓦片？'))}
+    </div>
+  </section>
+  <section id="start" class="wrap split start">
+    <div>
+      <div class="eyebrow">${t('Quick start','快速开始')}</div>
+      <h2>${t('Try it locally.', '在本地试一试。')}</h2>
+      <p>${t('Use Node.js 24 and Git. Both demos use synthetic chats and leave your real history alone.', '推荐使用 Node.js 24 和 Git。两种演示都只使用虚构对话，不读取你的历史。')}</p>
+      <a class="line" href="${docs}">${t('Connect your own tools','接入自己的 AI 工具')}${icon('out')}</a>
+    </div>
+    <div>
+      <h3>${t('Test encrypted sync between two temporary stores','模拟两台设备加密同步')}</h3>
+      ${command('demo-sync')}
+      <h3>${t('Open the sample archive at','启动示例面板，访问')} <a href="http://127.0.0.1:47821">127.0.0.1:47821</a></h3>
+      ${command('demo')}
+      <span class="state" role="status"></span>
+    </div>
+  </section>
+  <section class="wrap notes">
+    <h2>${t('What stays on your computer?', '哪些信息保留在本地？')}</h2>
+    <p>${t('Search works offline. Your local SQLite archive holds readable text. Optional sync encrypts messages before sending them to your private folder or relay. Your editor keeps its own sidebar and running tasks. When you let an assistant retrieve a conversation, its model provider may receive the excerpt.', '离线也能搜索。本地 SQLite 档案保存明文。开启同步后，消息会先加密，再发往你的私有同步目录或中继。原工具的侧栏和运行中任务保持独立。允许 AI 查询历史时，取回的片段可能会发给模型服务商。')}</p>
+    <a class="line" href="${repo}/blob/main/SECURITY.md">${t('Read the privacy limits','了解隐私边界')}${icon('out')}</a>
+  </section>
+</main>
+<footer><div class="wrap">${brand}<a href="${repo}/blob/main/LICENSE">MIT</a><a href="${repo}/blob/main/CONTRIBUTING.md">${t('Contribute','参与贡献')}</a><a href="${repo}">GitHub ${icon('out')}</a></div></footer>
+</body>
+</html>`;
+}

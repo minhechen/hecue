@@ -1,6 +1,6 @@
 {
   "name": "hecue",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Search Codex, Claude Code and Cursor chats locally, sync encrypted history across devices and give your agents read-only MCP recall.",
   "type": "module",
   "bin": {
@@ -31,7 +31,7 @@
     "type": "git",
     "url": "git+https://github.com/minhechen/hecue.git"
   },
-  "homepage": "https://github.com/minhechen/hecue#readme",
+  "homepage": "https://minhechen.github.io/hecue/",
   "bugs": "https://github.com/minhechen/hecue/issues",
   "keywords": [
     "mcp",

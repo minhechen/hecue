@@ -36,7 +36,8 @@ const html = asset('index.html')
   .replaceAll('/icon.svg', logo)
   .replace('<link rel="stylesheet" href="/style.css">', () => '<style>' + css + '</style>')
   .replace('<script src="/app.js" defer></script>', '')
-  .replace('<button class="icon-button" id="refresh"', `<a class="source-link" href="https://github.com/minhechen/hecue" target="_blank" rel="noreferrer">GitHub ↗</a>
+  .replace('<button class="icon-button" id="refresh"', `<button hidden class="icon-button" id="share-search" data-label="shareSearch" data-icon="link"><span data-text="shareSearch"></span></button>
+      <a class="source-link" href="https://github.com/minhechen/hecue" target="_blank" rel="noreferrer">GitHub ↗</a>
       <button hidden class="icon-button" id="refresh"`)
   .replace('</body>', () => `<script id="hecue-samples" type="application/json">${sampleData()}</script>
   <script>${script}</script>

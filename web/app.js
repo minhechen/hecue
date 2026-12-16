@@ -8,6 +8,9 @@ const labels = {
   project: ['Projects', '项目'],
   search: ['Search conversations, messages…', '搜索对话、消息…'],
   demo: ['Demo', '演示'],
+  shareSearch: ['Share search', '分享搜索'],
+  sharedSearch: ['Search link copied', '搜索链接已复制'],
+  shareError: ['Couldn’t copy the link. Check clipboard access.', '无法复制链接，请检查剪贴板权限。'],
   refresh: ['Refresh', '刷新'],
   refreshed: ['Up to date', '已刷新'],
   light: ['Switch to light mode', '切换浅色模式'],
@@ -56,6 +59,7 @@ const paths = {
   close:'M6 6l12 12m0-12L6 18',
   search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
   refresh:'M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5m-4 5a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5',
+  link:'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8',
   moon:'M21 13.5A9 9 0 0 1 10.5 3 9 9 0 1 0 21 13.5Z',
   sun:'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5-10v2m0 16v2M2 12h2m16 0h2M5 5l1.3 1.3M19 19l-1.3-1.3M5 19l1.3-1.3M19 5l-1.3 1.3',
   keyboard:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Zm2 4h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8',
@@ -153,12 +157,12 @@ function notice(text) {
   box.hidden = false;
   toastTimer = setTimeout(() => box.hidden = true,2600);
 }
-async function copy(text, key) {
+async function copy(text, key, errorKey = 'copyError') {
   try {
     await navigator.clipboard.writeText(text);
     notice(t(key));
   } catch {
-    notice(t('copyError'));
+    notice(t(errorKey));
   }
 }
 function copyContext({session,messages}) {
@@ -404,6 +408,38 @@ function backToList() {
   document.body.classList.remove('detail-open');
   $('#list .selected')?.focus();
 }
+
+// Only the standalone demo accepts search links. Never read or publish URL
+// state for a local dashboard, even when its server is running in demo mode.
+function initSampleView() {
+  const params = new URLSearchParams(location.search);
+  const lang = params.get('lang');
+  if (lang === 'zh' || lang === 'en') language = Number(lang === 'zh');
+  const q = params.get('q')?.trim();
+  if (q && q.length <= search.maxLength && !/[\x00-\x1f]/.test(q) && queryPattern(q)) search.value = q;
+  for (const key of Object.keys(filters)) {
+    const value = params.get(key);
+    if (samples.status[key+'s'].includes(value)) filters[key] = value;
+  }
+
+  if (location.protocol !== 'https:') return;
+  const share = $('#share-search');
+  share.hidden = false;
+  share.onclick = () => {
+    // Construct a fresh link, excluding referrers, fragments and unrelated parameters.
+    const url = new URL(location.origin);
+    url.pathname = location.pathname;
+    const query = search.value.trim();
+    if (query && !queryPattern(query)) return notice(t('tooMany'));
+    if (query) url.searchParams.set('q',query);
+    for (const [key,value] of Object.entries(filters)) {
+      if (value) url.searchParams.set(key,value);
+    }
+    url.searchParams.set('lang',language ? 'zh' : 'en');
+    return copy(url.href,'sharedSearch','shareError');
+  };
+}
+
 // The single-file demo embeds only synthetic conversations. Query them in
 // memory using the same response shapes as the local dashboard.
 function readSample(path) {
@@ -603,6 +639,7 @@ document.addEventListener('keydown',event => {
   }
 });
 
+if (samples) initSampleView();
 for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(node.dataset.icon));
 translate();
 $('#list').append(empty('loading'));
