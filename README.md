@@ -22,7 +22,7 @@ Hecue is a local-first chat history search engine for **Codex, Claude Code and C
 Run a disposable demo with Node.js 24 and Git installed.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.0 demo
+npx --yes github:minhechen/hecue#v0.1.1 demo
 ```
 
 Open [127.0.0.1:47821](http://127.0.0.1:47821). Search for `trigram` or `笔记`, select a project, then click **Copy context**. Press **/** to search, **J/K** to switch conversations and **?** for shortcuts. The demo uses nine invented conversations in memory. It never scans your files.
@@ -78,7 +78,7 @@ Replace the sample path with a reviewed file. A dry run parses it in memory and 
 | Claude Code | Project JSONL | UserPromptSubmit + Stop |
 | Cursor | Agent transcript JSONL or Markdown export | beforeSubmitPrompt + afterAgentResponse |
 
-[Set up capture](docs/capture.md) for future prompts and replies, or watch a selected transcript directory with `import … --watch`. Choose one capture route per conversation to avoid duplicates. Search matches literal terms within one message, with a substring fallback for short queries.
+[Set up capture](docs/capture.md) for future prompts and replies, or watch a selected transcript directory with `import … --watch`. Choose one capture route per conversation to avoid duplicates. Search matches literal terms within one message. Hecue uses SQLite’s FTS5 index for terms of three characters or more. On Node builds without FTS5, it scans messages directly. This can be slower on large archives. The next time you open the archive with FTS5 available, Hecue rebuilds the index automatically.
 
 ### 2. Sync the archive
 

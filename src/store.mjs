@@ -29,6 +29,36 @@ export function eventFor(row, { source, project, device, position = 0, baseTime 
   return { id, sessionId, source, project, device, role: row.role, text, at, position };
 }
 
+// Some Node builds ship SQLite without FTS5. A connection-local trigger lets
+// two runtimes share an archive without requiring the same SQLite extensions.
+function configureSearch(db) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec('DROP TRIGGER IF EXISTS main.addText'); // v0.1.0 persisted the FTS trigger.
+    let indexed = true;
+    try {
+      db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(text,content=messages,content_rowid=rowid,tokenize='trigram')");
+      // IF NOT EXISTS can succeed without loading an existing virtual table.
+      db.prepare('SELECT rowid FROM search LIMIT 0').all();
+    } catch (error) {
+      if (!/^no such (module: fts5|tokenizer: trigram)$/i.test(error.message)) throw error;
+      indexed = false;
+    }
+    if (indexed && db.prepare("SELECT 1 FROM settings WHERE name='searchPending'").get()) {
+      db.exec("INSERT INTO search(search) VALUES('rebuild'); DELETE FROM settings WHERE name='searchPending'");
+    }
+    const onInsert = indexed
+      ? 'INSERT INTO search(rowid,text) VALUES(new.rowid,new.text)'
+      : "INSERT OR IGNORE INTO settings(name,value) VALUES('searchPending','1')";
+    db.exec('CREATE TEMP TRIGGER addText AFTER INSERT ON main.messages BEGIN ' + onInsert + '; END');
+    db.exec('COMMIT');
+    return indexed;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 export function openStore(path = ':memory:') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
@@ -39,9 +69,7 @@ export function openStore(path = ':memory:') {
     'device TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, position INTEGER NOT NULL,' +
     'local INTEGER NOT NULL) STRICT');
   db.exec('CREATE INDEX IF NOT EXISTS bySession ON messages(sessionId,at,position,id)');
-  db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(text,content=messages,content_rowid=rowid,tokenize='trigram')");
-  db.exec('CREATE TRIGGER IF NOT EXISTS addText AFTER INSERT ON messages BEGIN ' +
-          'INSERT INTO search(rowid,text) VALUES(new.rowid,new.text); END');
+  const indexed = configureSearch(db);
   db.exec('CREATE TRIGGER IF NOT EXISTS sessionBoundary BEFORE INSERT ON messages ' +
     'WHEN (SELECT project<>new.project OR source<>new.source FROM messages WHERE sessionId=new.sessionId LIMIT 1) ' +
     "BEGIN SELECT RAISE(ABORT,'Conflicting session label'); END");
@@ -95,8 +123,10 @@ export function openStore(path = ':memory:') {
     if (typeof q !== 'string' || q.length > 512 || q.includes('\0')) throw new Error('Invalid query');
     const terms = [...new Set(q.trim().split(/\s+/).filter(Boolean))];
     if (terms.length > 24) throw new Error('Maximum 24 search terms');
+    // A writer on a build without FTS5 may have added rows since we opened.
+    const useIndex = indexed && terms.length > 0 && !setting('searchPending');
     for (const term of terms) {
-      if ([...term].length >= 3) {
+      if (useIndex && [...term].length >= 3) {
         where.push('rowid IN (SELECT rowid FROM search WHERE search MATCH ?)');
         args.push('"' + term.replaceAll('"','""') + '"');
       } else {

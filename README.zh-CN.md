@@ -14,7 +14,7 @@
 推荐使用 Node.js 24，并安装 Git。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.0 demo
+npx --yes github:minhechen/hecue#v0.1.1 demo
 ```
 
 打开 [127.0.0.1:47821](http://127.0.0.1:47821)，点击右上角的「中文」，搜索「笔记」或 `trigram`，试试「复制上下文」。按 **/** 搜索，按 **J / K** 切换会话。演示只在内存中使用 9 段虚构对话，不扫描本机历史。
@@ -58,6 +58,8 @@ hecue serve
 | Cursor | Agent 对话 JSONL 或导出的 Markdown | beforeSubmitPrompt 和 afterAgentResponse |
 
 需要持续记录时，参考[采集指南](docs/capture.md)为指定项目添加钩子，或对选中的目录执行 `import … --watch`。同一段对话只选一种采集方式，避免重复。格式因客户端版本而异。
+
+如果 Node.js 自带的 SQLite 不支持 FTS5，Hecue 会逐条搜索消息。历史记录较多时速度会慢一些。换回支持 FTS5 的版本后，首次打开档案会自动补建索引。
 
 ### 2. 在两台电脑间同步
 
