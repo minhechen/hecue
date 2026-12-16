@@ -98,14 +98,14 @@ test('MCP malformed input and unknown commands do not break later calls', async 
 });
 
 test('CLI: a new Codex prompt reaches another device via encrypted sync and MCP', t => {
-  const root = mkdtempSync(join(tmpdir(), 'hub-e2e-'));
+  const root = mkdtempSync(join(tmpdir(), 'hecue-e2e-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
   const key = execFileSync(process.execPath, [cli, 'keygen'], { encoding: 'utf8' }).trim();
   const disk = join(root, 'shared');
   function command(device, args, input = '') {
     return execFileSync(process.execPath, [cli, ...args, '--home', join(root, device)], {
-      input, encoding: 'utf8', env: { ...process.env, AI_CONTEXT_HUB_KEY: key },
+      input, encoding: 'utf8', env: { ...process.env, HECUE_KEY: key },
     });
   }
   command('a', ['init', '--device', 'Studio']);

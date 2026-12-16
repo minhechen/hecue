@@ -1,6 +1,6 @@
 # Search history from your AI tools
 
-AI Context Hub exposes three read-only [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) over standard input and output. Your editor starts a local subprocess. There is no MCP network listener, API key requirement or need to start the web UI.
+Hecue exposes three read-only [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) over standard input and output. Your editor starts a local subprocess. There is no MCP network listener, API key requirement or need to start the web UI.
 
 **Retrieval is opt-in.** The client can query stored messages when needed. Registering this server does not record messages, start a sync loop, import files or copy every conversation into the next prompt. See [capture](capture.md) and [sync](sync.md) for those separate steps.
 
@@ -13,8 +13,8 @@ Use the full path to the installed executable if your editor cannot find it. In 
 Add a block to `~/.codex/config.toml` following the [Codex MCP guide](https://learn.chatgpt.com/docs/extend/mcp).
 
 ```toml
-[mcp_servers.ai-context-hub]
-command = "ai-context-hub"
+[mcp_servers.hecue]
+command = "hecue"
 args = ["mcp", "--demo", "--project", "Orbit"]
 ```
 
@@ -23,7 +23,7 @@ args = ["mcp", "--demo", "--project", "Orbit"]
 Register the server for the current project with the [Claude Code CLI](https://code.claude.com/docs/en/mcp).
 
 ```sh
-claude mcp add --transport stdio --scope local ai-context-hub -- ai-context-hub mcp --demo --project Orbit
+claude mcp add --transport stdio --scope local hecue -- hecue mcp --demo --project Orbit
 ```
 
 ### Cursor
@@ -33,8 +33,8 @@ Merge this server entry into `.cursor/mcp.json` in a trusted project or your use
 ```json
 {
   "mcpServers": {
-    "ai-context-hub": {
-      "command": "ai-context-hub",
+    "hecue": {
+      "command": "hecue",
       "args": ["mcp", "--demo", "--project", "Orbit"]
     }
   }
@@ -43,11 +43,11 @@ Merge this server entry into `.cursor/mcp.json` in a trusted project or your use
 
 Reload the MCP client and ask it to use the new tools.
 
-> Use AI Context Hub to search Orbit for “offline”. Read the matching conversation, summarize the design and cite the original tool and device.
+> Use Hecue to search Orbit for “offline”. Read the matching conversation, summarize the design and cite the original tool and device.
 
 ## Switch to your own history
 
-Remove `--demo` from the server command and replace `Orbit` with the exact, case-sensitive project label in your local history. Restart the server. Use the same OS account and store as your other Hub commands. You can register a separate process for each project.
+Remove `--demo` from the server command and replace `Orbit` with the exact, case-sensitive project label in your local history. Restart the server. Use the same OS account and store as your other Hecue commands. You can register a separate process for each project.
 
 - `--project Orbit` restricts all three tools, including direct conversation ID lookups. **Omitting this flag makes all projects in the store available to the client.**
 - Scope is enforced by the server process. Keep labels unique and configure only trusted clients. A client with filesystem or shell access could read the database separately.

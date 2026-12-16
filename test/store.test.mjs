@@ -63,7 +63,7 @@ test('one source session can be labeled in separate projects without mixing them
 test('common secret patterns are masked ahead of indexing and replication', t => {
   const db = memory(t);
   const canary = 'samplevalue12345678900123456';
-  for (const s of ['api_key=', 'AI_CONTEXT_HUB_KEY=', 'Bearer ', 'sk-', 'github_pat_', 'access_token: ']) {
+  for (const s of ['api_key=', 'HECUE_KEY=', 'Bearer ', 'sk-', 'github_pat_', 'access_token: ']) {
     assert.equal(redact(s + canary).includes(canary), false);
   }
   db.add([{ ...prompt, text: 'Example\n-----BEGIN PRIVATE KEY-----\n' + canary + '\n-----END PRIVATE KEY-----' }], opts);
@@ -79,7 +79,7 @@ test('a failed import rolls the file back completely', t => {
 });
 
 test('CLI directory import, preview, recall and show remain local to the selected home', t => {
-  const folder = mkdtempSync(join(tmpdir(),'hub-import-'));
+  const folder = mkdtempSync(join(tmpdir(),'hecue-import-'));
   t.after(() => rmSync(folder, {recursive:true, force:true}));
   const home = join(folder,'device');
   const cli = fileURLToPath(new URL('../src/cli.mjs',import.meta.url));
@@ -97,7 +97,7 @@ test('CLI directory import, preview, recall and show remain local to the selecte
 });
 
 test('CLI refuses misleading scope flags and a database inside the exchange', t => {
-  const folder = mkdtempSync(join(tmpdir(),'hub-bounds-'));
+  const folder = mkdtempSync(join(tmpdir(),'hecue-bounds-'));
   t.after(() => rmSync(folder, {recursive:true, force:true}));
   const cli = fileURLToPath(new URL('../src/cli.mjs',import.meta.url));
   const home = join(folder, 'nested');

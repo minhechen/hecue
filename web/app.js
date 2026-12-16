@@ -37,7 +37,7 @@ const labels = {
   offline: ['Connection lost', '连接已中断'],
   retry: ['Try again', '重试'],
   unavailable: ['Couldn’t load conversations', '无法加载对话'],
-  connection: ['Check that AI Context Hub is running on this computer.', '请检查本机的 AI Context Hub 是否正在运行。'],
+  connection: ['Check that Hecue is running on this computer.', '请检查本机的 Hecue 是否正在运行。'],
   noDetail: ['Conversation unavailable', '对话暂时不可用'],
   loading: ['Loading…', '正在加载…'],
   tooMany: ['Search for up to 24 terms', '最多可输入 24 个关键词'],
@@ -75,7 +75,7 @@ const paths = {
 const sources = {codex:'Codex', claude:'Claude Code', cursor:'Cursor'};
 const $ = selector => document.querySelector(selector);
 const search = $('#search');
-const samples = JSON.parse($('#hub-samples')?.textContent || 'null');
+const samples = JSON.parse($('#hecue-samples')?.textContent || 'null');
 const mobile = matchMedia('(max-width: 760px)');
 const compact = matchMedia('(max-width: 1060px)');
 const pageSize = 40;
@@ -87,8 +87,8 @@ function preference(key, value) {
     localStorage.setItem(key,value);
   } catch {}
 }
-let language = preference('hub-lang') === 'zh' ? 1 : 0;
-let dark = preference('hub-theme') === 'dark';
+let language = preference('hecue-lang') === 'zh' ? 1 : 0;
+let dark = preference('hecue-theme') === 'dark';
 let statusInfo, selectedId, transcript, errorReading, searchTimer, toastTimer;
 let sessions = [], total = 0;
 let queryVersion = 0, selectionVersion = 0;
@@ -557,7 +557,7 @@ $('#dismiss').onclick = () => $('#shortcuts').close();
 $('#theme').onclick = () => {
   dark = !dark;
   theme();
-  preference('hub-theme',dark ? 'dark' : 'light');
+  preference('hecue-theme',dark ? 'dark' : 'light');
 };
 $('#language').onclick = () => {
   language = 1-language;
@@ -566,7 +566,7 @@ $('#language').onclick = () => {
   renderList();
   renderDetail(true);
   if (errorReading) refresh();
-  preference('hub-lang',language ? 'zh' : 'en');
+  preference('hecue-lang',language ? 'zh' : 'en');
 };
 document.addEventListener('keydown',event => {
   if (event.isComposing || $('#shortcuts').open || event.altKey) return;

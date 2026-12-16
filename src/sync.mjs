@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 
 const ID = /^[0-9a-f]{64}$/;
-const FORMAT = 'ai-context-hub-v1';
+const FORMAT = 'hecue-v1';
 const MAX_EVENT = 4 * 1024 * 1024;
 const MAX_BOX = 4 * Math.ceil((MAX_EVENT + 28) / 3);
 const MAX_WIRE = 8 * 1024 * 1024;
@@ -35,13 +35,13 @@ function validBox(box) {
 
 function validateToken(token) {
   check(typeof token === 'string' && /^[A-Za-z0-9_-]{16,256}$/.test(token),
-    'Set AI_CONTEXT_HUB_TOKEN to a separate 16–256 character URL-safe token.');
+    'Set HECUE_TOKEN to a separate 16–256 character URL-safe token.');
 }
 
 function vault(key) {
   check(typeof key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(key)
     && Buffer.from(key, 'base64url').toString('base64url') === key,
-  'Set AI_CONTEXT_HUB_KEY to a 32-byte base64url key from ai-context-hub keygen.');
+  'Set HECUE_KEY to a 32-byte base64url key from hecue keygen.');
   const derive = label => hkdfSync('sha256', Buffer.from(key, 'base64url'), FORMAT, label, 32);
   const cipherKey = derive('cipher');
   const nameKey = derive('name');
@@ -74,7 +74,7 @@ function vault(key) {
       check(name(event.id) === id);
       return event;
     } catch {
-      throw new Error('Cannot authenticate sync object. Check AI_CONTEXT_HUB_KEY and the integrity of the exchange.');
+      throw new Error('Cannot authenticate sync object. Check HECUE_KEY and the integrity of the exchange.');
     }
   }
   return { name, seal, unseal };
@@ -130,7 +130,7 @@ function directory(dir) {
     const items = await readdir(root, { withFileTypes: true });
     const ids = [];
     for (const item of items) {
-      if (!/^[a-f0-9]{64}\.ach$/.test(item.name)) continue;
+      if (!/^[a-f0-9]{64}\.hecue$/.test(item.name)) continue;
       check(item.isFile(), 'Invalid sync object path');
       ids.push(item.name.slice(0, 64));
     }
@@ -143,7 +143,7 @@ function directory(dir) {
     let size = 0;
     const result = [];
     for (const id of ids) {
-      const box = await readBox(join(root, id + '.ach'));
+      const box = await readBox(join(root, id + '.hecue'));
       size += box.length + 80;
       if (size > MAX_WIRE) break;
       result.push([id, box]);
@@ -156,7 +156,7 @@ function directory(dir) {
     await ready();
     let count = 0;
     for (const [id, box] of batch) {
-      if (await publish(join(root, id + '.ach'), box)) count++;
+      if (await publish(join(root, id + '.hecue'), box)) count++;
     }
     return count;
   }
@@ -204,7 +204,7 @@ export async function sync({ target, key, token, events, known, receive, readEve
   check(typeof target === 'string' && target.trim(), 'Specify a directory or relay URL');
   const crypto = vault(key);
   const viaURL = /^[a-z][a-z0-9+.-]*:/i.test(target) && !/^[a-z]:[\\/]/i.test(target);
-  if (viaURL) check(token !== key, 'AI_CONTEXT_HUB_TOKEN must differ from AI_CONTEXT_HUB_KEY');
+  if (viaURL) check(token !== key, 'HECUE_TOKEN must differ from HECUE_KEY');
   const exchange = viaURL ? remote(target, token) : directory(target);
   const local = new Map(events.map(event => [crypto.name(event.id), event]));
   const seen = new Set(local.keys());

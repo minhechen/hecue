@@ -16,7 +16,7 @@ export function redact(text) {
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted private key]')
     .replace(/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{18,}|gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
     .replace(/(\bBearer\s+)[\w.+/=-]{12,}/gi, '$1[redacted]')
-    .replace(/(\b(?:[\w-]*(?:api[_-]?key|password|secret|token)|AI_CONTEXT_HUB_KEY)["']?\s*[:=]\s*["']?)[^\s"'&,;]{6,}/gi, '$1[redacted]');
+    .replace(/(\b(?:[\w-]*(?:api[_-]?key|password|secret|token)|HECUE_KEY)["']?\s*[:=]\s*["']?)[^\s"'&,;]{6,}/gi, '$1[redacted]');
 }
 
 export function eventFor(row, { source, project, device, position = 0, baseTime = Date.now() }) {

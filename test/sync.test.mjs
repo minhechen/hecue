@@ -13,7 +13,7 @@ const token = secret();
 const event = n => ({ id: n.toString(16).padStart(64, '0'), text: '同步测试 ' + n });
 
 async function folder(t) {
-  const target = await mkdtemp(join(tmpdir(), 'hub-sync-'));
+  const target = await mkdtemp(join(tmpdir(), 'hecue-sync-'));
   t.after(() => rm(target, { recursive: true, force: true }));
   return target;
 }
@@ -56,7 +56,7 @@ for (const connect of [folder, relay]) {
 
 test('drive names and payloads are opaque, wrong keys fail before upload', async t => {
   const target = await folder(t);
-  const root = join(target, 'ai-context-hub-v1');
+  const root = join(target, 'hecue-v1');
   await device(target, [event(1)]).run();
   const b = device(target, [event(2)]);
   await assert.rejects(b.run({ key: secret() }), /authenticate/);
@@ -73,7 +73,7 @@ test('drive names and payloads are opaque, wrong keys fail before upload', async
 
 test('ciphertext is bound to the object name', async t => {
   const target = await folder(t);
-  const root = join(target, 'ai-context-hub-v1');
+  const root = join(target, 'hecue-v1');
   await device(target, [event(1), event(2)]).run();
   const [x, y] = await readdir(root);
   await writeFile(join(root, x), await readFile(join(root, y)));
@@ -89,13 +89,13 @@ test('concurrent pushes are idempotent', async t => {
 
 test('invalid keys, tokens and relay URLs are rejected before network access', async () => {
   const a = device('http://127.0.0.1:1');
-  await assert.rejects(a.run({ key: 'password' }), /AI_CONTEXT_HUB_KEY/);
+  await assert.rejects(a.run({ key: 'password' }), /HECUE_KEY/);
   await assert.rejects(a.run({ token: key }), /must differ/);
-  await assert.rejects(a.run({ token: '' }), /AI_CONTEXT_HUB_TOKEN/);
+  await assert.rejects(a.run({ token: '' }), /HECUE_TOKEN/);
   await assert.rejects(a.run({ target: 'http://relay.invalid' }), /HTTPS/);
   await assert.rejects(a.run({ target: 'https://user@example.org' }), /credentials/);
   await assert.rejects(a.run({ target: 'https://example.org?token=1' }), /credentials/);
-  assert.throws(() => createRelay({ dir: '.', token: '' }), /AI_CONTEXT_HUB_TOKEN/);
+  assert.throws(() => createRelay({ dir: '.', token: '' }), /HECUE_TOKEN/);
 });
 
 test('relay rejects wrong bearer tokens and invalid object names', async t => {
@@ -112,7 +112,7 @@ test('relay rejects wrong bearer tokens and invalid object names', async t => {
 test('drive exchange rejects symlinks', { skip: process.platform === 'win32' }, async t => {
   const target = await folder(t);
   await device(target).run();
-  const path = join(target, 'ai-context-hub-v1', event(1).id + '.ach');
+  const path = join(target, 'hecue-v1', event(1).id + '.hecue');
   await symlink(join(target, 'unrelated'), path);
   await assert.rejects(device(target).run(), /Invalid sync object path/);
 });

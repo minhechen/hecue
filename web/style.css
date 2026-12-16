@@ -29,7 +29,7 @@ kbd { display:inline-block; font:500 12px/1.5 ui-monospace,monospace; min-width:
   display:flex; align-items:center
 }
 .toolbar { flex:none; border-bottom:1px solid var(--line); height:74px }
-.brand { gap:11px; width:var(--sidebar); flex:none; padding-left:22px; font-size:17px; font-weight:700; letter-spacing:-.6px; white-space:nowrap }
+.brand { gap:11px; width:var(--sidebar); flex:none; padding-left:22px; font-size:22px; font-weight:700; letter-spacing:-.85px; white-space:nowrap }
 .search-area { margin:0 22px; flex:1; max-width:680px; height:41px; padding:0 12px 0 14px; gap:10px; border-radius:10px; background:var(--nav); border:1px solid var(--line); color:var(--muted) }
 .search-area:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px var(--tint) }
 input { flex:1; height:100%; outline:none; color:var(--text) }

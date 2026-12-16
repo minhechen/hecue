@@ -29,16 +29,16 @@ const policy = [
 ].join('; ');
 
 const html = asset('index.html')
-  .replace('<title>AI Context Hub</title>', `<title>AI Context Hub · Interactive demo</title>
+  .replace('<title>Hecue</title>', `<title>Hecue · Interactive demo</title>
   <meta http-equiv="Content-Security-Policy" content="${policy}">
   <meta http-equiv="x-dns-prefetch-control" content="off">
   <meta name="description" content="Search sample Codex, Claude Code and Cursor conversations offline. Filter by project and device, then copy the context.">`)
   .replaceAll('/icon.svg', logo)
   .replace('<link rel="stylesheet" href="/style.css">', () => '<style>' + css + '</style>')
   .replace('<script src="/app.js" defer></script>', '')
-  .replace('<button class="icon-button" id="refresh"', `<a class="source-link" href="https://github.com/minhechen/ai-context-hub" target="_blank" rel="noreferrer">GitHub ↗</a>
+  .replace('<button class="icon-button" id="refresh"', `<a class="source-link" href="https://github.com/minhechen/hecue" target="_blank" rel="noreferrer">GitHub ↗</a>
       <button hidden class="icon-button" id="refresh"`)
-  .replace('</body>', () => `<script id="hub-samples" type="application/json">${sampleData()}</script>
+  .replace('</body>', () => `<script id="hecue-samples" type="application/json">${sampleData()}</script>
   <script>${script}</script>
 </body>`);
 

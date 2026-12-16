@@ -5,11 +5,11 @@ node_modules/
 *.sqlite*
 *.jsonl
 *.log
-*.ach
+*.hecue
 *.tgz
 *.pem
 *.key
 .local/
 coverage/
 dist/
-.ai-context-hub/
+.hecue/

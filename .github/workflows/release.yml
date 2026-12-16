@@ -27,13 +27,13 @@ jobs:
           npm test
           npm run demo:sync
           npm run build:demo
-          cp dist/index.html dist/ai-context-hub-demo.html
+          cp dist/index.html dist/hecue-demo.html
           npm pack --offline --ignore-scripts --pack-destination dist
           cd dist
-          sha256sum ai-context-hub-demo.html *.tgz > SHA256SUMS
+          sha256sum hecue-demo.html *.tgz > SHA256SUMS
       - name: Publish demo, CLI and checksums to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "AI Context Hub $GITHUB_REF_NAME" \
-            --notes-file docs/release.md dist/ai-context-hub-demo.html dist/*.tgz dist/SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Hecue $GITHUB_REF_NAME" \
+            --notes-file docs/release.md dist/hecue-demo.html dist/*.tgz dist/SHA256SUMS

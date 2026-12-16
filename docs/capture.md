@@ -7,10 +7,10 @@ Start with one trusted project. Choose file import for a past conversation or ho
 Run these examples with the path to a file you have reviewed. Use the same project label on every device.
 
 ```sh
-ai-context-hub import codex ./rollout.jsonl --project Orbit
-ai-context-hub import claude ./session.jsonl --project Orbit
-ai-context-hub import cursor ./conversation.jsonl --project Orbit
-ai-context-hub import cursor ./export.md --project Orbit
+hecue import codex ./rollout.jsonl --project Orbit
+hecue import claude ./session.jsonl --project Orbit
+hecue import cursor ./conversation.jsonl --project Orbit
+hecue import cursor ./export.md --project Orbit
 ```
 
 | Client | Files to look for | What the importer reads |
@@ -25,12 +25,12 @@ For an active file, add `--watch` to the import command. In watch mode, Codex ca
 
 ## Capture new messages automatically
 
-Install the CLI on the machine running your AI client. Check that `ai-context-hub` is on **the client's PATH**. For a source checkout you can replace the command name below with the absolute paths to Node and the entry point, for example `/opt/homebrew/bin/node /path/to/ai-context-hub/src/cli.mjs`.
+Install the CLI on the machine running your AI client. Check that `hecue` is on **the client's PATH**. For a source checkout you can replace the command name below with the absolute paths to Node and the entry point, for example `/opt/homebrew/bin/node /path/to/hecue/src/cli.mjs`.
 
 1. Pick one client below. Merge its entries into the existing JSON in your project. Keep other hooks in place.
 2. Replace `Orbit` with a project label of your choice. Quote labels containing spaces as shell arguments inside the JSON string.
 3. Keep these settings local. Check Git status before committing any project changes. Restart the client, then review and trust the hooks if prompted.
-4. Send a harmless prompt such as “What is the capital of Portugal?” and search your local hub for “Portugal”. Check the reply appears after the turn ends.
+4. Send a harmless prompt such as “What is the capital of Portugal?” and search your local archive for “Portugal”. Check the reply appears after the turn ends.
 
 **Privacy** — Prompt hooks fire before the AI service accepts the request. They can record canceled or blocked prompts, pasted code and editor context. Use file import instead if you need to review each message before capture. The adapters only select text fields, but exports can include sensitive details in ordinary text. Review what you store before enabling sync or giving an AI client access through MCP.
 
@@ -42,10 +42,10 @@ Merge into `.codex/hooks.json` in a trusted project. Use `/hooks` to review the 
 {
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "ai-context-hub hook codex --project Orbit" }] }
+      { "hooks": [{ "type": "command", "command": "hecue hook codex --project Orbit" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "ai-context-hub hook codex --project Orbit" }] }
+      { "hooks": [{ "type": "command", "command": "hecue hook codex --project Orbit" }] }
     ]
   }
 }
@@ -59,10 +59,10 @@ Merge into `.claude/settings.local.json` for this project. See [Claude Code hook
 {
   "hooks": {
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "ai-context-hub hook claude --project Orbit" }] }
+      { "hooks": [{ "type": "command", "command": "hecue hook claude --project Orbit" }] }
     ],
     "Stop": [
-      { "hooks": [{ "type": "command", "command": "ai-context-hub hook claude --project Orbit" }] }
+      { "hooks": [{ "type": "command", "command": "hecue hook claude --project Orbit" }] }
     ]
   }
 }
@@ -76,8 +76,8 @@ Merge into `.cursor/hooks.json`. See [Cursor hooks](https://cursor.com/docs/hook
 {
   "version": 1,
   "hooks": {
-    "beforeSubmitPrompt": [{ "command": "ai-context-hub hook cursor --project Orbit" }],
-    "afterAgentResponse": [{ "command": "ai-context-hub hook cursor --project Orbit" }]
+    "beforeSubmitPrompt": [{ "command": "hecue hook cursor --project Orbit" }],
+    "afterAgentResponse": [{ "command": "hecue hook cursor --project Orbit" }]
   }
 }
 ```
@@ -86,18 +86,18 @@ Merge into `.cursor/hooks.json`. See [Cursor hooks](https://cursor.com/docs/hook
 
 Each hook reads one JSON object from standard input. Prompt and reply events arrive separately. An interrupted request can leave a prompt without a reply. A missing session ID, an empty answer or an unsupported event adds no message. No tool calls, thinking blocks or image attachments are requested by these configurations.
 
-Remove only the `ai-context-hub` commands from the selected file and restart the client to stop future capture. Removing a hook leaves existing local and synced records intact.
+Remove only the `hecue` commands from the selected file and restart the client to stop future capture. Removing a hook leaves existing local and synced records intact.
 
 ## Follow a folder
 
 ```sh
-ai-context-hub import claude ./reviewed-project --project Orbit --dry-run
-ai-context-hub import claude ./reviewed-project --project Orbit --watch
+hecue import claude ./reviewed-project --project Orbit --dry-run
+hecue import claude ./reviewed-project --project Orbit --watch
 ```
 
 The initial scan imports the whole selected tree. Every 10 seconds, watch mode reparses changed files. It skips symlinks, hidden entries, `subagents` and `node_modules`. Use `--interval 30` to change the period. Only choose a directory dedicated to one trusted project. Every JSONL file under it receives that label, as does every Markdown file in Cursor mode. Imports do not track source deletions.
 
-For exports without a native session ID, the relative filename identifies the conversation. Keep the same input root between runs. For exports without timestamps the Hub uses import time and the original message order.
+For exports without a native session ID, the relative filename identifies the conversation. Keep the same input root between runs. For exports without timestamps Hecue uses import time and the original message order.
 
 ## Optional start a session with recent context
 
@@ -107,10 +107,10 @@ For Codex or Claude Code you can add a `SessionStart` entry alongside the existi
 {
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "ai-context-hub recall --project Orbit" }] }
+      { "hooks": [{ "type": "command", "command": "hecue recall --project Orbit" }] }
     ]
   }
 }
 ```
 
-Run `ai-context-hub recall --project Orbit` in a terminal to preview the JSON first. For manual retrieval in any supported client, use [MCP](mcp.md).
+Run `hecue recall --project Orbit` in a terminal to preview the JSON first. For manual retrieval in any supported client, use [MCP](mcp.md).

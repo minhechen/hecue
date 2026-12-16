@@ -116,7 +116,7 @@ export async function serveMcp(store, { project, input = process.stdin, output =
       await reply({
         protocolVersion: versions.includes(params.protocolVersion) ? params.protocolVersion : versions[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'ai-context-hub', version: '0.1.0' },
+        serverInfo: { name: 'hecue', version: '0.1.0' },
         instructions: 'Search local AI history only when relevant to the current request. ' + warning,
       });
     } else if (method === 'ping') {

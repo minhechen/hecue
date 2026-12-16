@@ -1,6 +1,6 @@
 # Security and data handling
 
-AI Context Hub is a personal archive. Treat it like a copy of your private messages. Before importing work conversations, check whether your organization allows local archiving, transfer to another device and use by other AI providers.
+Hecue is a personal archive. Treat it like a copy of your private messages. Before importing work conversations, check whether your organization allows local archiving, transfer to another device and use by other AI providers.
 
 ## Boundaries
 
@@ -15,4 +15,4 @@ There is no telemetry or bundled cloud service. The first release has not had an
 
 ## Reporting a vulnerability
 
-Use [GitHub private vulnerability reporting](https://github.com/minhechen/ai-context-hub/security/advisories/new) if available. Otherwise open a minimal issue requesting a private contact channel. Keep exploit details, secrets, private paths, real history and identifying information out of public issues. Use synthetic reproductions only.
+Use [GitHub private vulnerability reporting](https://github.com/minhechen/hecue/security/advisories/new) if available. Otherwise open a minimal issue requesting a private contact channel. Keep exploit details, secrets, private paths, real history and identifying information out of public issues. Use synthetic reproductions only.

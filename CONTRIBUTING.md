@@ -1,4 +1,4 @@
-# Contributing to AI Context Hub
+# Contributing to Hecue
 
 Thanks for helping people find their past conversations. A small bug report, a clearer setup step or a new parser test is a great first contribution. English and Chinese are welcome.
 
@@ -19,7 +19,7 @@ The demo uses synthetic conversations in memory. Stop it with Ctrl+C.
 - **Search and storage** live in `src/store.mjs`. Try repeated prompts, short search terms and non-English text.
 - **Interface changes** live in `web/`. Try a narrow screen, keyboard navigation and both languages with the demo.
 
-For a new client or a change to the sync format, [open an issue](https://github.com/minhechen/ai-context-hub/issues/new/choose) to discuss the use case and compatibility.
+For a new client or a change to the sync format, [open an issue](https://github.com/minhechen/hecue/issues/new/choose) to discuss the use case and compatibility.
 
 ## Protect private data
 

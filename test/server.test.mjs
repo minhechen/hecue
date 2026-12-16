@@ -14,7 +14,7 @@ test('dashboard serves synthetic data and refuses foreign origins, hostnames and
   const url = 'http://127.0.0.1:' + server.address().port;
   const page = await fetch(url);
   assert.match(page.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
-  assert.match(await page.text(), /AI Context Hub/);
+  assert.match(await page.text(), /Hecue/);
   const status = await (await fetch(url + '/api/status')).json();
   assert.ok(status.demo);
   assert.equal(status.sources.length, 3);

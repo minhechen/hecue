@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
-const root = mkdtempSync(join(tmpdir(), 'ai-context-hub-'));
+const root = mkdtempSync(join(tmpdir(), 'hecue-'));
 const entry = fileURLToPath(new URL('../src/cli.mjs', import.meta.url));
 const key = execFileSync(process.execPath, [entry, 'keygen'], {encoding:'utf8'}).trim();
 const shared = join(root, 'encrypted');
 function run(device, args, input = '') {
   return execFileSync(process.execPath, [entry, ...args, '--home', join(root, device)], {
-    encoding: 'utf8', input, env: { ...process.env, AI_CONTEXT_HUB_KEY: key }
+    encoding: 'utf8', input, env: { ...process.env, HECUE_KEY: key }
   }).trim();
 }
 function exchange(from, to) {

@@ -1,10 +1,10 @@
 {
-  "name": "ai-context-hub",
+  "name": "hecue",
   "version": "0.1.0",
   "description": "Search Codex, Claude Code and Cursor chats locally, sync encrypted history across devices and give your agents read-only MCP recall.",
   "type": "module",
   "bin": {
-    "ai-context-hub": "./src/cli.mjs"
+    "hecue": "./src/cli.mjs"
   },
   "files": [
     "src",
@@ -29,10 +29,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/minhechen/ai-context-hub.git"
+    "url": "git+https://github.com/minhechen/hecue.git"
   },
-  "homepage": "https://github.com/minhechen/ai-context-hub#readme",
-  "bugs": "https://github.com/minhechen/ai-context-hub/issues",
+  "homepage": "https://github.com/minhechen/hecue#readme",
+  "bugs": "https://github.com/minhechen/hecue/issues",
   "keywords": [
     "mcp",
     "mcp-server",

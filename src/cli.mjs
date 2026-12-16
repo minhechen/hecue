@@ -11,27 +11,27 @@ import { sync, createRelay } from './sync.mjs';
 
 process.umask(0o077);
 const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
-const help = 'AI Context Hub ' + version + '\n' + [
+const help = 'Hecue ' + version + '\n' + [
   'Search your coding conversations across tools and devices.',
   '',
-  '  ai-context-hub demo                            Explore synthetic chats at http://127.0.0.1:47821',
-  '  ai-context-hub init --device "Studio Mac"       Name future messages on this device',
-  '  ai-context-hub import SOURCE FILE --project P   Import a file or directory [--dry-run | --watch]',
-  '  ai-context-hub hook SOURCE --project P          Read one lifecycle hook from stdin',
-  '  ai-context-hub serve [--port 47821]             Open a local, read-only dashboard',
-  '  ai-context-hub search "offline" [--project P]   Find sessions [--source S] [--json] [--demo]',
-  '  ai-context-hub show ID                         Print a session [--json] [--demo]',
-  '  ai-context-hub status                          Report store counts and location',
-  '  ai-context-hub mcp [--project P]                Read-only MCP on stdio [--demo]',
-  '  ai-context-hub recall --project P               Emit a SessionStart hook with recent excerpts',
-  '  ai-context-hub keygen                           Print a fresh random key once',
-  '  ai-context-hub sync DIR_OR_URL [--watch]        Pull and push encrypted messages',
-  '  ai-context-hub relay --dir DIR [--port 47822]   Run a private relay on loopback',
+  '  hecue demo                              Explore synthetic chats at http://127.0.0.1:47821',
+  '  hecue init --device "Studio Mac"        Name future messages on this device',
+  '  hecue import SOURCE FILE --project P    Import a file or directory [--dry-run | --watch]',
+  '  hecue hook SOURCE --project P           Read one lifecycle hook from stdin',
+  '  hecue serve [--port 47821]              Open a local, read-only dashboard',
+  '  hecue search "offline" [--project P]    Find sessions [--source S] [--json] [--demo]',
+  '  hecue show ID                           Print a session [--json] [--demo]',
+  '  hecue status                            Report store counts and location',
+  '  hecue mcp [--project P]                 Read-only MCP on stdio [--demo]',
+  '  hecue recall --project P                Emit a SessionStart hook with recent excerpts',
+  '  hecue keygen                            Print a fresh random key once',
+  '  hecue sync DIR_OR_URL [--watch]         Pull and push encrypted messages',
+  '  hecue relay --dir DIR [--port 47822]    Run a private relay on loopback',
   '',
-  'SOURCE is codex, claude or cursor. Use --home DIR or AI_CONTEXT_HUB_HOME for a separate store.',
+  'SOURCE is codex, claude or cursor. Use --home DIR or HECUE_HOME for a separate store.',
   'A watch polls every 10 seconds. Change with --interval SECONDS. Ctrl+C stops it.',
-  'Sync uses AI_CONTEXT_HUB_KEY. HTTP sync and relay require a separate AI_CONTEXT_HUB_TOKEN.',
-  'See https://github.com/minhechen/ai-context-hub for configuration and data handling.'
+  'Sync uses HECUE_KEY. HTTP sync and relay require a separate HECUE_TOKEN.',
+  'See https://github.com/minhechen/hecue for configuration and data handling.'
 ].join('\n');
 
 function required(value, name) {
@@ -69,7 +69,7 @@ async function listen(server, host, port) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid port');
   server.listen(port, host);
   await once(server, 'listening');
-  console.log('AI Context Hub  http://' + host + ':' + server.address().port);
+  console.log('Hecue  http://' + host + ':' + server.address().port);
   await once(server, 'close');
 }
 
@@ -112,8 +112,8 @@ async function main() {
   if (o.home !== undefined && !o.home.trim()) throw new Error('Select a nonempty store directory');
   if (o['dry-run'] && o.watch) throw new Error('Use --dry-run or --watch separately');
   if (cmd === 'keygen') return console.log(randomBytes(32).toString('base64url'));
-  const token = process.env.AI_CONTEXT_HUB_TOKEN;
-  const key = process.env.AI_CONTEXT_HUB_KEY;
+  const token = process.env.HECUE_TOKEN;
+  const key = process.env.HECUE_KEY;
   if (cmd === 'relay') {
     if (!o.dir) throw new Error('Choose a private relay storage directory with --dir');
     return listen(createRelay({ token, dir: o.dir }), o.host || '127.0.0.1', Number(o.port ?? 47822));
@@ -123,7 +123,7 @@ async function main() {
     if (!sources.includes(arg)) throw new Error('Expected source codex, claude or cursor');
     o.project = required(o.project, '--project label');
   }
-  const path = resolve(o.home || process.env.AI_CONTEXT_HUB_HOME || join(homedir(), '.ai-context-hub'), 'history.sqlite');
+  const path = resolve(o.home || process.env.HECUE_HOME || join(homedir(), '.hecue'), 'history.sqlite');
   if (cmd === 'sync' && arg && !/^https?:\/\//i.test(arg) && inside(arg, path)) {
     throw new Error('The local database must stay outside the sync directory. Select a separate folder.');
   }
@@ -218,10 +218,10 @@ function safe(text) {
 main().catch(error => {
   // A hook payload can contain secrets. Avoid echoing JSON parser diagnostics to a client.
   if (isHook) {
-    console.error('AI Context Hub could not record this event. Check the hook configuration.');
+    console.error('Hecue could not record this event. Check the hook configuration.');
     console.log('{}');
     return;
   }
-  console.error('AI Context Hub:', error.message);
+  console.error('Hecue:', error.message);
   process.exitCode = 1;
 });
