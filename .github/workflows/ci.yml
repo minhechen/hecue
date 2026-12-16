@@ -33,6 +33,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - run: npm test
+      - name: Test and annotate failed cases
+        shell: bash
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap | node scripts/annotate-tests.mjs
+      - name: Repeat file capture and pairing on Windows
+        if: runner.os == 'Windows' && !cancelled()
+        shell: bash
+        run: |
+          set -o pipefail
+          for pass in 1 2 3; do
+            node --test --test-reporter=tap test/auto-capture.test.mjs test/setup.test.mjs test/pairing.test.mjs test/management.test.mjs | node scripts/annotate-tests.mjs
+          done
       - run: npm run build:demo
       - run: npm run demo:sync
