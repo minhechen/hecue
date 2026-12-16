@@ -1,0 +1,48 @@
+{
+  "name": "ai-context-hub",
+  "version": "0.1.0",
+  "description": "Search Codex, Claude Code and Cursor chats locally, sync encrypted history across devices and give your agents read-only MCP recall.",
+  "type": "module",
+  "bin": {
+    "ai-context-hub": "./src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "web",
+    "docs/*.md",
+    "README.zh-CN.md",
+    "LICENSE",
+    "examples",
+    "scripts",
+    "docs/dashboard.png",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/cli.mjs serve",
+    "demo": "node src/cli.mjs demo",
+    "test": "node --test",
+    "build:demo": "node scripts/build-demo.mjs",
+    "demo:sync": "node examples/two-devices.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minhechen/ai-context-hub.git"
+  },
+  "homepage": "https://github.com/minhechen/ai-context-hub#readme",
+  "bugs": "https://github.com/minhechen/ai-context-hub/issues",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "chat-history",
+    "claude-code",
+    "codex",
+    "cursor",
+    "local-first",
+    "ai-memory",
+    "encrypted-sync"
+  ],
+  "license": "MIT"
+}

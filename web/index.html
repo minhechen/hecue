@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>AI Context Hub</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">
+      <button class="icon-button" id="menu" aria-controls="filters" aria-expanded="false" data-label="filters" data-icon="menu"></button>
+      <img src="/icon.svg" width="35" height="35" alt="">
+      <span>AI Context Hub</span>
+    </div>
+    <div class="search-area">
+      <span data-icon="search"></span>
+      <input id="search" type="search" maxlength="512" autocomplete="off" spellcheck="false" data-label="search" aria-keyshortcuts="Control+k Meta+k /">
+      <kbd id="shortcut"></kbd>
+    </div>
+    <div class="actions">
+      <span id="demo" data-text="demo" hidden></span>
+      <button class="icon-button" id="refresh" data-icon="refresh" data-label="refresh"></button>
+      <button class="icon-button" id="theme"></button>
+      <button class="icon-button" id="language" lang="zh-CN">中文</button>
+    </div>
+  </header>
+  <main>
+    <div class="shade" hidden></div>
+    <aside id="filters" data-label="filters">
+      <div class="drawer-head">
+        <strong data-text="filters"></strong>
+        <button id="close" class="icon-button" data-icon="close" data-label="close"></button>
+      </div>
+      <div id="filter-list"></div>
+      <div class="sidebar-bottom">
+        <button id="help"><span data-icon="keyboard"></span><span data-text="shortcuts"></span><kbd>?</kbd></button>
+        <div class="stats">
+          <span class="status-dot"></span>
+          <div><strong id="state"></strong><div id="status"></div></div>
+        </div>
+      </div>
+    </aside>
+    <section id="results" data-label="sessions">
+      <div class="results-head">
+        <h1 data-text="sessions"></h1>
+        <span id="total" aria-live="polite"></span>
+        <button id="reset" data-text="clear" hidden></button>
+      </div>
+      <div id="list" tabindex="-1"></div>
+    </section>
+    <section id="detail" data-label="transcript" tabindex="-1"></section>
+  </main>
+  <dialog id="shortcuts" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 data-text="keys" id="dialog-title"></h2>
+      <button class="icon-button" id="dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <dl>
+      <div><dt data-text="focusSearch"></dt><dd><kbd>/</kbd></dd></div>
+      <div><dt data-text="navigate"></dt><dd><kbd>J</kbd> <kbd>K</kbd></dd></div>
+      <div><dt data-text="refresh"></dt><dd><kbd>R</kbd></dd></div>
+      <div><dt data-text="keys"></dt><dd><kbd>?</kbd></dd></div>
+      <div><dt data-text="escape"></dt><dd><kbd>Esc</kbd></dd></div>
+    </dl>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+</body>
+</html>

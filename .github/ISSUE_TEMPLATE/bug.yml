@@ -1,0 +1,29 @@
+name: Bug report
+description: Share an unexpected result and a way to reproduce it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping us fix this. Issues are public. Use invented examples only.
+        Keep real conversations, paths, keys, logs and databases private.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the hub version or commit, OS, Node version and relevant AI client version.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Can you reproduce this with npm run demo or a small synthetic example?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened?
+      description: Describe what you expected and what actually happened.
+    validations:
+      required: true

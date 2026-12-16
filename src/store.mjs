@@ -1,0 +1,147 @@
+import { DatabaseSync } from 'node:sqlite';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export const sources = ['codex', 'claude', 'cursor'];
+const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const hex = /^[0-9a-f]{64}$/;
+const label = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 128 && !/[\x00-\x1f]/.test(s);
+const fields = 'id,sessionId,source,project,device,role,text,at,position';
+const order = 'at,position,id';
+
+// A best-effort layer. Keep trusted projects and transcripts separate at the source.
+export function redact(text) {
+  return text
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted private key]')
+    .replace(/\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{18,}|gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|AKIA[A-Z0-9]{16})\b/g, '[redacted]')
+    .replace(/(\bBearer\s+)[\w.+/=-]{12,}/gi, '$1[redacted]')
+    .replace(/(\b(?:[\w-]*(?:api[_-]?key|password|secret|token)|AI_CONTEXT_HUB_KEY)["']?\s*[:=]\s*["']?)[^\s"'&,;]{6,}/gi, '$1[redacted]');
+}
+
+export function eventFor(row, { source, project, device, position = 0, baseTime = Date.now() }) {
+  if (!row.session || typeof row.text !== 'string') throw new Error('Missing session or message');
+  const sessionId = digest(source, project, row.session);
+  const text = redact(row.text.replaceAll('\0', '')).trim();
+  const id = digest(sessionId, row.role, row.nativeId ?? randomUUID(), text);
+  const parsed = Date.parse(row.at);
+  const at = new Date(Number.isFinite(parsed) ? parsed : baseTime).toISOString();
+  return { id, sessionId, source, project, device, role: row.role, text, at, position };
+}
+
+export function openStore(path = ':memory:') {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  db.exec('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  db.exec('CREATE TABLE IF NOT EXISTS messages (' +
+    'id TEXT PRIMARY KEY, sessionId TEXT NOT NULL, source TEXT NOT NULL, project TEXT NOT NULL,' +
+    'device TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, position INTEGER NOT NULL,' +
+    'local INTEGER NOT NULL) STRICT');
+  db.exec('CREATE INDEX IF NOT EXISTS bySession ON messages(sessionId,at,position,id)');
+  db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(text,content=messages,content_rowid=rowid,tokenize='trigram')");
+  db.exec('CREATE TRIGGER IF NOT EXISTS addText AFTER INSERT ON messages BEGIN ' +
+          'INSERT INTO search(rowid,text) VALUES(new.rowid,new.text); END');
+  db.exec('CREATE TRIGGER IF NOT EXISTS sessionBoundary BEFORE INSERT ON messages ' +
+    'WHEN (SELECT project<>new.project OR source<>new.source FROM messages WHERE sessionId=new.sessionId LIMIT 1) ' +
+    "BEGIN SELECT RAISE(ABORT,'Conflicting session label'); END");
+  const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
+  const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
+  const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
+  db.prepare("INSERT OR IGNORE INTO settings VALUES('device',?)").run('Device-' + randomUUID().slice(0, 6));
+
+  function insert(m, local = false) {
+    if (!m || typeof m.id !== 'string' || typeof m.sessionId !== 'string' || !hex.test(m.id) || !hex.test(m.sessionId) || !sources.includes(m.source) ||
+        !label(m.device) || !label(m.project) || !['user','assistant'].includes(m.role) ||
+        typeof m.text !== 'string' || !m.text.trim() || m.text.includes('\0') ||
+        !Number.isFinite(Date.parse(m.at)) || new Date(m.at).toISOString() !== m.at ||
+        !Number.isSafeInteger(m.position) || m.position < 0 || Buffer.byteLength(JSON.stringify(m)) > 4 * 1024 * 1024) {
+      throw new Error('Invalid or oversized message. Check labels, timestamps and the 4 MiB event limit.');
+    }
+    return put.run(...fields.split(',').map(k => m[k]), Number(local)).changes === 1;
+  }
+
+  function add(rows, options) {
+    const baseTime = Date.now(), device = setting('device');
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      let count = 0;
+      for (const [position, row] of rows.entries()) {
+        if (insert(eventFor(row, { baseTime, position, device, ...options }), true)) count++;
+      }
+      db.exec('COMMIT');
+      return count;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  function status() {
+    const values = column => db.prepare('SELECT DISTINCT ' + column + ' AS name FROM messages ORDER BY name').all().map(r => r.name);
+    return {
+      demo: path === ':memory:', devices: values('device'), projects: values('project'), sources: values('source'),
+      ...db.prepare('SELECT count(*) messages,count(distinct sessionId) sessions FROM messages').get(),
+      lastSync: setting('lastSync') ?? null
+    };
+  }
+
+  // Filter by hits first, then show the full thread with a snippet from its latest hit.
+  function sessions({ q = '', source, project, device, limit = 50, offset = 0, id } = {}) {
+    const where = [], args = [];
+    for (const [column, value] of Object.entries({ source, project, device, sessionId: id })) {
+      if (value) { where.push(column + '=?'); args.push(value); }
+    }
+    if (typeof q !== 'string' || q.length > 512 || q.includes('\0')) throw new Error('Invalid query');
+    const terms = [...new Set(q.trim().split(/\s+/).filter(Boolean))];
+    if (terms.length > 24) throw new Error('Maximum 24 search terms');
+    for (const term of terms) {
+      if ([...term].length >= 3) {
+        where.push('rowid IN (SELECT rowid FROM search WHERE search MATCH ?)');
+        args.push('"' + term.replaceAll('"','""') + '"');
+      } else {
+        where.push('instr(lower(text),lower(?))>0');
+        args.push(term);
+      }
+    }
+    const filter = where.length ? ' WHERE ' + where.join(' AND ') : '';
+    const total = db.prepare('SELECT count(distinct sessionId) AS n FROM messages' + filter).get(...args).n;
+    const sql = 'WITH hits AS (SELECT sessionId, max(at) AS latest FROM messages' + filter +
+      ' GROUP BY sessionId ORDER BY latest DESC, sessionId LIMIT ? OFFSET ?) ' +
+      'SELECT h.sessionId id, m.source, m.project, m.device, max(m.at) updatedAt, count(*) count, ' +
+      '(SELECT substr(text,1,120) FROM messages WHERE sessionId=h.sessionId ORDER BY role DESC,' + order + ' LIMIT 1) title, ' +
+      '(SELECT substr(text,1,4000) FROM messages WHERE sessionId=h.sessionId AND at=h.latest' +
+      (where.length ? ' AND ' + where.join(' AND ') : '') +
+      ' ORDER BY position DESC,id DESC LIMIT 1) snippet FROM hits h JOIN messages m ON m.sessionId=h.sessionId ' +
+      'GROUP BY h.sessionId ORDER BY h.latest DESC,h.sessionId';
+    const page = db.prepare(sql).all(...args, Math.min(200, Math.max(1, Number.parseInt(limit) || 50)),
+      Math.max(0, Number.parseInt(offset) || 0), ...args);
+    for (const row of page) {
+      row.title = row.title.replace(/\s+/g, ' ').trim();
+      const match = terms.length ? row.snippet.toLowerCase().indexOf(terms[0].toLowerCase()) : 0;
+      const start = Math.max(0, match - 55);
+      row.snippet = (start ? '…' : '') + row.snippet.slice(start, start + 240).replace(/\s+/g, ' ');
+    }
+    return { total, sessions: page };
+  }
+
+  function conversation(id, { project, limit = -1, offset = 0 } = {}) {
+    if (!hex.test(id)) return null;
+    const session = sessions({ id, project }).sessions[0];
+    if (!session) return null;
+    const messages = db.prepare('SELECT id,role,text,at FROM messages WHERE sessionId=? AND project=? ORDER BY ' + order +
+      ' LIMIT ? OFFSET ?').all(id, session.project, limit, offset);
+    return { session, messages };
+  }
+
+  const byId = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=? AND local=1');
+  return {
+    insert, add, status, sessions, conversation, setting, set,
+    // Keep the sync working set small even when the archive contains long code samples.
+    outboundIds: () => db.prepare('SELECT id FROM messages WHERE local=1').all(),
+    readEvent: id => byId.get(id),
+    outbound: () => db.prepare('SELECT ' + fields + ' FROM messages WHERE local=1').all(),
+    known: () => new Set(db.prepare('SELECT id FROM messages').all().map(r => r.id)),
+    close: () => db.close()
+  };
+}

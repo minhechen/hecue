@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { get } from 'node:http';
+import { createDashboard } from '../src/server.mjs';
+import { demoStore } from '../src/demo.mjs';
+
+test('dashboard serves synthetic data and refuses foreign origins, hostnames and writes', async t => {
+  const store = demoStore();
+  const server = createDashboard(store);
+  t.after(() => { server.close(); store.close(); });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const page = await fetch(url);
+  assert.match(page.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
+  assert.match(await page.text(), /AI Context Hub/);
+  const status = await (await fetch(url + '/api/status')).json();
+  assert.ok(status.demo);
+  assert.equal(status.sources.length, 3);
+  const result = await (await fetch(url + '/api/sessions?q=笔记&project=Orbit')).json();
+  assert.equal(result.total, 1);
+  const thread = await (await fetch(url + '/api/sessions/' + result.sessions[0].id)).json();
+  assert.ok(thread.messages.length > 1);
+  assert.equal((await fetch(url + '/api/status', { method:'POST' })).status, 405);
+  assert.equal((await fetch(url + '/api/status', { headers:{ Origin:'https://example.org' } })).status, 403);
+  assert.equal((await fetch(url + '/.git/config')).status, 404);
+  const [response] = await once(get(url, {headers:{Host:'example.org'}}),'response');
+  response.resume();
+  assert.equal(response.statusCode,403);
+});

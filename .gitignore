@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+.env*
+*.db*
+*.sqlite*
+*.jsonl
+*.log
+*.ach
+*.tgz
+*.pem
+*.key
+.local/
+coverage/
+dist/
+.ai-context-hub/

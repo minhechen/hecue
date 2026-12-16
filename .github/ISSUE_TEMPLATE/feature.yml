@@ -1,0 +1,26 @@
+name: Feature request
+description: Tell us what would make your workflow easier.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Use a fictional example and omit private chats, keys and file paths.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe a task and where you get stuck today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a good result look like?
+      description: A sample command, search or screen is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: What data would this need?
+      description: If relevant, mention what should stay on the device.

@@ -1,0 +1,116 @@
+# Capture conversations
+
+Start with one trusted project. Choose file import for a past conversation or hooks for new messages. **Avoid importing a session you already captured through hooks.** Clients can assign different identifiers to the same text in their hooks and saved files.
+
+## Import one file
+
+Run these examples with the path to a file you have reviewed. Use the same project label on every device.
+
+```sh
+ai-context-hub import codex ./rollout.jsonl --project Orbit
+ai-context-hub import claude ./session.jsonl --project Orbit
+ai-context-hub import cursor ./conversation.jsonl --project Orbit
+ai-context-hub import cursor ./export.md --project Orbit
+```
+
+| Client | Files to look for | What the importer reads |
+| --- | --- | --- |
+| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | User and assistant events, including structured question replies. Falls back to message records for older exports. |
+| Claude Code | `~/.claude/projects/<project>/<session>.jsonl` | User and assistant text blocks in the main conversation. Skips known metadata, sidechains and compaction summaries. |
+| Cursor | `~/.cursor/projects/<project>/agent-transcripts/` or a Markdown chat export | JSONL role and content records or Markdown turns separated by horizontal rules and labeled `**User**` and `**Cursor**`. |
+
+Export formats vary by client version. The parser skips unrecognized records and malformed JSONL lines. Retry after the client finishes writing a file. Some exports omit timestamps or session IDs. Keep input files distinct and retain their names when reimporting. Reformatting a file can change line-based message IDs.
+
+For an active file, add `--watch` to the import command. In watch mode, Codex capture waits for visible message events to avoid recording a prompt twice while the client is still writing. If an older Codex export contains only `response_item` records, import it once after the session ends. Codex sessions marked as subagents are skipped in both modes.
+
+## Capture new messages automatically
+
+Install the CLI on the machine running your AI client. Check that `ai-context-hub` is on **the client's PATH**. For a source checkout you can replace the command name below with the absolute paths to Node and the entry point, for example `/opt/homebrew/bin/node /path/to/ai-context-hub/src/cli.mjs`.
+
+1. Pick one client below. Merge its entries into the existing JSON in your project. Keep other hooks in place.
+2. Replace `Orbit` with a project label of your choice. Quote labels containing spaces as shell arguments inside the JSON string.
+3. Keep these settings local. Check Git status before committing any project changes. Restart the client, then review and trust the hooks if prompted.
+4. Send a harmless prompt such as “What is the capital of Portugal?” and search your local hub for “Portugal”. Check the reply appears after the turn ends.
+
+**Privacy** — Prompt hooks fire before the AI service accepts the request. They can record canceled or blocked prompts, pasted code and editor context. Use file import instead if you need to review each message before capture. The adapters only select text fields, but exports can include sensitive details in ordinary text. Review what you store before enabling sync or giving an AI client access through MCP.
+
+### Codex
+
+Merge into `.codex/hooks.json` in a trusted project. Use `/hooks` to review the commands in the CLI. See [Codex hooks](https://learn.chatgpt.com/docs/hooks).
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "ai-context-hub hook codex --project Orbit" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "ai-context-hub hook codex --project Orbit" }] }
+    ]
+  }
+}
+```
+
+### Claude Code
+
+Merge into `.claude/settings.local.json` for this project. See [Claude Code hooks](https://code.claude.com/docs/en/hooks).
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "ai-context-hub hook claude --project Orbit" }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "ai-context-hub hook claude --project Orbit" }] }
+    ]
+  }
+}
+```
+
+### Cursor
+
+Merge into `.cursor/hooks.json`. See [Cursor hooks](https://cursor.com/docs/hooks).
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [{ "command": "ai-context-hub hook cursor --project Orbit" }],
+    "afterAgentResponse": [{ "command": "ai-context-hub hook cursor --project Orbit" }]
+  }
+}
+```
+
+## Coverage and removal
+
+Each hook reads one JSON object from standard input. Prompt and reply events arrive separately. An interrupted request can leave a prompt without a reply. A missing session ID, an empty answer or an unsupported event adds no message. No tool calls, thinking blocks or image attachments are requested by these configurations.
+
+Remove only the `ai-context-hub` commands from the selected file and restart the client to stop future capture. Removing a hook leaves existing local and synced records intact.
+
+## Follow a folder
+
+```sh
+ai-context-hub import claude ./reviewed-project --project Orbit --dry-run
+ai-context-hub import claude ./reviewed-project --project Orbit --watch
+```
+
+The initial scan imports the whole selected tree. Every 10 seconds, watch mode reparses changed files. It skips symlinks, hidden entries, `subagents` and `node_modules`. Use `--interval 30` to change the period. Only choose a directory dedicated to one trusted project. Every JSONL file under it receives that label, as does every Markdown file in Cursor mode. Imports do not track source deletions.
+
+For exports without a native session ID, the relative filename identifies the conversation. Keep the same input root between runs. For exports without timestamps the Hub uses import time and the original message order.
+
+## Optional start a session with recent context
+
+For Codex or Claude Code you can add a `SessionStart` entry alongside the existing events under `hooks`. It reads up to four recent titles and excerpts from this one project. The command itself makes no network request. **Your AI client can include these excerpts in the next model request.** Use this only where you accept that behavior, especially for synced data.
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "ai-context-hub recall --project Orbit" }] }
+    ]
+  }
+}
+```
+
+Run `ai-context-hub recall --project Orbit` in a terminal to preview the JSON first. For manual retrieval in any supported client, use [MCP](mcp.md).
