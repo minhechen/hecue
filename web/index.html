@@ -22,6 +22,13 @@
     </div>
     <div class="actions">
       <span id="demo" data-text="demo" hidden></span>
+      <span id="limited" data-text="readOnly" data-label="reopen" hidden></span>
+      <button class="icon-button" id="open-import" data-label="addChat" hidden>
+        <span data-icon="plus"></span><span data-text="addChat"></span>
+      </button>
+      <button class="icon-button" id="open-sync" aria-haspopup="dialog" hidden>
+        <span data-icon="sync"></span><span data-text="sync"></span><span id="pending-count" hidden></span><i class="status-dot"></i>
+      </button>
       <button class="icon-button" id="refresh" data-icon="refresh" data-label="refresh"></button>
       <button class="icon-button" id="theme"></button>
       <button class="icon-button" id="language" lang="zh-CN">中文</button>
@@ -36,6 +43,7 @@
       </div>
       <div id="filter-list"></div>
       <div class="sidebar-bottom">
+        <button id="open-privacy" aria-haspopup="dialog" hidden><span data-icon="shield"></span><span data-text="privacy"></span></button>
         <button id="help"><span data-icon="keyboard"></span><span data-text="shortcuts"></span><kbd>?</kbd></button>
         <div class="stats">
           <span class="status-dot"></span>
@@ -43,6 +51,44 @@
         </div>
       </div>
     </aside>
+    <section id="setup" hidden aria-labelledby="setup-title">
+      <div class="setup-content">
+        <button class="quiet" id="leave-setup" hidden><span data-icon="back"></span><span data-text="back"></span></button>
+        <h1 id="setup-title" tabindex="-1" data-text="start"></h1>
+        <p class="hint" data-text="startHint"></p>
+        <div class="setup-card">
+          <div class="flow-row">
+            <strong data-text="localTools"></strong>
+            <button class="quiet" id="rescan"><span data-icon="refresh"></span><span data-text="rescan"></span></button>
+          </div>
+          <div id="tools" role="group" data-label="localTools"></div>
+          <p id="discovery" class="hint" role="status"></p>
+          <fieldset id="selection" hidden>
+            <label><span data-text="file"></span><select id="file"></select></label>
+            <small id="file-info" class="hint"></small>
+            <label><span data-text="projectLabel"></span>
+              <input id="project-name" type="text" maxlength="128" value="Personal" autocomplete="off" list="project-suggestions" required>
+            </label>
+            <datalist id="project-suggestions"></datalist>
+            <small class="hint" data-text="projectHint"></small>
+          </fieldset>
+          <div id="preview" hidden>
+            <strong id="preview-count" role="status"></strong>
+            <p id="sample-text" dir="auto"></p>
+            <p class="hint" data-text="importWarning"></p>
+          </div>
+          <p id="setup-error" role="alert" hidden></p>
+          <div class="flow-row" id="import-actions" hidden>
+            <button class="primary" id="preview-file" data-text="previewFile"></button>
+            <button class="primary" id="import-file" data-text="importFile" hidden></button>
+          </div>
+        </div>
+        <div class="flow-row setup-links">
+          <a href="demo" target="_blank" rel="noreferrer" data-text="trySamples"></a>
+          <a href="https://github.com/minhechen/hecue/blob/main/docs/capture.md" target="_blank" rel="noreferrer" data-text="captureGuide"></a>
+        </div>
+      </div>
+    </section>
     <section id="results" data-label="sessions">
       <div class="results-head">
         <h1 data-text="sessions"></h1>
@@ -63,6 +109,56 @@
     </section>
     <section id="detail" data-label="transcript" tabindex="-1"></section>
   </main>
+  <dialog id="sync-dialog" class="panel" aria-labelledby="sync-title">
+    <div class="dialog-head">
+      <h2 id="sync-title" data-text="syncTitle"></h2>
+      <button class="icon-button dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <div id="sync-report"></div>
+    <details id="sync-guide">
+      <summary data-text="connect"></summary>
+      <p data-text="keyHelp"></p>
+      <div class="command"><code>hecue keygen</code></div>
+      <p data-text="folderHelp"></p>
+      <div class="command"><code>hecue sync "/path/to/private-folder" --watch</code></div>
+      <p class="hint" id="copy-feedback" role="status"></p>
+    </details>
+    <a class="guide" href="https://github.com/minhechen/hecue/blob/main/docs/sync.md" target="_blank" rel="noreferrer" data-text="syncGuide"></a>
+  </dialog>
+  <dialog id="privacy-dialog" class="panel" aria-labelledby="privacy-title">
+    <div class="dialog-head">
+      <h2 id="privacy-title" data-text="privacy"></h2>
+      <button class="icon-button dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <div id="privacy-settings">
+      <div class="flow-row">
+        <strong id="retention-state"></strong>
+        <button class="quiet" id="retention-off" data-text="turnOff"></button>
+      </div>
+      <p class="hint" data-text="cleanupHint"></p>
+      <label class="age"><span data-text="inactivity"></span>
+        <input type="number" id="days" min="1" max="36500" value="30" step="1" inputmode="numeric" required>
+        <span data-text="days"></span>
+      </label>
+      <label class="choice"><input id="automate" type="checkbox" autocomplete="off"><span data-text="autoClean"></span></label>
+      <p class="hint" data-text="autoHint"></p>
+      <button class="primary" id="review-cleanup" data-text="review"></button>
+    </div>
+    <div id="privacy-review" hidden>
+      <p id="scope" dir="auto"></p>
+      <strong id="deletion-count" role="status"></strong>
+      <p id="auto-warning" data-text="autoWarning"></p>
+      <p class="hint" id="deletion-warning" data-text="deleteWarning"></p>
+      <label class="choice" id="acknowledgment">
+        <input id="understand" type="checkbox" autocomplete="off"><span data-text="cannotUndo"></span>
+      </label>
+      <div class="flow-row">
+        <button class="secondary" id="cancel-cleanup" data-text="cancel"></button>
+        <button class="primary danger" id="confirm-cleanup" disabled></button>
+      </div>
+    </div>
+    <p id="privacy-error" role="alert" hidden></p>
+  </dialog>
   <dialog id="shortcuts" aria-labelledby="dialog-title">
     <div class="dialog-head">
       <h2 data-text="keys" id="dialog-title"></h2>

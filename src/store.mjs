@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { archiveControls } from './archive.mjs';
 
 export const sources = ['codex', 'claude', 'cursor'];
 const digest = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -66,7 +67,14 @@ function configureSearch(db) {
     const onInsert = indexed
       ? 'INSERT INTO search(rowid,text) VALUES(new.rowid,new.text)'
       : "INSERT OR IGNORE INTO settings(name,value) VALUES('searchPending','1')";
-    db.exec('CREATE TEMP TRIGGER addText AFTER INSERT ON main.messages BEGIN ' + onInsert + '; END');
+    // Once a fallback writer changes the row set, even an indexed writer
+    // must wait for the rebuild. A deleted rowid may already have been reused.
+    const whenReady = indexed ? " WHEN NOT EXISTS (SELECT 1 FROM settings WHERE name='searchPending')" : '';
+    db.exec('CREATE TEMP TRIGGER addText AFTER INSERT ON main.messages' + whenReady + ' BEGIN ' + onInsert + '; END');
+    const onDelete = indexed
+      ? "INSERT INTO search(search,rowid,text) VALUES('delete',old.rowid,old.text)"
+      : "INSERT OR IGNORE INTO settings(name,value) VALUES('searchPending','1')";
+    db.exec('CREATE TEMP TRIGGER removeText AFTER DELETE ON main.messages' + whenReady + ' BEGIN ' + onDelete + '; END');
     db.exec('COMMIT');
     return indexed;
   } catch (error) {
@@ -78,7 +86,7 @@ function configureSearch(db) {
 export function openStore(path = ':memory:') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
-  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;");
+  db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;");
   db.exec('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS messages (' +
     'id TEXT PRIMARY KEY, sessionId TEXT NOT NULL, source TEXT NOT NULL, project TEXT NOT NULL,' +
@@ -90,12 +98,14 @@ export function openStore(path = ':memory:') {
     'WHEN (SELECT project<>new.project OR source<>new.source FROM messages WHERE sessionId=new.sessionId LIMIT 1) ' +
     "BEGIN SELECT RAISE(ABORT,'Conflicting session label'); END");
   const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
-  const exists = db.prepare('SELECT 1 FROM messages WHERE id=?');
   const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
   const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
   db.prepare("INSERT OR IGNORE INTO settings VALUES('device',?)").run('Device-' + randomUUID().slice(0, 6));
+  const archive = archiveControls(db, setting, set);
+  const exists = db.prepare('SELECT 1 FROM messages WHERE id=:id UNION ALL SELECT 1 FROM erasures WHERE messageId=:id');
 
   function insert(m, local = false) {
+    if (!local && m?.type === 'erase') return archive.receiveErasure(m);
     if (!m || typeof m.id !== 'string' || typeof m.sessionId !== 'string' || !hex.test(m.id) || !hex.test(m.sessionId) || !sources.includes(m.source) ||
         !label(m.device) || !label(m.project) || !['user','assistant'].includes(m.role) ||
         typeof m.text !== 'string' || !m.text.trim() || m.text.includes('\0') ||
@@ -116,7 +126,7 @@ export function openStore(path = ':memory:') {
         // A previous poll may already have captured the visible Codex legacy
         // event before its corresponding item (with a different ID) arrived.
         if (event.source === 'codex' && row.legacyNativeId &&
-            exists.get(digest(event.sessionId, event.role, row.legacyNativeId, event.text))) continue;
+            exists.get({ ':id': digest(event.sessionId, event.role, row.legacyNativeId, event.text) })) continue;
         if (insert(event, true)) count++;
       }
       db.exec('COMMIT');
@@ -132,7 +142,8 @@ export function openStore(path = ':memory:') {
     return {
       demo: path === ':memory:', devices: values('device'), projects: values('project'), sources: values('source'),
       ...db.prepare('SELECT count(*) messages,count(distinct sessionId) sessions FROM messages').get(),
-      lastSync: setting('lastSync') ?? null
+      lastSync: setting('lastSync') ?? null, device: setting('device'),
+      sync: archive.syncStatus(), retentionDays: archive.retentionDays()
     };
   }
 
@@ -202,14 +213,17 @@ export function openStore(path = ':memory:') {
     if (!rows[0].id) return { total, sessions: [] };
 
     // Load one matching message at a time, never a page of multi-MiB bodies.
-    const body = db.prepare('SELECT ' + (terms.length ? 'text' : 'substr(text,1,240)') + ' AS text FROM messages WHERE rowid=?');
-    const sessions = rows.map(({ total, rid, matchId, matchOffset, ...row }) => {
-      const { start, snippet } = excerpt(body.get(rid).text, terms);
-      return {
+    const body = db.prepare('SELECT ' + (terms.length ? 'text' : 'substr(text,1,240)') + ' AS text FROM messages WHERE rowid=? AND id=? AND project=?');
+    const sessions = [];
+    for (const { rid, matchId, matchOffset, total, ...row } of rows) {
+      const original = body.get(rid, matchId, row.project);
+      if (!original) continue; // Deleted by a concurrent sync.
+      const { start, snippet } = excerpt(original.text, terms);
+      sessions.push({
         ...row, title: row.title.replace(/\s+/g, ' ').trim(), snippet,
         ...(terms.length ? { matchId, matchOffset, matchTextOffset: start } : {}),
-      };
-    });
+      });
+    }
     return { total, sessions };
   }
 
@@ -217,19 +231,23 @@ export function openStore(path = ':memory:') {
     if (!hex.test(id)) return null;
     const session = sessions({ id, project }).sessions[0];
     if (!session) return null;
-    const messages = db.prepare('SELECT id,role,device,text,at FROM messages WHERE sessionId=? AND project=? ORDER BY ' + order +
+    const messages = db.prepare(`SELECT id,role,device,text,at,
+      CASE WHEN local=0 THEN 'received' WHEN confirmed.id IS NULL THEN 'pending' ELSE 'uploaded' END syncState
+      FROM messages LEFT JOIN confirmed USING(id) WHERE sessionId=? AND project=? ORDER BY ` + order +
       ' LIMIT ? OFFSET ?').all(id, session.project, limit, offset);
     return { session, messages };
   }
 
   const byId = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=? AND local=1');
+  const marker = db.prepare("SELECT 'erase' type,id,messageId FROM erasures WHERE id=?");
   return {
-    insert, add, status, sessions, conversation, setting, set,
+    insert, add, status, sessions, conversation, setting, set, ...archive,
     // Keep the sync working set small even when the archive contains long code samples.
-    outboundIds: () => db.prepare('SELECT id FROM messages WHERE local=1').all(),
-    readEvent: id => byId.get(id),
-    outbound: () => db.prepare('SELECT ' + fields + ' FROM messages WHERE local=1').all(),
-    known: () => new Set(db.prepare('SELECT id FROM messages').all().map(r => r.id)),
+    outboundIds: () => db.prepare('SELECT id FROM messages WHERE local=1 UNION ALL SELECT id FROM erasures').all(),
+    readEvent: id => byId.get(id) ?? marker.get(id),
+    outbound: () => [...db.prepare('SELECT ' + fields + ' FROM messages WHERE local=1').all(),
+      ...db.prepare("SELECT 'erase' type,id,messageId FROM erasures").all()],
+    known: () => new Set(db.prepare('SELECT id FROM messages UNION ALL SELECT id FROM erasures').all().map(r => r.id)),
     close: () => db.close()
   };
 }

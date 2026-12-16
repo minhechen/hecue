@@ -14,6 +14,20 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 
 **本地 SQLite** · **用自己的存储空间加密同步** · **零 npm 依赖** · **[MIT 开源](LICENSE)**
 
+## 一分钟找回第一段对话
+
+装好 Node.js 24 和 Git 后，运行下面的命令。已下载源码的用户可直接在项目目录运行 `npm run setup`。
+
+```sh
+npx --yes github:minhechen/hecue#v0.2.0 setup
+```
+
+1. 浏览器会打开本地页面，列出 Codex、Claude Code、Cursor 的近期文件。此时只检查文件信息。
+2. 选择一份文件，点「预览文件」，核对消息示例、数量和项目名。
+3. 点「导入到 Hecue」，即可搜索文件中受支持的消息，或复制整段对话给另一个工具。
+
+使用时保持终端开启，设置链接请勿分享。按 Ctrl+C 退出。本地搜索无需账号、API Key 或同步配置。[没找到会话文件？](docs/capture.md) · [接入第二台电脑](docs/sync.md)
+
 ## 只记得一个词，也能找回整段讨论
 
 点开下方任一关键词，直接查看搜索结果。公开演示使用 9 段虚构对话，无需安装、账号或模型 API Key。
@@ -35,7 +49,7 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.2 demo-sync
+npx --yes github:minhechen/hecue#v0.2.0 demo-sync
 ```
 
 1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。
@@ -62,9 +76,9 @@ npm run demo
 
 在源码目录运行 `npm link` 安装命令，或者把下文的 `hecue` 替换成 `node src/cli.mjs`。
 
-### 1. 先导入一段对话
+### 1. 用命令行导入对话
 
-将路径换成你检查过的会话文件。两台电脑上的同一个项目使用相同的项目名，设备名分别设置。
+用向导导入过的用户可直接跳到第 2 步。将路径换成你检查过的会话文件。两台电脑上的同一个项目使用相同的项目名，设备名分别设置。
 
 ```sh
 hecue init --device "Office Mac"
@@ -74,7 +88,7 @@ hecue search "离线搜索" --project Orbit
 hecue serve
 ```
 
-`--dry-run` 只在内存中统计可导入的消息。打开本地面板可以查看这个档案中的所有项目。
+`--dry-run` 只在内存中统计可导入的消息。只读面板 `hecue serve` 和管理页面 `hecue setup` 都能查看当前档案中的所有项目。
 
 | 工具 | 支持的历史文件 | 新消息 |
 | --- | --- | --- |
@@ -110,11 +124,17 @@ hecue sync "$HOME/PrivateDrive/Hecue" --watch
 
 AI 可以通过 `search_history` 搜索、`recent_context` 查看近期对话、`get_conversation` 分页读取原文。需要自动带入近期内容时，可在支持的工具中配置[会话启动钩子](docs/capture.md#optional-start-a-session-with-recent-context)。
 
+## 查看同步状态与清理历史
+
+- 「同步」显示消息来源设备、待上传和待同步删除的数量、最近同步结果。已上传表示写入了同步存储，另一台电脑还需完成同步才能收到。
+- 在管理页面点对话右上角的删除按钮，可预览并删除这一段对话。「隐私与保留期限」会按最后一条消息的时间，预览所有项目中超过指定天数未更新的整段对话。自动清理默认关闭。
+- **删除前请先将所有设备升级到 v0.2.0 或更高版本**。双方同步后，已删除消息的相同 ID 不会再次导入。源文件、备份和其他导出副本可能仍然保留。[了解保留期限和中继清理](docs/sync.md#delete-history-and-set-retention)
+
 ## 隐私边界
 
 - 本地 SQLite 数据库包含明文，默认在 `~/.hecue/history.sqlite`。请使用磁盘加密，数据库和密钥都放在网盘之外。
 - 同步会发送当前档案中本机采集的所有项目记录。可通过 `--home DIR` 或 `HECUE_HOME` 分开工作和个人档案，分别使用独立的同步目录和密钥。
-- 同步按追加方式保存历史。删除原工具中的对话不会清除已同步副本。常见密钥会尝试脱敏，敏感内容仍需自行检查。交给 AI 查询的原文可能会传给模型服务商。
+- 删除原工具中的对话不会清除 Hecue 档案。常见密钥会尝试脱敏，敏感内容仍需自行检查。交给 AI 查询的原文可能会传给模型服务商。
 - 原生会话列表、附件、运行中的任务和模型内部状态不在同步范围内。阅读[安全说明](SECURITY.md)了解限制。
 
 欢迎提交 [Issue](https://github.com/minhechen/hecue/issues/new/choose) 或 [Pull Request](CONTRIBUTING.md)。请用虚构样例复现问题，保护真实聊天记录。觉得有用的话，可以点个 Star，让更多人发现这个项目。

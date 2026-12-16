@@ -23,7 +23,8 @@ test('hecue ships its executable and demos with matching package metadata', () =
   assert.match(readFileSync(cli, 'utf8'), /^#!\/usr\/bin\/env node\r?\n/);
   if (process.platform !== 'win32') accessSync(cli, constants.X_OK);
   assert.equal(manifest.scripts.demo, 'node src/cli.mjs demo');
-  for (const script of ['demo', 'demo:sync', 'build:demo']) {
+  assert.equal(manifest.scripts.setup, 'node src/cli.mjs setup');
+  for (const script of ['setup', 'demo', 'demo:sync', 'build:demo']) {
     const [, path] = manifest.scripts[script].split(' ');
     assert.ok(manifest.files.includes(path.split('/')[0]), path + ' is missing from package files');
     assert.ok(statSync(join(root, path)).isFile());
@@ -44,6 +45,7 @@ test('Hecue help, demo and isolated home selection work from the CLI', t => {
   const help = run([cli, '--help']);
   assert.equal(help.split('\n')[0].trim(), 'Hecue ' + manifest.version);
   assert.match(help, /\bhecue demo\b/);
+  assert.match(help, /\bhecue setup\b/);
   for (const key of ['HECUE_HOME', 'HECUE_KEY', 'HECUE_TOKEN']) assert.ok(help.includes(key));
   assert.equal(run([cli, '--version']), manifest.version);
   assert.equal(JSON.parse(run([cli, 'status', '--demo'])).demo, true);

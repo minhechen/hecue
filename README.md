@@ -14,7 +14,21 @@ Hecue makes the original messages searchable across **Codex, Claude Code and Cur
 
 **Local SQLite** · **Encrypted sync to your storage** · **Zero npm dependencies** · **[MIT](LICENSE)**
 
-## Try it
+## Find your first chat in a minute
+
+With Node.js 24 and Git installed, run one command. From a checkout, use `npm run setup`.
+
+```sh
+npx --yes github:minhechen/hecue#v0.2.0 setup
+```
+
+1. Hecue opens a private local page and lists recent transcript files from Codex, Claude Code and Cursor. It only checks file metadata at this stage.
+2. Choose a file and click **Preview file**. Check the sample, message count and project name.
+3. Click **Import into Hecue** to save the supported messages locally. Search a phrase or copy the conversation into another tool.
+
+Keep the terminal open and the setup link private. Press Ctrl+C to stop. No account, API key or sync configuration is needed for local search. [Troubleshoot missing files](docs/capture.md) or [set up a second computer](docs/sync.md).
+
+## Try it without installing anything
 
 Start with a word you remember. These links open the working viewer with nine fictional conversations. No account, install or API key needed.
 
@@ -35,7 +49,7 @@ Click **Copy context** to bring the thread into your next chat. **Share search**
 With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.2 demo-sync
+npx --yes github:minhechen/hecue#v0.2.0 demo-sync
 ```
 
 1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.
@@ -75,9 +89,9 @@ The assistant can retrieve the original text, see which tool and device it came 
                  └──── encrypted folder or private relay ──┘
 ```
 
-### 1. Import a conversation you choose
+### 1. Import from the command line
 
-Install from the cloned directory with `npm link`, or replace `hecue` in every example with `node src/cli.mjs`.
+If you used the setup page, skip to sync. For the examples below, use `npm link` in the cloned directory, or replace `hecue` with `node src/cli.mjs` from that directory.
 
 ```sh
 hecue init --device "Laptop"
@@ -87,7 +101,7 @@ hecue search "offline search" --project Orbit
 hecue serve
 ```
 
-Replace the sample path with a reviewed file. A dry run parses it in memory and reports a count. Import adds records to a persistent local archive. The dashboard is read-only, listens on loopback and shows **all projects in that store**. Use `--home DIR` or `HECUE_HOME` to keep separate archives.
+Replace the sample path with a reviewed file. A dry run parses it in memory and reports a count. Import adds records to a persistent local archive. The read-only dashboard (`hecue serve`) and management page (`hecue setup`) listen on loopback and show **all projects in that store**. Use `--home DIR` or `HECUE_HOME` to keep separate archives.
 
 | Client | Import | Automatic capture |
 | --- | --- | --- |
@@ -123,10 +137,16 @@ Register `hecue mcp --project Orbit` in your client. Try `--demo` first to limit
 
 For automatic context at startup, an optional [SessionStart hook](docs/capture.md#optional-start-a-session-with-recent-context) supplies the latest excerpts from one project. The default setup keeps retrieval on demand.
 
+## Check sync and manage history
+
+- **Sync** shows messages by device, pending uploads and deletions, and the latest sync result. An uploaded message reached your exchange. The other computer still needs to sync to receive it.
+- **Delete conversation** previews one thread. **Privacy & retention** previews whole conversations inactive for a chosen number of days across all projects. Automatic cleanup is off by default.
+- **Upgrade every device to v0.2.0 or later before deleting.** Sync both sides to apply deletions. Hecue blocks reimports with the same message IDs. Source files, backups and other exports can remain. [Read about retention and optional relay cleanup](docs/sync.md#delete-history-and-set-retention).
+
 ## What stays private
 
 - The local database at `~/.hecue/history.sqlite` contains **readable text**. Use disk encryption. Keep it outside Git and shared folders.
-- Sync sends all locally captured messages in that archive. It is append-only. Deleting an original chat does not erase the archive. Use a separate store and exchange for each trust boundary.
+- Sync sends locally captured messages from all projects in that archive. Deleting an original chat leaves its archive copy intact. Use a separate store and exchange for each trust boundary.
 - A best-effort filter masks some common secrets. Review what you import. A client may send retrieved context to its model provider.
 - The archive stores visible text. Attachments, running tasks, native sidebar state and model internals are outside its scope.
 

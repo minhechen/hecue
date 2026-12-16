@@ -8,13 +8,15 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { once } from 'node:events';
 import manifest from '../package.json' with { type: 'json' };
 import { parseHook, parseTranscript } from './capture.mjs';
-import { sync, createRelay } from './sync.mjs';
+import { createRelay } from './sync.mjs';
+import { syncStore } from './sync-store.mjs';
 
 process.umask(0o077);
 const { version } = manifest;
 const help = 'Hecue ' + version + '\n' + [
   'Search your coding conversations across tools and devices.',
   '',
+  '  hecue setup [--no-open]                 Detect tools, preview one chat and manage privacy',
   '  hecue demo                              Explore synthetic chats at http://127.0.0.1:47821',
   '  hecue demo-sync                         Try encrypted sync and MCP on two simulated devices',
   '  hecue init --device "Studio Mac"        Name future messages on this device',
@@ -25,7 +27,10 @@ const help = 'Hecue ' + version + '\n' + [
   '  hecue search "offline" [--project P]    Find sessions [--source S] [--device D] [--json] [--demo]',
   '  hecue search QUERY --match thread       Match terms across messages in one conversation',
   '  hecue show ID                           Print a session [--json] [--demo]',
-  '  hecue status                            Report store counts and location',
+  '  hecue status                            Check device, pending messages and last sync',
+  '  hecue forget ID                         Preview deletion of one conversation',
+  '  hecue prune --days 90                   Preview removal of inactive conversations',
+  '    [--confirm FINGERPRINT]               Apply only the previewed deletion',
   '  hecue mcp [--project P]                 Read-only MCP on stdio [--demo]',
   '  hecue recall --project P                Emit a SessionStart hook with recent excerpts',
   '  hecue keygen                            Print a fresh random key once',
@@ -79,11 +84,14 @@ async function repeat(options, task) {
   }
 }
 
-async function listen(server, host, port) {
+async function listen(server, host, port, { setupToken, open } = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid port');
   server.listen(port, host);
   await once(server, 'listening');
-  console.log('Hecue  http://' + host + ':' + server.address().port);
+  const url = 'http://' + host + ':' + server.address().port + (setupToken ? '/#' + setupToken : '');
+  console.log('Hecue  ' + url);
+  if (setupToken) console.log('Private setup link. Keep this terminal open. Press Ctrl+C to stop.');
+  if (open) await open(url);
   await once(server, 'close');
 }
 
@@ -104,8 +112,8 @@ async function main() {
   const { values: o, positionals: [cmd, arg, input, ...extra] } = parseArgs({
     allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
-      'dry-run': { type: 'boolean' }, watch: { type: 'boolean' }, json: { type: 'boolean' }, demo: { type: 'boolean' },
-      ...Object.fromEntries(['device','source','project','home','host','port','dir','interval','limit','offset','match','namespace'].map(k => [k, { type: 'string' }]))
+      'no-open': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, watch: { type: 'boolean' }, json: { type: 'boolean' }, demo: { type: 'boolean' },
+      ...Object.fromEntries(['device','source','project','home','host','port','dir','interval','limit','offset','match','namespace','days','confirm'].map(k => [k, { type: 'string' }]))
     }
   });
   isHook = cmd === 'hook';
@@ -117,6 +125,7 @@ async function main() {
     return;
   }
   const allowed = {
+    setup: ['device','no-open','port'], forget: ['confirm'], prune: ['days','confirm'],
     init: ['device'], serve: ['port','demo'], demo: ['port'], import: ['project','namespace','dry-run','watch','interval'],
     hook: ['project'], search: ['project','source','device','limit','offset','match','json','demo'],
     show: ['project','json','demo'], status: ['demo'], mcp: ['project','demo'], recall: ['project'],
@@ -127,7 +136,7 @@ async function main() {
     if (name !== 'home' && !allowed[cmd].includes(name)) throw new Error('--' + name + ' does not apply to ' + cmd);
   }
   if (extra.length || (input && cmd !== 'import') ||
-      (arg && !['hook','import','search','show','sync'].includes(cmd))) throw new Error('Unexpected arguments. Use --help.');
+      (arg && !['hook','import','search','show','sync','forget'].includes(cmd))) throw new Error('Unexpected arguments. Use --help.');
   if (o.home !== undefined && !o.home.trim()) throw new Error('Select a nonempty store directory');
   if (o.match !== undefined && !['message','thread'].includes(o.match)) throw new Error('Use --match message or --match thread');
   if (o.offset !== undefined && (!/^\d+$/.test(o.offset) || !Number.isSafeInteger(Number(o.offset)))) {
@@ -137,9 +146,10 @@ async function main() {
   if (cmd === 'keygen') return console.log(randomBytes(32).toString('base64url'));
   const token = process.env.HECUE_TOKEN;
   const key = process.env.HECUE_KEY;
+  const purgeToken = process.env.HECUE_PURGE_TOKEN;
   if (cmd === 'relay') {
     if (!o.dir) throw new Error('Choose a private relay storage directory with --dir');
-    return listen(createRelay({ token, dir: o.dir }), o.host || '127.0.0.1', Number(o.port ?? 47822));
+    return listen(createRelay({ token, purgeToken, dir: o.dir }), o.host || '127.0.0.1', Number(o.port ?? 47822));
   }
   const { openStore, sources } = await import('./store.mjs');
   if (cmd === 'import' || cmd === 'hook') {
@@ -148,6 +158,7 @@ async function main() {
     if (o.namespace !== undefined) o.namespace = required(o.namespace, '--namespace label');
   }
   const path = resolve(o.home || process.env.HECUE_HOME || join(homedir(), '.hecue'), 'history.sqlite');
+  const customHome = Boolean(o.home || process.env.HECUE_HOME);
   if (cmd === 'sync' && arg && !/^https?:\/\//i.test(arg) && inside(arg, path)) {
     throw new Error('The local database must stay outside the sync directory. Select a separate folder.');
   }
@@ -156,6 +167,41 @@ async function main() {
   const store = demo ? (await import('./demo.mjs')).demoStore() : openStore(o['dry-run'] ? ':memory:' : path);
   try {
     switch (cmd) {
+      case 'setup': {
+        const { createDashboard } = await import('./server.mjs');
+        const { openBrowser } = await import('./setup.mjs');
+        if (o.device !== undefined) store.set('device', required(o.device, '--device label'));
+        const setupToken = randomBytes(32).toString('base64url');
+        const server = createDashboard(store, { token: setupToken, customHome });
+        store.applyRetention();
+        const timer = setInterval(() => {
+          try { store.applyRetention(); } catch { console.error('Could not apply the retention rule. Will retry.'); }
+        }, 3600000).unref();
+        try {
+          await listen(server, '127.0.0.1', Number(o.port ?? 0), {
+            setupToken, open: o['no-open'] ? null : openBrowser,
+          });
+        } finally {
+          clearInterval(timer);
+        }
+        return;
+      }
+      case 'forget':
+      case 'prune': {
+        if (cmd === 'prune' && !/^\d+$/.test(o.days ?? '')) throw new Error('Specify --days 1–36500');
+        const selector = cmd === 'forget' ? { id: arg } : { days: Number(o.days) };
+        const preview = store.previewDeletion(selector);
+        if (cmd === 'forget' && !preview.messages) throw new Error('Unknown conversation ID');
+        if (o.confirm === undefined) {
+          console.log(JSON.stringify({
+            preview: true, ...preview,
+            note: 'Removes these messages from Hecue and propagates on sync. Source files stay intact. Repeat with --confirm FINGERPRINT to apply.',
+          }, null, 2));
+        } else {
+          console.log(JSON.stringify(store.deleteSelection(selector, o.confirm)));
+        }
+        return;
+      }
       case 'init':
         store.set('device', required(o.device, '--device label'));
         console.log('Device:', store.setting('device'));
@@ -166,7 +212,7 @@ async function main() {
       case 'demo':
       case 'serve': {
         const { createDashboard } = await import('./server.mjs');
-        await listen(createDashboard(store), '127.0.0.1', Number(o.port ?? 47821));
+        await listen(createDashboard(store, { customHome }), '127.0.0.1', Number(o.port ?? 47821));
         return;
       }
       case 'import': {
@@ -208,11 +254,8 @@ async function main() {
       case 'sync':
         if (!arg) throw new Error('Sync takes a directory or URL and always includes the whole store. Use --home to isolate projects.');
         await repeat(o, async () => {
-          const result = await sync({ target: arg, key, token, events: store.outboundIds(), readEvent: store.readEvent,
-            known: store.known(), receive: e => store.insert(e) });
-          const now = new Date().toISOString();
-          store.set('lastSync', now);
-          console.log(now, JSON.stringify(result));
+          const result = await syncStore(store, { target: arg, key, token, purgeToken });
+          console.log(store.setting('lastSync'), JSON.stringify(result));
         });
         return;
       case 'search': {

@@ -2,6 +2,14 @@
 
 Start with one trusted project. Choose file import for a past conversation or hooks for new messages. **Avoid importing a session you already captured through hooks.** Clients can assign different identifiers to the same text in their hooks and saved files.
 
+## Find a recent conversation
+
+Run `hecue setup` (or `npm run setup` from a checkout). The private link opens a local browser tab. To open it yourself, use `hecue setup --no-open`. Keep the terminal open and the link private. Add `--device "Laptop"` to label new imports.
+
+Choose a file, check the project name and preview it. Only that file is read. The sample shows a short excerpt. Import saves **all supported messages in the file**. If the transcript changes while you review it, scan again and preview the new version. A preview expires after five minutes. Use **Import** to add another chat.
+
+Missing a file? The picker checks the standard directories below and lists up to 12 recent files per tool. It skips hidden entries, links, subagents, empty files and files over 16 MiB. It limits directory depth and examines up to 5,000 entries per tool. Use the CLI for custom paths, older sessions or larger files. You can also explore sample chats without importing anything.
+
 ## Import one file
 
 Run these examples with the path to a file you have reviewed. Use the same project label on every device.

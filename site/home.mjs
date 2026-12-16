@@ -112,15 +112,15 @@ export function home(zh, version, replay) {
   <section id="start" class="wrap split start">
     <div>
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
-      <h2>${t('Try it locally.', '在本地试一试。')}</h2>
-      <p>${t('Use Node.js 24 and Git. Both demos use synthetic chats and leave your real history alone.', '推荐使用 Node.js 24 和 Git。两种演示都只使用虚构对话，不读取你的历史。')}</p>
-      <a class="line" href="${docs}">${t('Connect your own tools','接入自己的 AI 工具')}${icon('out')}</a>
+      <h2>${t('Find your first chat in a minute.', '一分钟找回第一段对话。')}</h2>
+      <p>${t('With Node.js 24 and Git installed, run setup. Pick a recent file in the browser, preview it and import it. Search works locally without an account or API key.', '装好 Node.js 24 和 Git 后运行 setup。在浏览器中选择近期会话文件，预览并确认导入，就能在本机搜索。无需账号或 API Key。')}</p>
+      <a class="line" href="${docs}">${t('Connect a second device','接入第二台设备')}${icon('out')}</a>
     </div>
     <div>
-      <h3>${t('Test encrypted sync between two temporary stores','模拟两台设备加密同步')}</h3>
+      <h3>${t('Open the local setup page','打开本地向导')}</h3>
+      ${command('setup')}
+      <h3>${t('Try encrypted sync with fictional chats','用虚构对话模拟两台设备加密同步')}</h3>
       ${command('demo-sync')}
-      <h3>${t('Open the sample archive at','启动示例面板，访问')} <a href="http://127.0.0.1:47821">127.0.0.1:47821</a></h3>
-      ${command('demo')}
       <span class="state" role="status"></span>
     </div>
   </section>

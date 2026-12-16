@@ -62,6 +62,36 @@ test('search works without FTS5 and covers prior messages when the store reopens
   }
 });
 
+test('a deletion without FTS survives rowid reuse, reimport and index rebuild', t => {
+  const path = archive(t);
+  const opts = { source: 'codex', project: 'Orbit' };
+  const row = { session: 'one', role: 'user', nativeId: '1', text: 'discarded' };
+  const reader = openStore(path);
+  try {
+    reader.add([row], opts);
+    const writer = withoutFts(t, path);
+    try {
+      const { id } = writer.sessions({ q: 'discarded' }).sessions[0];
+      writer.deleteSelection({ id }, writer.previewDeletion({ id }).fingerprint);
+      assert.equal(reader.sessions({ q: 'discarded' }).total, 0);
+      reader.add([{ ...row, session: 'two', text: 'retained' }], opts);
+      assert.equal(reader.sessions({ q: 'retained' }).total, 1);
+    } finally {
+      writer.close();
+    }
+  } finally {
+    reader.close();
+  }
+  const rebuilt = openStore(path);
+  try {
+    assert.equal(rebuilt.add([row], opts), 0);
+    assert.equal(rebuilt.sessions({ q: 'discarded' }).total, 0);
+    assert.equal(rebuilt.sessions({ q: 'retained' }).total, 1);
+  } finally {
+    rebuilt.close();
+  }
+});
+
 test('an open reader sees fallback writes and a restart restores the shared index', t => {
   const path = archive(t);
   const opts = { source: 'claude', project: 'Atlas' };

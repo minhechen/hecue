@@ -58,6 +58,88 @@ const labels = {
   back: ['Back to conversations', '返回对话列表'],
   unnamed: ['Untitled conversation', '未命名对话'],
   yesterday: ['Yesterday', '昨天'],
+  readOnly: ['Locked', '已锁定'],
+  reopen: ['Reopen the full link printed by hecue setup in your terminal.', '请重新打开终端中 hecue setup 显示的完整链接。'],
+  addChat: ['Import', '导入'],
+  start: ['Find your first conversation', '找回第一段对话'],
+  startHint: ['Hecue checks file names, sizes and dates on this computer. Only the file you preview will be read.', 'Hecue 只检查本机文件名、大小和日期。点击预览时才读取你选中的文件。'],
+  localTools: ['On this computer', '本机工具'],
+  rescan: ['Scan again', '重新检测'],
+  noTool: ['Not detected', '未检测到'],
+  noFiles: ['No recent files', '无最近记录'],
+  recentFiles: ['recent files', '个近期文件'],
+  recentFile: ['recent file', '个近期文件'],
+  noChats: ['No supported files found. Try the sample chats or open the import guide to choose a file from another folder.', '未找到支持的文件。可以先试用示例对话，或查看导入指南来选择其他目录中的文件。'],
+  file: ['Conversation file', '对话文件'],
+  projectLabel: ['Project name', '项目名称'],
+  projectHint: ['Use the same name on each device for this project.', '同一项目在不同设备上请使用相同名称。'],
+  previewFile: ['Preview file', '预览文件'],
+  importFile: ['Import into Hecue', '导入到 Hecue'],
+  importWarning: ['Only a short excerpt is shown. Import saves all supported messages in readable text on this computer. If you sync this archive, they will be included.', '这里只展示部分内容。导入会在本机以明文保存文件中的所有受支持消息。同步此档案时也会包含这些消息。'],
+  trySamples: ['Explore sample chats ↗', '体验示例对话 ↗'],
+  captureGuide: ['Import guide ↗', '导入指南 ↗'],
+  findError: ['Couldn’t check for files. Check local permissions and scan again.', '无法检查文件。请确认本机访问权限后重新检测。'],
+  fileError: ['The file may have changed. Scan again and preview it before importing.', '文件可能已变化，请重新检测并预览后再导入。'],
+  emptyFile: ['No supported messages in this file. Try a different conversation.', '文件中没有支持的消息，请选择另一段对话。'],
+  invalidName: ['Enter a project name of 1–128 characters.', '请输入 1 到 128 个字符的项目名称。'],
+  stale: ['The preview expired or the data changed. Preview again to continue.', '预览已过期或数据发生变化，请重新预览。'],
+  failed: ['Couldn’t complete the request. Refresh the archive and check what changed before trying again.', '请求未能完成。请先刷新档案，检查结果后再试。'],
+  imported: ['Imported', '已导入'],
+  noNew: ['No new messages to import.', '没有可新增的消息。'],
+  sync: ['Sync', '同步'],
+  syncTitle: ['Sync status', '同步状态'],
+  never: ['No sync yet', '尚未同步'],
+  syncing: ['Sync in progress', '正在同步'],
+  ok: ['Last sync succeeded', '上次同步成功'],
+  error: ['Sync failed', '同步失败'],
+  folder: ['Shared folder', '共享文件夹'],
+  relay: ['Private relay', '私有中继'],
+  pending: ['Pending upload', '待上传'],
+  uploaded: ['Uploaded', '已上传'],
+  received: ['Received', '已接收'],
+  sent: ['Sent', '已发送'],
+  deletedPending: ['Pending deletions', '待同步的删除'],
+  purgePending: ['The relay received the deletions but still holds encrypted copies. See HECUE_PURGE_TOKEN in the sync guide.', '删除记录已同步至中继，但加密副本仍保留。请查看同步指南中的 HECUE_PURGE_TOKEN。'],
+  lastAttempt: ['Last attempt', '上次尝试'],
+  lastRound: ['Last successful sync', '最近成功同步'],
+  origins: ['Message origins', '消息来源设备'],
+  originHint: ['Shows the latest message from each device. Uploads confirm storage only. Other devices must sync to receive changes.', '时间为每台设备的最新消息时间。上传成功表示已写入同步存储，其他设备还需同步才能收到更新。'],
+  thisDevice: ['This device', '本机'],
+  connect: ['Set up encrypted sync', '设置加密同步'],
+  keyHelp: ['Generate one key in a terminal. Save it in a password manager and set HECUE_KEY on both devices. Keep it out of shared folders.', '在终端生成一次密钥，存入密码管理器。在两台设备上设置相同的 HECUE_KEY，密钥请勿放入共享文件夹。'],
+  folderHelp: ['On each device, replace the path with a private folder your drive already syncs. This syncs the entire archive, including deletions.', '在两台设备上将路径换成网盘已同步的私有文件夹。下方命令会同步整个档案，包括删除操作。'],
+  syncGuide: ['Sync & relay guide ↗', '同步与中继指南 ↗'],
+  copyCommand: ['Copy command', '复制命令'],
+  commandCopied: ['Command copied', '命令已复制'],
+  keyError: ['Check that both devices use the same HECUE_KEY.', '请检查两台设备的 HECUE_KEY 是否一致。'],
+  tokenError: ['Check HECUE_TOKEN and the relay settings.', '请检查 HECUE_TOKEN 和中继配置。'],
+  networkError: ['Check your network and the relay address.', '请检查网络和中继地址。'],
+  limitError: ['The exchange reached its size limit. Check the sync guide.', '同步存储已达到容量限制，请查看同步指南。'],
+  storageError: ['Check the folder permissions and available space.', '请检查文件夹权限和剩余空间。'],
+  upgradeError: ['Update Hecue on all devices and the relay.', '请更新所有设备及中继上的 Hecue。'],
+  retrySync: ['Check the terminal output and run sync again.', '请检查终端输出后重新同步。'],
+  privacy: ['Privacy & retention', '隐私与保留期限'],
+  deleteChat: ['Delete conversation', '删除对话'],
+  cleanupHint: ['Review conversations across all projects based on the date of the last message.', '按最后一条消息的时间检查所有项目中的对话。'],
+  autoOff: ['Automatic cleanup is off', '自动清理已关闭'],
+  autoOn: ['Automatic cleanup after', '自动清理期限'],
+  turnOff: ['Turn off', '关闭'],
+  inactivity: ['Inactive for', '无新消息超过'],
+  days: ['days', '天'],
+  autoClean: ['Keep this rule on this device', '在本机持续执行此规则'],
+  autoHint: ['Leaving this unchecked runs a one-time cleanup and keeps your current settings.', '不勾选时只清理一次，保留当前设置。'],
+  review: ['Preview cleanup', '预览待清理内容'],
+  autoWarning: ['Sync all devices first so recent replies count. This rule deletes eligible conversations now, whenever setup starts, hourly while it stays open and when this device syncs.', '请先同步所有设备，以免漏掉近期回复。启用后立即删除符合条件的对话，之后在本机启动设置、设置运行期间每小时及同步时自动清理。'],
+  deleteWarning: ['Hecue removes these messages here and blocks reimport of the same IDs. Updated devices apply the deletion after both sides sync. Original files and backups remain. New messages may still appear.', 'Hecue 会在本机删除这些消息并阻止相同 ID 的消息再次导入。双方同步后，已升级的其他设备也会执行删除。原始文件和备份仍会保留，后续新消息仍可能出现。'],
+  cannotUndo: ['I understand this cannot be undone.', '我已了解此操作无法撤销。'],
+  cancel: ['Cancel', '取消'],
+  enable: ['Enable automatic cleanup', '启用自动清理'],
+  erase: ['Delete messages', '删除消息'],
+  clean: ['No conversations meet this condition.', '目前没有符合条件的对话。'],
+  deleted: ['Deleted', '已删除'],
+  enabled: ['Automatic cleanup enabled', '已启用自动清理'],
+  conversation: ['conversation', '段对话'],
+  conversations: ['conversations', '段对话'],
 };
 
 const paths = {
@@ -81,6 +163,13 @@ const paths = {
   next:'M9 6l6 6-6 6',
   user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM5 20a7 6 0 0 1 14 0',
   check:'M4 12l5 5L20 6',
+  plus:'M12 5v14M5 12h14',
+  sync:'M3 8h17l-5-5m6 13H4l5 5',
+  shield:'M12 2 3.5 5v6q0 7.5 8.5 11Q20.5 18.5 20.5 11V5L12 2ZM8 12l2.5 2.5L16 9',
+  trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+  pending:'M12 19V5m-6 6 6-6 6 6',
+  uploaded:'M4 12l5 5L20 6',
+  received:'M12 5v14m-6-6 6 6 6-6',
 };
 const sources = {codex:'Codex', claude:'Claude Code', cursor:'Cursor'};
 const $ = selector => document.querySelector(selector);
@@ -98,13 +187,27 @@ function preference(key, value) {
     localStorage.setItem(key,value);
   } catch {}
 }
-let language = preference('hecue-lang') === 'zh' ? 1 : 0;
+let language = (preference('hecue-lang') || navigator.language || 'en').startsWith('zh') ? 1 : 0;
 let dark = preference('hecue-theme') === 'dark';
 let statusInfo, selectedId, transcript, errorReading, searchTimer, toastTimer;
 let sessions = [], total = 0;
 let queryVersion = 0, selectionVersion = 0;
 let loading = false;
 const t = key => labels[key][language];
+
+// A setup link grants access only in this tab. Never put this token in an
+// address-bar query, a shared demo URL, a diagnostic or persistent storage.
+function setupToken() {
+  if (samples) return;
+  const fragment = location.hash.slice(1);
+  if (/^[\w-]{43}$/.test(fragment)) {
+    history.replaceState(null, '', location.pathname);
+    try { sessionStorage.setItem('hecue-setup',fragment); } catch {}
+    return fragment;
+  }
+  try { return sessionStorage.getItem('hecue-setup'); } catch {}
+}
+const token = setupToken();
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -224,7 +327,7 @@ function drawer(open) {
   document.body.classList.toggle('drawer',open);
   $('.shade').hidden = !open;
   $('#menu').setAttribute('aria-expanded',String(open));
-  for (const selector of ['.toolbar','#results','#detail']) $(selector).inert = open;
+  for (const selector of ['.toolbar','#results','#detail','#setup']) $(selector).inert = open;
   if (open) $('#close').focus();
   else if (compact.matches) $('#menu').focus();
 }
@@ -240,6 +343,10 @@ function renderFilters() {
   if (!statusInfo) return;
   const {demo,messages,sessions:lastCount,lastSync} = statusInfo;
   $('#demo').hidden = !demo;
+  $('#limited').hidden = !statusInfo.needsToken;
+  $('#open-privacy').hidden = !statusInfo.management;
+  renderSetup();
+  renderSync();
   $('#state').textContent = t(errorReading ? 'offline' : demo ? 'sample' : 'local');
   $('#status').textContent = lastSync ? t('lastSync') + ' · ' + date(lastSync) : count(messages);
   const list = $('#filter-list');
@@ -297,7 +404,9 @@ function renderList() {
   $('#reset').hidden = !filtered();
   $('#total').textContent = total;
   if (!sessions.length) {
-    if (!$('#match').hidden && !threadMatch.checked) {
+    if (statusInfo?.needsToken) {
+      list.replaceChildren(empty('readOnly','reopen'));
+    } else if (!$('#match').hidden && !threadMatch.checked) {
       const box = empty('noResults','splitTerms');
       const broaden = button('secondary',() => {
         threadMatch.checked = true;
@@ -397,6 +506,9 @@ function renderDetail(keepScroll = false) {
   header.append(back,icon(session.source),el('span','crumb',model),icon('next'),
     el('span','crumb',session.project),button('primary',() => copyContext(transcript,multiDevice),t('copy'),'copy'));
   header.lastChild.append(t('copy'));
+  if (statusInfo?.management) {
+    header.append(button('icon-button delete-chat',() => openPrivacy(session),t('deleteChat'),'trash'));
+  }
   const thread = el('div','thread');
   thread.tabIndex = 0;
   const intro = el('div','intro');
@@ -416,6 +528,13 @@ function renderDetail(keepScroll = false) {
     const avatar = el('span',user ? 'avatar' : 'avatar model');
     avatar.append(icon(user ? 'user' : session.source));
     author.append(avatar,user ? t('user') : model,time(message.at,'time'));
+    if (!statusInfo.demo && ['pending','uploaded','received'].includes(message.syncState)) {
+      const state = el('span','delivery ' + message.syncState);
+      state.setAttribute('role','img');
+      state.append(icon(message.syncState));
+      label(state,t(message.syncState));
+      author.append(state);
+    }
     const device = message.device ?? session.device;
     if (multiDevice) {
       const badge = el('span','crumb',device);
@@ -518,11 +637,25 @@ function readSample(path) {
   };
 }
 
-async function read(path) {
-  if (samples) return readSample(path);
-  const response = await fetch('/api/'+path,{cache:'no-store', signal:AbortSignal.timeout(15000)});
-  if (!response.ok) throw new Error(String(response.status));
+async function request(path, data) {
+  if (samples) throw new Error();
+  const headers = token ? { 'X-Hecue-Token':token } : {};
+  const options = {
+    headers,cache:'no-store',redirect:'error',mode:'same-origin',
+    referrerPolicy:'same-origin',signal:AbortSignal.timeout(15000),
+  };
+  if (data) {
+    if (!token || !statusInfo?.management) throw new Error('forbidden');
+    headers['Content-Type'] = 'application/json';
+    options.method = 'POST';
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch('/api/'+path,options);
+  if (!response.ok) throw new Error((await response.json()).error);
   return response.json();
+}
+async function read(path) {
+  return samples ? readSample(path) : request(path);
 }
 async function select(id, open = false, force = false) {
   if (open && mobile.matches) {
@@ -582,6 +715,7 @@ async function refresh(manual = false, append = false, background = false) {
     if (version !== queryVersion) return;
     const focusedId = document.activeElement.dataset.id;
     const filterFocus = $('#filter-list').contains(document.activeElement) ? document.activeElement.title : null;
+    const syncChanged = JSON.stringify(info.sync) !== JSON.stringify(statusInfo?.sync);
     statusInfo = info;
     activePattern = pattern;
     errorReading = false;
@@ -594,7 +728,7 @@ async function refresh(manual = false, append = false, background = false) {
     if (filterFocus) [...document.querySelectorAll('#filter-list button')].find(b => b.title === filterFocus)?.focus({preventScroll:true});
     const next = sessions.find(item => item.id === selectedId) || sessions[0];
     if (next) {
-      const stale = transcript?.session.count !== next.count;
+      const stale = syncChanged || transcript?.session.count !== next.count;
       await select(next.id,false,manual || !append && (!background || stale));
       if (!manual && !append && !background) revealMatch();
     } else {
@@ -609,6 +743,7 @@ async function refresh(manual = false, append = false, background = false) {
     errorReading = true;
     document.body.classList.add('offline');
     $('#state').textContent = t('offline');
+    if (statusInfo) renderSync();
     if (!background || !sessions.length) {
       $('#list').replaceChildren(empty('unavailable','connection','retry'));
       $('#total').textContent = '—';
@@ -622,6 +757,7 @@ async function refresh(manual = false, append = false, background = false) {
 }
 function runSearch() {
   clearTimeout(searchTimer);
+  if (statusInfo?.messages) leaveSetup();
   if (!search.value.trim()) $('#match-message').checked = true;
   if (document.body.classList.contains('drawer')) drawer(false);
   document.body.classList.remove('detail-open');
@@ -634,10 +770,364 @@ function reset() {
   runSearch();
 }
 
+// Import one detected file. The browser sends opaque file and preview IDs,
+// never filesystem paths. Changing any input invalidates the review.
+const setup = $('#setup');
+const projectName = $('#project-name');
+const fileSelect = $('#file');
+let tools, tool, preview, scanning = false, busy = false;
+function fullTime(iso) {
+  return iso ? new Date(iso).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}) : '—';
+}
+function totals(data) {
+  return data.sessions + ' ' + t(data.sessions === 1 ? 'conversation' : 'conversations') + ' · ' + count(data.messages);
+}
+function reportError(id,error,fallback = 'failed') {
+  const message = error?.message;
+  const key = message === 'forbidden' ? 'reopen' : message === 'stale' ? 'stale' : message === 'empty' ? 'emptyFile' : fallback;
+  $(id).textContent = error ? t(key) : '';
+  $(id).hidden = !error;
+}
+function clearPreview() {
+  preview = null;
+  $('#preview-count').textContent = '';
+  $('#sample-text').textContent = '';
+  $('#preview').hidden = $('#import-file').hidden = true;
+  $('#preview-file').hidden = false;
+  reportError('#setup-error');
+}
+function fileInfo() {
+  const file = tool.files[fileSelect.selectedIndex];
+  if (!file) return;
+  const size = file.size < 1048576 ? Math.ceil(file.size/1024) + ' KB' : (file.size/1048576).toFixed(1) + ' MB';
+  $('#file-info').textContent = fullTime(file.modifiedAt) + ' · ' + size;
+}
+function pickTool(item) {
+  clearPreview();
+  tool = item;
+  fileSelect.replaceChildren(...item.files.map(file => new Option(file.name,file.id)));
+  fileSelect.selectedIndex = 0;
+  fileInfo();
+  drawTools();
+}
+function drawTools() {
+  $('#tools').replaceChildren(...tools.map(item => {
+    const b = button('tool',() => pickTool(item));
+    b.disabled = !item.files.length || busy;
+    b.setAttribute('aria-pressed',String(item === tool));
+    const n = item.files.length;
+    const subtitle = n ? n + ' ' + t(n === 1 ? 'recentFile' : 'recentFiles') : t(item.detected ? 'noFiles' : 'noTool');
+    b.append(icon(item.source),el('strong',null,sources[item.source]),el('small',null,subtitle));
+    return b;
+  }));
+  $('#discovery').textContent = scanning ? t('loading') : (!tool && tools.length ? t('noChats') : '');
+  $('#selection').hidden = $('#import-actions').hidden = !tool;
+}
+async function scanFiles() {
+  if (busy || scanning) return;
+  clearPreview();
+  scanning = true;
+  $('#rescan').disabled = true;
+  tools = [];
+  tool = null;
+  drawTools();
+  try {
+    const data = await read('setup');
+    if (setup.hidden) return;
+    tools = data.sources;
+    const recent = tools.filter(item => item.files.length)
+      .sort((a,b) => b.files[0].modifiedAt.localeCompare(a.files[0].modifiedAt))[0];
+    if (recent) pickTool(recent);
+  } catch (error) {
+    reportError('#setup-error',error,'findError');
+  } finally {
+    $('#rescan').disabled = scanning = false;
+    if (!setup.hidden) drawTools();
+  }
+}
+function enterSetup() {
+  document.body.classList.remove('detail-open');
+  document.body.classList.add('setup-open');
+  setup.hidden = false;
+  $('#open-import').hidden = true;
+  $('#leave-setup').hidden = !statusInfo.messages;
+  $('#setup-title').textContent = t(statusInfo.messages ? 'addChat' : 'start');
+  $('#project-suggestions').replaceChildren(...statusInfo.projects.map(value => new Option(value,value)));
+  projectName.value = filters.project || 'Personal';
+  setup.scrollTop = 0;
+  $('#setup-title').focus();
+  scanFiles();
+}
+function leaveSetup() {
+  if (setup.hidden || busy) return;
+  clearPreview();
+  tools = tool = null;
+  $('#tools').replaceChildren();
+  $('#project-suggestions').replaceChildren();
+  $('#file-info').textContent = '';
+  fileSelect.replaceChildren();
+  setup.hidden = true;
+  document.body.classList.remove('setup-open');
+  $('#open-import').hidden = !statusInfo?.management;
+}
+function renderSetup() {
+  if (!statusInfo.management) leaveSetup();
+  if (statusInfo.management && setup.hidden && !statusInfo.messages) enterSetup();
+  $('#open-import').hidden = !statusInfo.management || !setup.hidden;
+  if (setup.hidden) return;
+  $('#leave-setup').hidden = !statusInfo.messages;
+  $('#setup-title').textContent = t(statusInfo.messages ? 'addChat' : 'start');
+  if (tools) drawTools();
+  if (tool) fileInfo();
+  if (preview) $('#preview-count').textContent = totals(preview);
+}
+async function submitFile(save) {
+  if (busy || !tool || (save && !preview)) return;
+  const project = projectName.value.trim();
+  if (!project || /[\x00-\x1f]/.test(project)) {
+    reportError('#setup-error',new Error(),'invalidName');
+    projectName.focus();
+    return;
+  }
+  const id = fileSelect.value;
+  busy = true;
+  $('#setup').setAttribute('aria-busy','true');
+  for (const control of setup.querySelectorAll('button,fieldset')) control.disabled = true;
+  let saved;
+  try {
+    if (save) {
+      saved = await request('setup/import',{id,project,previewId:preview.previewId});
+    } else {
+      clearPreview();
+      const data = await request('setup/preview',{id,project});
+      if (!data.messages) throw new Error('empty');
+      preview = data;
+      $('#preview-count').textContent = totals(data);
+      $('#sample-text').textContent = data.sample;
+      $('#preview').hidden = $('#import-file').hidden = false;
+      $('#preview-file').hidden = true;
+    }
+  } catch (error) {
+    clearPreview();
+    reportError('#setup-error',error,error.message === 'invalid' ? 'fileError' : 'failed');
+  } finally {
+    busy = false;
+    setup.setAttribute('aria-busy','false');
+    for (const control of setup.querySelectorAll('button,fieldset')) control.disabled = false;
+    drawTools();
+  }
+  if (!saved) {
+    (preview ? $('#import-file') : $('#preview-file')).focus();
+    return;
+  }
+  leaveSetup();
+  search.value = '';
+  $('#match-message').checked = true;
+  for (const key of Object.keys(filters)) filters[key] = '';
+  await refresh();
+  if (saved.sessionId && !errorReading) await select(saved.sessionId,true);
+  notice(saved.imported ? t('imported') + ' ' + count(saved.imported) : t('noNew'));
+}
+$('#open-import').onclick = enterSetup;
+$('#leave-setup').onclick = leaveSetup;
+$('#rescan').onclick = scanFiles;
+fileSelect.onchange = () => { clearPreview(); fileInfo(); };
+projectName.oninput = clearPreview;
+$('#preview-file').onclick = () => submitFile(false);
+$('#import-file').onclick = () => submitFile(true);
+
+// Sync reflects the latest exchange with storage. Origin labels are not a
+// presence list and an uploaded object does not prove another device read it.
+const syncDialog = $('#sync-dialog');
+const syncErrors = {
+  key:'keyError',token:'tokenError',network:'networkError',auth:'tokenError',
+  limit:'limitError',storage:'storageError',upgrade:'upgradeError',
+};
+function renderSync() {
+  const {sync,demo,needsToken,device} = statusInfo;
+  const opener = $('#open-sync');
+  opener.hidden = demo || needsToken || !sync;
+  if (opener.hidden) {
+    if (syncDialog.open) syncDialog.close();
+    return;
+  }
+  const state = errorReading ? 'offline' : sync.state;
+  const waiting = sync.pending + sync.deletedPending;
+  const attention = waiting || sync.purgePending;
+  opener.dataset.state = state === 'ok' && attention ? 'pending' : state;
+  $('#pending-count').hidden = !waiting;
+  $('#pending-count').textContent = waiting > 99 ? '99+' : String(waiting);
+  const summary = [t('syncTitle'),t(state),t('pending') + ' ' + sync.pending];
+  if (sync.deletedPending) summary.push(t('deletedPending') + ' ' + sync.deletedPending);
+  if (sync.purgePending) summary.push(t('purgePending'));
+  label(opener,summary.join(' · '));
+  if (!syncDialog.open) return;
+  const report = $('#sync-report');
+  const heading = el('div','flow-row');
+  heading.dataset.state = opener.dataset.state;
+  heading.append(el('i','status-dot'),el('strong',null,t(state)));
+  if (sync.mode) heading.append(el('small','hint',t(sync.mode)));
+  report.replaceChildren(heading);
+  if (state === 'offline') report.append(el('p','issue',t('connection')));
+  if (state === 'error') report.append(el('p','issue',t(syncErrors[sync.error] || 'retrySync')));
+  if (sync.purgePending) report.append(el('p','issue',sync.purgePending + ' · ' + t('purgePending')));
+  const metrics = el('div','metrics');
+  for (const key of ['sent','received','pending','deletedPending']) {
+    const cell = el('div');
+    cell.append(el('strong',null,sync[key]),el('small',null,t(key)));
+    metrics.append(cell);
+  }
+  report.append(metrics);
+  for (const [key,value] of [['lastAttempt',sync.lastAttempt],['lastRound',sync.lastSuccess],['thisDevice',device]]) {
+    const row = el('div','flow-row hint');
+    row.append(el('span',null,t(key)),el('span',null,key === 'thisDevice' ? value : fullTime(value)));
+    report.append(row);
+  }
+  if (sync.devices.length) {
+    report.append(el('h3',null,t('origins')));
+    for (const item of sync.devices) {
+      const row = el('div','flow-row origin');
+      const name = el('div');
+      name.append(el('strong',null,item.device),el('small','hint',fullTime(item.lastMessageAt)));
+      const amounts = el('div',null,count(item.messages));
+      if (item.pending) amounts.append(el('small','hint',t('pending') + ' ' + item.pending));
+      row.append(icon('device'),name,amounts);
+      report.append(row);
+    }
+    report.append(el('p','hint',t('originHint')));
+  }
+}
+$('#open-sync').onclick = () => {
+  $('#sync-guide').open = statusInfo.sync.state === 'never';
+  $('#copy-feedback').textContent = '';
+  syncDialog.showModal();
+  renderSync();
+  refresh(false,false,true);
+};
+for (const box of document.querySelectorAll('.command')) {
+  const copyButton = button('icon-button',async () => {
+    try {
+      await navigator.clipboard.writeText(box.querySelector('code').textContent);
+      $('#copy-feedback').textContent = t('commandCopied');
+    } catch {
+      $('#copy-feedback').textContent = t('copyError');
+    }
+  },null,'copy');
+  copyButton.dataset.label = 'copyCommand';
+  box.append(copyButton);
+}
+
+// Keep destructive operations bound to the exact preview shown in this
+// dialog. Background refreshes must never switch its target or scope.
+const privacy = $('#privacy-dialog');
+const days = $('#days');
+const understand = $('#understand');
+let scope, cleanup, privacyBusy = false;
+function showSettings() {
+  scope = cleanup = null;
+  const n = statusInfo.retentionDays;
+  $('#privacy-title').textContent = t('privacy');
+  $('#retention-state').textContent = n ? t('autoOn') + ' ' + n + ' ' + t('days') : t('autoOff');
+  $('#retention-off').hidden = !n;
+  days.value = n || 30;
+  $('#automate').checked = false;
+  $('#privacy-review').hidden = true;
+  $('#privacy-settings').hidden = false;
+  reportError('#privacy-error');
+}
+function openPrivacy(session) {
+  if (busy || !statusInfo.management) return;
+  if (document.body.classList.contains('drawer')) drawer(false);
+  showSettings();
+  privacy.showModal();
+  if (session) reviewCleanup(session);
+}
+function lockPrivacy(value) {
+  privacyBusy = value;
+  privacy.setAttribute('aria-busy',String(value));
+  for (const control of privacy.querySelectorAll('button,input')) control.disabled = value;
+  $('#confirm-cleanup').disabled = value || !cleanup || !understand.checked;
+}
+async function reviewCleanup(session) {
+  if (privacyBusy || (!session && !days.reportValidity())) return;
+  const automatic = !session && $('#automate').checked;
+  const selector = session ? {id:session.id} : {days:days.valueAsNumber};
+  scope = {selector,automatic};
+  cleanup = null;
+  understand.checked = false;
+  $('#privacy-title').textContent = t(session ? 'deleteChat' : automatic ? 'enable' : 'review');
+  $('#privacy-settings').hidden = true;
+  $('#privacy-review').hidden = false;
+  $('#scope').textContent = session ? [session.project,sources[session.source],session.title].join(' · ') :
+    t('all') + ' · ' + t('inactivity') + ' ' + selector.days + ' ' + t('days');
+  $('#deletion-count').textContent = t('loading');
+  $('#confirm-cleanup').textContent = t(automatic ? 'enable' : 'erase');
+  $('#auto-warning').hidden = !automatic;
+  $('#confirm-cleanup').hidden = $('#acknowledgment').hidden = $('#deletion-warning').hidden = true;
+  reportError('#privacy-error');
+  lockPrivacy(true);
+  try {
+    cleanup = await request('privacy/preview',selector);
+    $('#deletion-count').textContent = cleanup.messages ? totals(cleanup) : t('clean');
+    const nothing = !cleanup.messages && !automatic;
+    $('#confirm-cleanup').hidden = $('#acknowledgment').hidden = $('#deletion-warning').hidden = nothing;
+  } catch (error) {
+    $('#deletion-count').textContent = '';
+    reportError('#privacy-error',error);
+  } finally {
+    lockPrivacy(false);
+    $('#cancel-cleanup').focus();
+  }
+}
+async function applyCleanup(disable = false) {
+  if (privacyBusy || (!disable && (!cleanup || !understand.checked))) return;
+  const retain = disable || scope.automatic;
+  const data = disable ? {days:null} : {previewId:cleanup.previewId};
+  if (!disable && retain) data.days = scope.selector.days;
+  lockPrivacy(true);
+  reportError('#privacy-error');
+  try {
+    const result = await request(retain ? 'privacy/retention' : 'privacy/delete',data);
+    privacy.close();
+    if (!disable) {
+      // Do not leave removed messages visible even if the follow-up read fails.
+      selectionVersion++;
+      selectedId = transcript = null;
+      sessions = [];
+      $('#list').replaceChildren();
+      $('#detail').replaceChildren();
+      document.body.classList.remove('detail-open');
+    }
+    await refresh();
+    notice(disable ? t('autoOff') : retain ? t('enabled') : t('deleted') + ' ' + count(result.messages));
+  } catch (error) {
+    cleanup = null;
+    understand.checked = false;
+    $('#acknowledgment').hidden = $('#confirm-cleanup').hidden = true;
+    reportError('#privacy-error',error);
+  } finally {
+    lockPrivacy(false);
+  }
+}
+$('#open-privacy').onclick = () => openPrivacy();
+$('#review-cleanup').onclick = () => reviewCleanup();
+$('#confirm-cleanup').onclick = () => applyCleanup();
+$('#retention-off').onclick = () => applyCleanup(true);
+$('#cancel-cleanup').onclick = () => scope.selector.id ? privacy.close() : showSettings();
+understand.onchange = () => $('#confirm-cleanup').disabled = !understand.checked || !cleanup;
+privacy.oncancel = event => { if (privacyBusy) event.preventDefault(); };
+privacy.onclose = () => {
+  scope = cleanup = null;
+  $('#scope').textContent = '';
+  understand.checked = false;
+};
+for (const close of document.querySelectorAll('button.dismiss')) close.onclick = () => close.closest('dialog').close();
+
 search.addEventListener('input', () => {
   ++queryVersion;
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(runSearch,160);
+  // A pending search must not dismiss an import just opened from the toolbar.
+  searchTimer = setTimeout(() => setup.hidden ? runSearch() : refresh(),160);
 });
 $('#reset').onclick = reset;
 $('#match').onchange = runSearch;
@@ -663,10 +1153,14 @@ $('#language').onclick = () => {
   preference('hecue-lang',language ? 'zh' : 'en');
 };
 document.addEventListener('keydown',event => {
-  if (event.isComposing || $('#shortcuts').open || event.altKey) return;
+  if (event.isComposing || $('dialog[open]') || event.altKey) return;
   const key = event.key.toLowerCase();
   if (document.body.classList.contains('drawer')) {
     if (key === 'escape') drawer(false);
+    return;
+  }
+  if (!$('#setup').hidden) {
+    if (key === 'escape' && statusInfo.messages) leaveSetup();
     return;
   }
   const mod = event.metaKey || event.ctrlKey;
