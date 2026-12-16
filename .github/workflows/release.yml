@@ -82,13 +82,17 @@ jobs:
           name: notarized
           path: notarized
       - run: npm ci --prefix desktop --ignore-scripts
-      - name: Package Hecue and verify any signed draft
+      - name: Package Hecue on Windows
+        if: runner.os == 'Windows'
+        run: npm run build --prefix desktop -- --arch x64
+      - name: Package Hecue on macOS and verify any signed draft
+        if: runner.os == 'macOS'
         shell: bash
         env:
           TEAM: ${{ vars.HECUE_MAC_TEAM }}
           ARCH: ${{ matrix.arch }}
         run: |
-          if [[ "$RUNNER_OS" == macOS && "$GITHUB_REF_TYPE" == tag && -n "$TEAM" ]]; then
+          if [[ "$GITHUB_REF_TYPE" == tag && -n "$TEAM" ]]; then
             export HECUE_MAC_TEAM="$TEAM"
             export HECUE_MAC_DRAFT="$GITHUB_WORKSPACE/notarized/Hecue-${GITHUB_REF_NAME#v}-mac-$ARCH.zip"
           fi

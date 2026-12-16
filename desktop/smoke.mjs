@@ -22,7 +22,12 @@ try {
   const dir = readdirSync(home).find(name => name.startsWith('hecue-isolated-'));
   const marker = dir && join(home, dir, 'progress');
   const stage = marker && existsSync(marker) ? readFileSync(marker, 'utf8') : 'startup';
-  if (stage !== 'passed') throw new Error('Desktop smoke failed at ' + stage);
+  if (stage !== 'passed') {
+    if (process.env.GITHUB_ACTIONS && /^[a-zA-Z ]{1,40}$/.test(stage)) {
+      console.error('::error::Desktop smoke failed at ' + stage);
+    }
+    throw new Error('Desktop smoke failed at ' + stage);
+  }
   if (result.status !== 0) throw new Error('Desktop did not close cleanly after smoke');
   console.log('Passed desktop import, search, QR image pairing, mock login settings and background TLS sync after closing the window.',
     env.HECUE_TEST_BRIDGE ? 'Via local WebSocket bridge.' : 'Via local TCP.');

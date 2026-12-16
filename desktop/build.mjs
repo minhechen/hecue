@@ -80,6 +80,7 @@ function makeIcon() {
   return icon;
 }
 
+let step = 'staging';
 try {
   copyRuntime('src');
   copyRuntime('web');
@@ -93,7 +94,9 @@ try {
   writeFileSync(join(stage, 'package.json'), JSON.stringify({
     ...manifest, productName: 'Hecue', main: 'desktop/main.mjs',
   }));
+  step = 'icon generation';
   const icon = makeIcon();
+  step = 'Electron packaging';
   const [dir] = await packager({
     name: 'Hecue', appBundleId: bundleId, appVersion: version,
     platform, arch, out, dir: stage, asar: true, prune: false, overwrite: true,
@@ -107,6 +110,7 @@ try {
     },
   });
   const app = join(dir, mac ? 'Hecue.app' : 'Hecue.exe');
+  step = 'Electron fuses';
   await flipFuses(app, {
     version: FuseVersion.V1,
     [Fuse.RunAsNode]: false,
@@ -117,6 +121,7 @@ try {
     [Fuse.GrantFileProtocolExtraPrivileges]: false,
   });
   if (mac) {
+    step = 'Mac resources';
     const resources = join(app, 'Contents', 'Resources');
     copyFileSync(icon, join(resources, 'electron.icns'));
     // Packager leaves these beside the bundle. The macOS zip only contains the app.
@@ -125,13 +130,24 @@ try {
     for (const permission of ['Microphone', 'AudioCapture', 'BluetoothAlways', 'BluetoothPeripheral']) {
       execFileSync('plutil', ['-remove', 'NS' + permission + 'UsageDescription', join(app, 'Contents', 'Info.plist')]);
     }
+    step = 'Mac signing and verification';
     await finishMac({ app, temp, signing, arch, version });
+    step = 'Mac ZIP';
     if (signing?.draft) copyFileSync(signing.draft, archive);
     else execFileSync('ditto', ['-c', '-k', '--keepParent', app, archive]);
   } else {
-    execFileSync(native ? 'tar.exe' : '/usr/bin/tar', ['-a', '-cf', archive, '-C', out, 'Hecue-win32-x64']);
+    // Git Bash may shadow the Windows ZIP-capable libarchive tar with GNU tar.
+    step = 'Windows ZIP';
+    const tar = native ? join(process.env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
+    execFileSync(tar, ['-a', '-cf', archive, '-C', out, 'Hecue-win32-x64']);
   }
   console.log('Created ' + archive);
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) {
+    const code = /^[A-Z0-9_]+$/.test(error.code) ? ' (' + error.code + ')' : '';
+    console.error('::error::Desktop build failed at ' + step + code);
+  }
+  throw error;
 } finally {
   rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
 }
