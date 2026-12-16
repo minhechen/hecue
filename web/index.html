@@ -150,10 +150,15 @@
     </div>
     <div class="pair-device"><span data-icon="device"></span><span data-text="thisDevice"></span><strong id="local-name"></strong></div>
     <div id="pair-start" hidden>
-      <p data-text="pairIntro"></p>
+      <p id="pair-intro" data-text="pairIntro"></p>
+      <button class="action-row" id="internet-pair" hidden>
+        <span data-icon="globe"></span>
+        <strong data-text="internetHost"></strong><small class="hint" id="internet-host-hint" data-text="internetHostHint"></small>
+        <span data-icon="next"></span>
+      </button>
       <button class="action-row" id="host-pair">
         <span data-icon="qr"></span>
-        <strong data-text="host"></strong><small class="hint" data-text="hostHint"></small>
+        <strong id="local-title" data-text="host"></strong><small class="hint" id="local-hint" data-text="hostHint"></small>
         <span data-icon="next"></span>
       </button>
       <button class="action-row" id="join-pair">
@@ -162,6 +167,17 @@
         <span data-icon="next"></span>
       </button>
       <p class="hint" data-text="pairTrust"></p>
+    </div>
+    <div id="pair-internet" hidden>
+      <p data-text="onlineHelp"></p>
+      <p class="hint" data-text="onlinePrivacy"></p>
+      <div class="pair-device"><span data-icon="globe"></span><span data-text="via"></span><strong id="bridge-name" dir="ltr"></strong></div>
+      <label id="worker-field" class="field" hidden>
+        <span data-text="workerLabel"></span>
+        <input id="worker" dir="ltr" placeholder="hecue-bridge.example.workers.dev" maxlength="180" autocomplete="off" spellcheck="false">
+        <small class="hint" data-text="workerHelp"></small>
+      </label>
+      <button class="primary" id="use-internet" data-text="host"></button>
     </div>
     <div id="pair-hosting" hidden>
       <p data-text="hostGuide"></p>
@@ -199,7 +215,7 @@
         <strong id="peer-name"></strong>
         <small id="peer-state"></small>
       </div>
-      <p class="hint" data-text="directHint"></p>
+      <p class="hint" id="link-hint" data-text="directHint"></p>
       <div class="flow-row hint"><span data-text="lastRound"></span><span id="peer-time"></span></div>
       <div class="flow-row hint"><span data-text="sent"></span><span id="peer-sent"></span></div>
       <div class="flow-row hint"><span data-text="received"></span><span id="peer-received"></span></div>

@@ -1,7 +1,8 @@
 import { connect, createServer } from 'node:tls';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { createIdentity } from './pair-identity.mjs';
-import { localAddress, makeCode, privateAddress, qrImage, readCode } from './pair-code.mjs';
+import { internetCode, localAddress, makeCode, privateAddress, qrImage, readCode, readInternetCode } from './pair-code.mjs';
+import { bridgeOrigin, joinBridge, workerOrigin } from './internet.mjs';
 import { startDirect } from './direct.mjs';
 
 const protocol = 'hecue-direct/1';
@@ -16,6 +17,7 @@ const validHash = s => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
 const maxFrame = 8 * 1024 * 1024;
 const inviteLifetime = 300_000;
 const key = 'directPairV1';
+const driveKey = 'desktopDriveV1';
 function check(value) {
   if (!value) throw new Error('Invalid pairing state');
 }
@@ -57,8 +59,12 @@ function frames(socket, allowed, handle, fail) {
 }
 
 export function createPairing(store, {
-  address, lifetime = inviteLifetime, retryMs = 3500,
+  address, lifetime = inviteLifetime, retryMs = 3500, heartbeatMs = 15000, bridge, WebSocketClient,
 } = {}) {
+  const configured = bridgeOrigin(bridge);
+  const custom = bridge === undefined && process.env.HECUE_BRIDGE === undefined && !configured;
+  let origin = configured;
+  const drive = () => ![undefined,'null'].includes(store.setting(driveKey));
   // Only an explicit local test fixture may request a loopback invitation.
   const loopback = address === '127.0.0.1';
   // Desktop and setup can share one archive. An old process must never
@@ -66,7 +72,7 @@ export function createPairing(store, {
   let persisted = store.setting(key);
   let saved = JSON.parse(persisted || 'null');
   let state = saved ? 'offline' : 'idle', error = null;
-  let session, server, current, expiring, retry, closed = false, generation = 0;
+  let session, server, current, expiring, retry, closed = false, generation = 0, failures = 0;
   const candidates = new Set();
   const transports = new Set();
   const receipt = JSON.parse(store.setting('directReceipt') || 'null');
@@ -85,7 +91,7 @@ export function createPairing(store, {
   }
   function persist(value) {
     const next = JSON.stringify(value);
-    check(store.replaceSetting(key,persisted,next));
+    check(store.replaceSetting(key,persisted,next,value ? driveKey : null));
     persisted = next;
     saved = value;
   }
@@ -95,6 +101,7 @@ export function createPairing(store, {
     const hosting = state === 'hosting';
     return {
       state, error, role:session?.role || null, peer:saved?.peer || null, ...stats,
+      bridge:origin ? new URL(origin).host : null, custom, mode:session?.room ? 'internet' : 'direct', drive:drive(),
       ...(hosting ? { code:session.code, ...(image ? { qr:session.qr } : {}) } : {}),
       ...(session?.expiresAt && !saved ? { expiresAt:new Date(session.expiresAt).toISOString() } : {}),
       ...(['verify','waiting'].includes(state) ? { verification:current.verification } : {}),
@@ -104,13 +111,16 @@ export function createPairing(store, {
     generation++;
     clearTimeout(expiring);
     clearTimeout(retry);
+    retry = null;
     current?.direct?.close();
+    clearInterval(current?.heartbeat);
     current = null;
     for (const socket of [...candidates,...transports]) socket.destroy();
     candidates.clear();
     transports.clear();
     if (server) server.close();
     server = session = null;
+    origin = configured;
     state = 'idle';
     error = null;
   }
@@ -126,7 +136,8 @@ export function createPairing(store, {
     state = 'offline';
     if (session?.role === 'host' && server?.listening) return;
     clearTimeout(retry);
-    retry = setTimeout(resume, retryMs).unref();
+    const delay = session?.room ? Math.min(60000, retryMs * 2 ** Math.min(failures++, 5)) : retryMs;
+    retry = setTimeout(resume, delay).unref();
   }
   function checkExpiry() {
     if (!saved && session && session.expiresAt <= Date.now()) return true;
@@ -149,7 +160,7 @@ export function createPairing(store, {
     if (!fingerprint || socket.alpnProtocol !== protocol || current ||
         (pinned && fingerprint !== saved.fingerprint) || checkExpiry()) {
       socket.destroy();
-      if (!isHost && !current) {
+      if (!isHost && !current && !session.room) {
         if (pinned) scheduleReconnect('unavailable');
         else abort('unavailable');
       }
@@ -172,14 +183,14 @@ export function createPairing(store, {
       else abort(reason);
     }
     candidates.add(socket);
-    socket.setNoDelay(true);
+    if (!session.room) socket.setNoDelay(true);
     socket.setTimeout(10000, () => socket.destroy());
     socket.on('error', () => socket.destroy());
     socket.once('close', () => {
       candidates.delete(socket);
       clearInterval(link.heartbeat);
       if (epoch === generation && !closed && current === link) fail();
-      else if (epoch === generation && !closed && !isHost && !current && phase === 'hello') {
+      else if (epoch === generation && !closed && !isHost && !current && !session.room && phase === 'hello') {
         if (pinned) scheduleReconnect('unavailable');
         else abort('unavailable');
       }
@@ -203,7 +214,7 @@ export function createPairing(store, {
         check(!current && msg.type === 'hello' && msg.resume === pinned && msg.role !== session.role);
         if (!pinned && isHost) check(msg.code === session.code);
         current = link;
-        state = 'connecting';
+        if (!pinned) state = 'connecting';
         if (isHost) send({ type:'hello', resume:pinned, role:'host' });
         if (pinned) return ready();
         phase = 'commit';
@@ -239,20 +250,33 @@ export function createPairing(store, {
         check(msg.type === 'identity' && typeof msg.device === 'string' && msg.device.trim().length &&
           msg.device.length <= 128 && !/[\x00-\x1f\x7f]/.test(msg.device));
         const { address, port, identity, role } = session;
-        if (!pinned) persist({ address, port, identity, role, fingerprint, peer:msg.device });
+        if (!pinned) {
+          // Reconnection uses a fresh, private rendezvous derived inside the
+          // verified TLS session. The original QR cannot locate this pair again.
+          const endpoint = session.room
+            ? { origin, room:socket.exportKeyingMaterial(32, 'EXPORTER-Hecue-resume-v1', Buffer.alloc(0)).toString('hex') }
+            : { address, port };
+          persist({ ...endpoint, identity, role, fingerprint, peer:msg.device });
+        }
         clearTimeout(expiring);
         session = saved;
         phase = 'exchange';
         state = 'connected';
+        failures = 0;
         error = null;
-        socket.setTimeout(45000);
+        // TLS idle timeouts are also reset by our own writes. Check inbound
+        // activity separately so a silently broken route cannot look healthy.
+        let lastRead = Date.now();
+        socket.on('data', () => { lastRead = Date.now(); });
+        socket.setTimeout(3 * heartbeatMs);
         link.heartbeat = setInterval(() => {
+          if (Date.now() - lastRead >= 3 * heartbeatMs) return fail();
           try { send({ type:'ping' }); } catch (err) { fail(err); }
-        }, 15000).unref();
+        }, heartbeatMs).unref();
         link.direct = startDirect(store,send, result => {
           stats = result;
           store.set('directReceipt', JSON.stringify({fingerprint,lastSync:result.lastSync}));
-        }, fail);
+        }, fail, session.room ? 'internet' : 'direct');
         return;
       }
       if (msg.type !== 'ping') link.direct.handle(msg);
@@ -263,6 +287,58 @@ export function createPairing(store, {
       write(message);
     };
     if (!isHost) send({ type:'hello', resume:pinned, role:'join', code:session.code });
+  }
+
+  function rendezvous() {
+    if (!origin || !validHash(session.room) || (saved && saved.origin !== origin)) {
+      if (!saved) abort('bridge');
+      else error = 'bridge';
+      return;
+    }
+    const epoch = generation;
+    const active = () => generation === epoch && !closed;
+    let wait, transport;
+    function ended() {
+      clearTimeout(wait);
+      transports.delete(transport);
+      if (!active() || retry) return;
+      if (current) {
+        clearInterval(current.heartbeat);
+        current.direct?.close();
+        current = null;
+      }
+      if (saved) scheduleReconnect('bridge');
+      else abort('bridge');
+    }
+    try {
+      transport = joinBridge({ origin, room:session.room, role:session.role,
+        identity:session.identity, options, WebSocketClient }, {
+        waiting() {
+          if (!active()) return;
+          if (saved) error = null;
+          else if (session.role === 'host') {
+            session.qr = qrImage(session.code);
+            state = 'hosting';
+          } else {
+            wait = setTimeout(() => { if (active()) abort('notFound'); }, 20000).unref();
+          }
+        },
+        secure(socket) {
+          clearTimeout(wait);
+          if (!active()) return socket.destroy();
+          attach(socket);
+        },
+        ended,
+      });
+      transports.add(transport);
+    } catch { ended(); }
+  }
+
+  function startInternet(role, code, worker) {
+    if (custom && !workerOrigin(worker)) return abort('worker');
+    begin({ role, code, room:hash('hecue/invite/v1/' + code) });
+    if (custom) origin = workerOrigin(worker);
+    rendezvous();
   }
 
   function dial() {
@@ -330,6 +406,10 @@ export function createPairing(store, {
     reset();
     session = saved;
     state = 'offline';
+    if (saved.room) {
+      if (custom) origin = workerOrigin(saved.origin);
+      return rendezvous();
+    }
     if (!(loopback ? saved.address === address : privateAddress(saved.address)) ||
         !Number.isInteger(saved.port) || saved.port < 49152 || saved.port > 65535) {
       error = 'network';
@@ -350,12 +430,21 @@ export function createPairing(store, {
     } else {
       check(!saved);
       if (path === 'cancel') reset();
+      else if (drive()) return abort('drive');
       else if (path === 'confirm') {
         check(state === 'verify' && current?.verification === body.verification);
         current.authorize();
       } else {
         check(state === 'idle' || state === 'error');
-        if (path === 'host') {
+        if (path === 'host' && body.mode === 'internet') {
+          startInternet('host',internetCode(),body.worker);
+        } else if (path === 'join' && body.mode === 'internet') {
+          const code = readInternetCode(body.code);
+          if (!code) return abort('invalid');
+          startInternet('join',code,body.worker);
+        } else if (body.mode && body.mode !== 'direct') {
+          return abort('invalid');
+        } else if (path === 'host') {
           const host = address ?? localAddress();
           if (!host || (!privateAddress(host) && !loopback)) return abort('network');
           begin({ role:'host', address:host });

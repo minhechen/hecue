@@ -108,6 +108,25 @@ const labels = {
   thisDevice: ['This device', '本机'],
   connect: ['Sync with a folder or relay', '使用共享文件夹或中继同步'],
   direct: ['Direct sync', '局域网直连'],
+  internet: ['Internet sync', '跨网同步'],
+  internetHost: ['Different networks', '不在同一网络'],
+  internetHostHint: ['Show a code that also works across networks.', '生成跨网配对码，出门后也能自动连接。'],
+  privateHostHint: ['Use a private Hecue bridge. Both computers need its address.', '使用自建中转服务，两台电脑需提供同一地址。'],
+  workerLabel: ['Private bridge address', '私有中转地址'],
+  workerHelp: ['Paste the same trusted Workers address on both computers. For a shared drive, go back and choose “Use a synced folder” in the desktop app.', '在两端粘贴同一可信 Workers 地址。已有网盘可返回桌面端上一页，选择“使用网盘文件夹”。'],
+  workerIssue: ['Enter the hostname of a Hecue bridge on workers.dev.', '请填写部署在 workers.dev 上的 Hecue 中转域名。'],
+  localHost: ['Same network', '在同一局域网'],
+  localHostHint: ['Show a local code. No Internet required.', '生成局域网配对码，无需访问互联网。'],
+  onlineIntro: ['Show a code on one computer. Choose “Scan or enter a code” on the other.', '一台电脑选择网络并显示配对码，另一台点击“扫描或输入配对码”。'],
+  onlineHelp: ['Keep Hecue running on both computers. You can switch Wi-Fi without pairing again. No account or router changes needed.', '两台电脑都运行 Hecue 即可，换 Wi-Fi 后也会自动重连。无需注册账号或设置路由器。'],
+  onlinePrivacy: ['The bridge forwards end-to-end encrypted traffic. It sees IP addresses, connection times and data sizes. Check the six digits on both screens before sharing.', '中转服务转发端到端加密的数据，可见 IP 地址、连接时间和流量大小。共享前请核对两台电脑上的六位数字。'],
+  via: ['Bridge', '中转服务'],
+  onlineHint: ['Sync on the same or different networks', '局域网直连或跨网络同步'],
+  onlineLinked: ['Sync resumes automatically when both computers are online and running Hecue.', '两台电脑同时联网并运行 Hecue 时会自动同步。'],
+  bridgeIssue: ['Can’t reach the bridge. Check your connection and try again.', '暂时无法连接中转服务，请检查网络后重试。'],
+  noBridge: ['Internet pairing is unavailable in this setup. Use a local code or a synced folder.', '当前版本未配置跨网中转服务，请使用局域网配对码或网盘同步文件夹。'],
+  wrongRoom: ['No match found. Check the code and keep the other computer online.', '没有找到另一台电脑，请核对配对码，并确保对方保持在线。'],
+  usingFolder: ['A synced folder is active. Stop folder sync in Hecue Desktop before pairing directly.', '已启用网盘文件夹同步。要改用双机配对，请先在 Hecue 桌面端停用文件夹同步。'],
   done: ['Done', '完成'],
   pair: ['Connect a computer', '连接另一台电脑'],
   pairHint: ['Sync over your local network', '在同一局域网内同步对话'],
@@ -144,13 +163,13 @@ const labels = {
   reconnect: ['Waiting to reconnect', '等待重新连接'],
   directHint: ['Sync runs automatically while Hecue is open on both computers. If the network address changes, disconnect and pair again.', '双方都打开 Hecue 时自动同步。网络地址发生变化时，请断开连接并重新配对。'],
   disconnect: ['Disconnect and forget', '断开连接并取消配对'],
-  forgetConfirm: ['Stop direct sync on this computer? Saved messages stay on both computers. To pair again, also forget the connection on the other computer.', '要停止本机的直连同步吗？双方已保存的消息都会保留。如需重新配对，请也在另一台电脑上取消配对。'],
+  forgetConfirm: ['Stop syncing with this computer? Saved messages stay on both computers. To pair again, also forget the connection on the other computer.', '要停止双机同步吗？双方已保存的消息都会保留。如需重新配对，请也在另一台电脑上取消配对。'],
   cancelPair: ['Cancel pairing', '取消配对'],
   pairNetwork: ['Check that both computers are on the same local network and Hecue can use it.', '请确认两台电脑位于同一局域网，并已允许 Hecue 访问局域网。'],
   expired: ['The code expired. Show a new code and try again.', '配对码已过期，请生成新码后重试。'],
   pairEnded: ['The other computer disconnected. Check that Hecue is still open there.', '另一台电脑已断开，请确认该电脑上的 Hecue 仍在运行。'],
   pairLimit: ['A sync limit was reached. Check the size of the archive before reconnecting.', '已达到同步限制，请检查档案大小后重新连接。'],
-  pairIssue: ['Couldn’t connect. Try a new code on the same trusted network.', '无法连接，请确认处于同一可信网络，再尝试新的配对码。'],
+  pairIssue: ['Couldn’t connect. Try a new code.', '无法连接，请尝试新的配对码。'],
   autoCapture: ['Auto-capture', '自动收集'],
   captureHint: ['Save new messages as you chat', '自动保存之后的新消息'],
   captureIntro: ['Turn on a tool to save new messages from all its projects under one project name. Older chats still need a manual import.', '开启后，该工具所有项目中的新消息都会归到你指定的项目下。历史对话仍需手动导入。'],
@@ -228,6 +247,7 @@ const paths = {
   check:'M4 12l5 5L20 6',
   plus:'M12 5v14M5 12h14',
   sync:'M3 8h17l-5-5m6 13H4l5 5',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z',
   shield:'M12 2 3.5 5v6q0 7.5 8.5 11Q20.5 18.5 20.5 11V5L12 2ZM8 12l2.5 2.5L16 9',
   trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   pending:'M12 19V5m-6 6 6-6 6 6',
@@ -1097,7 +1117,7 @@ function renderSync() {
       row.append(icon('device'),name,amounts);
       report.append(row);
     }
-    report.append(el('p','hint',t(sync.mode === 'direct' ? 'directOrigin' : 'originHint')));
+    report.append(el('p','hint',t(['direct','internet'].includes(sync.mode) ? 'directOrigin' : 'originHint')));
   }
 }
 $('#open-sync').onclick = () => {
@@ -1302,7 +1322,8 @@ refresh();
 if (!samples) {
   let lastCheck = Date.now();
   setInterval(() => {
-    const active = ['connected','offline'].includes(statusInfo?.pair?.state) || statusInfo?.capture?.rules.length;
+    const active = ['connected','offline'].includes(statusInfo?.pair?.state) || statusInfo?.pair?.drive ||
+      statusInfo?.capture?.rules.length;
     if (!active && Date.now() - lastCheck < 19000) return;
     if (document.hidden || loading || window.getSelection()?.toString()) return;
     lastCheck = Date.now();

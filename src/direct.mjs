@@ -41,7 +41,7 @@ function plan(store, offered) {
   return { wanted:new Set([...replacements.keys(), ...missing]), replacements, revision:store.revision() };
 }
 
-export function startDirect(store, send, changed, fail) {
+export function startDirect(store, send, changed, fail, mode = 'direct') {
   let outgoing, incoming, peerIds, lastOffer, revision, nextRetention = 0;
   let sent = 0, received = 0, ownReady = false, peerReady = false;
   let stopped = false;
@@ -50,7 +50,7 @@ export function startDirect(store, send, changed, fail) {
     const lastSync = new Date().toISOString();
     // A direct exchange cannot remove a retained copy from a remote relay.
     const { purgePending = 0 } = JSON.parse(store.setting('syncStatus') || '{}');
-    const status = { mode:'direct', state:'ok', sent, received, error:null, lastAttempt:lastSync, purgePending };
+    const status = { mode, state:'ok', sent, received, error:null, lastAttempt:lastSync, purgePending };
     store.set('lastSync', lastSync);
     store.set('syncStatus', JSON.stringify(status));
     changed({ sent, received, lastSync });

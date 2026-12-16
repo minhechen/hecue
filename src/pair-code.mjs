@@ -38,10 +38,29 @@ export function makeCode(address, port, loopback = false) {
   return code.match(/.{4}/g).join('-');
 }
 
-export function readCode(input, loopback = false) {
+function canonical(input) {
   if (typeof input !== 'string' || input.length > 64) return null;
   const code = input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
   if (code.length !== 12 || [...code].some(char => !alphabet.includes(char))) return null;
+  return code;
+}
+
+// W is outside the entire LAN address range. Never put a network address
+// or a relay URL into an Internet invitation. Trust still requires the SAS.
+export function internetCode() {
+  let code = 'W';
+  for (let i = 0; i < 11; i++) code += alphabet[randomInt(32)];
+  return code.match(/.{4}/g).join('-');
+}
+
+export function readInternetCode(input) {
+  const code = canonical(input);
+  return code?.startsWith('W') ? code.match(/.{4}/g).join('-') : null;
+}
+
+export function readCode(input, loopback = false) {
+  const code = canonical(input);
+  if (!code) return null;
   const bits = [...code].reduce((n,c) => n * 32n + BigInt(alphabet.indexOf(c)), 0n);
   const ip = Number(bits >> 35n);
   const port = Number((bits >> 21n) & 16383n) + 49152;

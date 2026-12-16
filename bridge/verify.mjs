@@ -1,0 +1,52 @@
+// Deliberately opt-in. No local Hecue archive, user messages or OS settings.
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { openStore } from '../src/store.mjs';
+import { createPairing } from '../src/pairing.mjs';
+import { bridgeOrigin } from '../src/internet.mjs';
+
+const bridge = bridgeOrigin(process.argv[2]);
+assert.ok(bridge, 'Pass a wss:// bridge origin or ws://127.0.0.1:PORT.');
+const [one, two] = [openStore(':memory:'), openStore(':memory:')];
+const open = store => createPairing(store,{ bridge, retryMs:450 });
+const a = open(one);
+let b = open(two);
+async function until(ready) {
+  const end = Date.now() + 30000;
+  while (!ready()) {
+    for (const device of [a,b]) {
+      if (device.status().state === 'error') throw new Error('Pairing failed: ' + device.status().error);
+    }
+    if (Date.now() > end) throw new Error('Timed out waiting for sync.');
+    await sleep(20);
+  }
+}
+try {
+  const mode = 'internet';
+  const started = performance.now();
+  one.add([{ role:'user', text:'How can I find the fjord route?', session:'demo' }], { source:'codex', project:'Example' });
+  await a.action('host',{mode});
+  await until(() => a.status().state === 'hosting');
+  await b.action('join',{mode,code:a.status().code});
+  await until(() => [a,b].every(d => d.status().state === 'verify'));
+  const { verification } = a.status();
+  assert.equal(verification,b.status().verification);
+  await a.action('confirm',{verification});
+  assert.equal(two.status().messages,0);
+  await b.action('confirm',{verification});
+  await until(() => a.status().lastSync && b.status().lastSync && two.sessions({q:'fjord'}).total);
+  console.log('First verified sync and search in ' + Math.round(performance.now()-started) + ' ms');
+  b.close();
+  await until(() => a.status().state === 'offline');
+  const selector = { id:two.sessions({q:'fjord'}).sessions[0].id };
+  two.deleteSelection(selector,two.previewDeletion(selector).fingerprint);
+  two.add([{role:'user',text:'Lighthouse ' + 'abc'.repeat(45000),session:'next'}],{source:'cursor',project:'Example'});
+  b = open(two);
+  await until(() => one.sessions({q:'Lighthouse'}).total && !one.sessions({q:'fjord'}).total && !two.status().sync.pending);
+  await a.action('forget',{});
+  await b.action('forget',{});
+  console.log('Verified offline changes, large message, deletion and disconnect.');
+} finally {
+  a.close(); b.close();
+  one.close(); two.close();
+}

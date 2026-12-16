@@ -20,7 +20,7 @@ export function home(zh, version, replay) {
   const t = (en, cn) => zh ? cn : en;
   const lang = t('en', 'zh');
   const root = t('./', '../');
-  const docs = t(repo + '/blob/main/docs/sync.md#pair-on-a-local-network', repo + '/blob/main/README.zh-CN.md');
+  const docs = t(repo + '/blob/main/docs/sync.md', repo + '/blob/main/README.zh-CN.md');
   const download = (platform, name, detail) => `<a class="download" href="${repo}/releases/download/v${version}/Hecue-${version}-${platform}.zip">
     ${icon(platform === 'win-x64' ? 'screen' : 'laptop')}<span><strong>${name}</strong><small>${detail}</small></span>${icon('download')}</a>`;
   const demo = root + 'demo/?lang=' + lang;
@@ -115,8 +115,8 @@ export function home(zh, version, replay) {
     <div>
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
       <h2>${t('Pair your computers.', '连接两台电脑。')}</h2>
-      <p>${t('Unzip and open Hecue on both computers on the same trusted network. Import one chat, then select “Connect a computer” on both.', '两台电脑接入同一可信局域网，分别解压并打开 Hecue。导入一段对话，在两端点「连接另一台电脑」。')}</p>
-      <p>${t('Show a code on one screen. Scan or type it on the other. Confirm matching digits on both to sync your full archives, including deletions.', '一端显示配对码，另一端扫码或输入配对码。核对六位数字一致并在两端确认后，全部档案及删除操作都会双向同步。')}</p>
+      <p>${t('Open Hecue on both computers. Import a chat, then select “Connect a computer”. Use the same Wi-Fi, a Hecue bridge or a folder your drive app already syncs.', '在两台电脑上打开 Hecue，导入一段对话，点「连接另一台电脑」。可以选择局域网直连、跨网中转，或已有的网盘同步文件夹。')}</p>
+      <p>${t('For live pairing, scan the code and confirm matching digits on both screens. Your archives and deletions sync both ways. Enable “Start Hecue at login” to keep syncing in the background.', '实时配对时，一端显示配对码，另一端扫码。核对六位数字一致并在两端确认后，全部档案及删除操作都会双向同步。开启登录自启后，关窗也能继续同步。')}</p>
       <a class="line" href="${docs}">${t('Read the pairing guide','查看配对指南')}${icon('out')}</a>
     </div>
     <div class="downloads">
@@ -124,7 +124,7 @@ export function home(zh, version, replay) {
       ${download('mac-arm64','macOS',t('Apple silicon · M series','Apple 芯片 · M 系列'))}
       ${download('mac-x64','macOS',t('Intel processors','Intel 芯片'))}
       ${download('win-x64','Windows','x64 · Intel / AMD')}
-      <small>${t('Preview ZIPs lack verified publisher signatures and Apple notarization. Your OS may block launch.', '预览版压缩包尚无发行者签名和 Apple 公证，系统可能拦截启动。')} <a href="${repo}/releases/tag/v${version}">${t('Checksums','校验文件')}${icon('out')}</a></small>
+      <small>${t('Check the release notes for signing status. Your OS may block unsigned builds.', '签名状态见发布说明，系统可能拦截未签名的应用。')} <a href="${repo}/releases/tag/v${version}">${t('Checksums','校验文件')}${icon('out')}</a></small>
     </div>
   </section>
   <section id="cli" class="wrap split start">

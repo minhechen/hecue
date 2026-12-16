@@ -8,12 +8,14 @@ import { Resvg } from '@resvg/resvg-js';
 import manifest from '../package.json' with { type: 'json' };
 import tools from './package.json' with { type: 'json' };
 import checksums from 'electron/checksums.json' with { type: 'json' };
+import { bundleId, finishMac, macSigning } from './sign-mac.mjs';
 
 const { values: { arch, platform } } = parseArgs({ options: {
   arch: { type: 'string', default: process.arch },
   platform: { type: 'string', default: process.platform },
 } });
 const mac = platform === 'darwin';
+const signing = mac && macSigning(process.env);
 const native = platform === process.platform;
 if (!(mac && native && ['x64', 'arm64'].includes(arch)) &&
     !(platform === 'win32' && (native || process.platform === 'darwin') && arch === 'x64')) {
@@ -43,6 +45,7 @@ function copyRuntime(dir) {
 function makeIcon() {
   const svg = readFileSync(join(root, 'web', 'icon.svg'));
   const png = size => new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng();
+  writeFileSync(join(stage, 'desktop', 'tray.png'), png(64));
   if (mac) {
     const set = join(temp, 'Hecue.iconset');
     mkdirSync(set);
@@ -80,7 +83,10 @@ function makeIcon() {
 try {
   copyRuntime('src');
   copyRuntime('web');
-  for (const file of ['scripts/viewer.mjs', 'desktop/main.mjs', 'desktop/check.mjs', 'LICENSE']) {
+  for (const file of [
+    'scripts/viewer.mjs', 'desktop/main.mjs', 'desktop/check.mjs', 'desktop/login.mjs',
+    'desktop/startup.cjs', 'desktop/drive.mjs', 'desktop/drive-ui.cjs', 'LICENSE',
+  ]) {
     mkdirSync(dirname(join(stage, file)), { recursive: true });
     copyFileSync(join(root, file), join(stage, file));
   }
@@ -89,7 +95,7 @@ try {
   }));
   const icon = makeIcon();
   const [dir] = await packager({
-    name: 'Hecue', appBundleId: 'io.github.minhechen.hecue', appVersion: version,
+    name: 'Hecue', appBundleId: bundleId, appVersion: version,
     platform, arch, out, dir: stage, asar: true, prune: false, overwrite: true,
     electronVersion: tools.devDependencies.electron, download: { checksums },
     icon: mac ? undefined : icon, appCategoryType: 'public.app-category.developer-tools',
@@ -119,10 +125,9 @@ try {
     for (const permission of ['Microphone', 'AudioCapture', 'BluetoothAlways', 'BluetoothPeripheral']) {
       execFileSync('plutil', ['-remove', 'NS' + permission + 'UsageDescription', join(app, 'Contents', 'Info.plist')]);
     }
-    // The changed framework must have a valid local signature on Apple silicon.
-    execFileSync('codesign', ['--force', '--deep', '--sign', '-', '--timestamp=none', app]);
-    execFileSync('codesign', ['--verify', '--deep', '--strict', app]);
-    execFileSync('ditto', ['-c', '-k', '--keepParent', app, archive]);
+    await finishMac({ app, temp, signing, arch, version });
+    if (signing?.draft) copyFileSync(signing.draft, archive);
+    else execFileSync('ditto', ['-c', '-k', '--keepParent', app, archive]);
   } else {
     execFileSync(native ? 'tar.exe' : '/usr/bin/tar', ['-a', '-cf', archive, '-C', out, 'Hecue-win32-x64']);
   }

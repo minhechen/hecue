@@ -15,6 +15,7 @@ try {
     TEMP: home, TMP: home, TMPDIR: home, APPDATA: home, LOCALAPPDATA: home,
   };
   if (platform === 'win32') env.SystemRoot = process.env.SystemRoot;
+  if (process.env.HECUE_TEST_BRIDGE) env.HECUE_TEST_BRIDGE = process.env.HECUE_TEST_BRIDGE;
   const result = spawnSync(executable, ['--hecue-smoke', '--user-data-dir=' + home], {
     env, cwd: home, windowsHide: true, stdio: 'ignore', timeout: 45000, killSignal: 'SIGKILL',
   });
@@ -23,7 +24,8 @@ try {
   const stage = marker && existsSync(marker) ? readFileSync(marker, 'utf8') : 'startup';
   if (stage !== 'passed') throw new Error('Desktop smoke failed at ' + stage);
   if (result.status !== 0) throw new Error('Desktop did not close cleanly after smoke');
-  console.log('Passed packaged desktop preview, import, search, QR image pairing and loopback TLS sync.');
+  console.log('Passed desktop import, search, QR image pairing, mock login settings and background TLS sync after closing the window.',
+    env.HECUE_TEST_BRIDGE ? 'Via local WebSocket bridge.' : 'Via local TCP.');
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });
 }

@@ -1,6 +1,6 @@
 # Capture conversations
 
-Open Hecue Desktop v0.3.0 or run `hecue setup`. Choose **Import** to review an existing transcript or **Auto-capture** to save future messages. Use the project-specific [hooks](#capture-new-messages-automatically) below if only one project should be captured.
+Open Hecue Desktop v0.3.1 or run `hecue setup`. Choose **Import** to review an existing transcript or **Auto-capture** to save future messages. Use the project-specific [hooks](#capture-new-messages-automatically) below if only one project should be captured.
 
 ## Turn on Auto-capture
 

@@ -16,15 +16,21 @@ Hecue makes the original messages searchable across **Codex, Claude Code and Cur
 
 ## Connect two computers without a terminal
 
-[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-win-x64.zip)
+[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-win-x64.zip)
 
-Extract the ZIP and open Hecue on both computers on the same trusted network. Desktop includes its runtime. These builds have no verified publisher signature or Apple notarization. Your operating system may block them. [Downloads and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.0) · [Build from source](desktop/README.md)
+Extract the ZIP and open Hecue on both computers. No separate runtime is needed. On the first computer, preview and import one conversation. Choose **Connect a computer** on both.
 
-1. **First computer** — Preview and import one conversation. Choose **Connect a computer → Show a code**.
-2. **Second computer** — Choose **Connect a computer → Scan or enter a code**. Scan the QR, choose its screenshot or type the 12 characters.
-3. **Both computers** — Compare all six digits and confirm on each screen only if they match. Search the first message on the second computer.
+| Where are your computers? | On the first computer | On the second computer |
+| --- | --- | --- |
+| Same trusted Wi-Fi | **Same network** → show a code | **Scan or enter a code** |
+| Different networks, both online | **Different networks** → show a code | **Scan or enter a code** → review the bridge |
+| Online at different times | **Use a synced folder** → create an exchange → copy the setup key | Copy the key privately → **Paste key and choose folder** |
 
-**Pairing shares the entire Hecue archive in both directions**, including future changes and deletions. Keep both apps open for direct sync. No shared drive, server or key to configure. [How pairing works and what to do if connection fails](docs/sync.md#pair-on-a-local-network)
+**For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Search for your first message on the other computer. Live pairing shares both archives, including future messages and deletions. The Internet option needs a [Hecue bridge](bridge/README.md). Builds without a bundled service ask for a trusted Workers address on both computers.
+
+**For a synced folder**, choose the same private folder in a drive service you already use. Each computer uploads its own imports and captures. Deletions sync both ways. Keep the setup key private.
+
+Check **Sync → Start Hecue at login** on each computer to keep syncing in the background after you close the window. This is optional. [Pairing guide](docs/sync.md) · [Signing status and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.1) · [Build from source](desktop/README.md)
 
 Turn on **Auto-capture** for each tool you want to follow. It watches new messages across that tool’s projects under your chosen label. Earlier conversations still require manual import. [Supported files and limits](docs/capture.md)
 
@@ -33,7 +39,7 @@ Turn on **Auto-capture** for each tool you want to follow. It watches new messag
 With Node.js 24 and Git installed, run one command. From a checkout, use `npm run setup`.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.0 setup
+npx --yes github:minhechen/hecue#v0.3.1 setup
 ```
 
 1. Hecue opens a private local page and lists recent transcript files from Codex, Claude Code and Cursor. It only checks file metadata at this stage.
@@ -63,7 +69,7 @@ Click **Copy context** to bring the thread into your next chat. **Share search**
 With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.0 demo-sync
+npx --yes github:minhechen/hecue#v0.3.1 demo-sync
 ```
 
 1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.
@@ -129,7 +135,7 @@ Search uses literal terms. With `--match thread`, each term must occur in the sa
 
 ### 2. Sync using a private drive or relay
 
-Already paired your computers? You can skip this step. Use a folder or relay if you need to sync while one device is offline or on another network.
+Skip this section if you used the desktop controls. The CLI also supports an encrypted folder or private storage relay.
 
 Generate **one** shared secret with `hecue keygen`. Save it in a password manager, then load it into `HECUE_KEY` on both devices. Pick a private directory already mirrored between them.
 

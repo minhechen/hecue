@@ -1,4 +1,6 @@
-import { app, BrowserWindow, dialog, Menu, session, shell, systemPreferences } from 'electron';
+import {
+  app, BrowserWindow, clipboard, dialog, Menu, nativeImage, safeStorage, session, shell, systemPreferences, Tray,
+} from 'electron';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
@@ -6,6 +8,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStore } from '../src/store.mjs';
 import { createDashboard } from '../src/server.mjs';
+import { attachStartup, loginSettings } from './login.mjs';
+import { attachDrive, createDrive } from './drive.mjs';
 
 const smoke = process.argv.includes('--hecue-smoke');
 const mac = process.platform === 'darwin';
@@ -20,15 +24,35 @@ const guides = new Set([
   'https://github.com/minhechen/hecue/blob/main/docs/capture.md',
   'https://github.com/minhechen/hecue/blob/main/docs/sync.md',
 ]);
-let main, demo, server, store, timer;
+let main, demo, server, store, timer, tray, drive;
+let requested = false;
+let reveal = () => { requested = true; };
 
-function windowFor(origin, samples = false) {
+function createTray() {
+  const zh = app.getLocale().startsWith('zh');
+  const image = nativeImage.createFromPath(join(import.meta.dirname, 'tray.png'));
+  if (image.isEmpty()) throw new Error('Missing tray icon');
+  if (smoke) return { destroy() {} };
+  const menu = Menu.buildFromTemplate([
+    { label: zh ? '打开 Hecue' : 'Open Hecue', click: reveal },
+    { type: 'separator' },
+    { label: zh ? '退出 Hecue' : 'Quit Hecue', click: () => app.quit() },
+  ]);
+  const icon = new Tray(image.resize({ width: mac ? 18 : 24 }));
+  icon.setToolTip('Hecue');
+  icon.setContextMenu(menu);
+  if (!mac) icon.on('click', reveal);
+  return icon;
+}
+
+function windowFor(origin, samples = false, startup) {
   // No persistent cookies, session storage, cached API data or setup links.
   const isolated = session.fromPartition(samples ? 'samples' : 'dashboard', { cache: false });
   const win = new BrowserWindow({
     title: 'Hecue', width: 1160, height: 800, minWidth: 390, minHeight: 500,
     backgroundColor: '#f6f8f8', autoHideMenuBar: true, show: false,
     webPreferences: {
+      ...(startup && { preload: join(import.meta.dirname, 'startup.cjs') }),
       session: isolated, contextIsolation: true, sandbox: true, nodeIntegration: false,
       webSecurity: true, webviewTag: false, devTools: false, spellcheck: false,
       backgroundThrottling: !smoke,
@@ -49,12 +73,16 @@ function windowFor(origin, samples = false) {
     if (!mac) return grant(true);
     systemPreferences.askForMediaAccess('camera').then(grant, () => grant(false));
   });
-  isolated.on('will-download', event => event.preventDefault());
+  const preventDownload = event => event.preventDefault();
+  isolated.on('will-download', preventDownload);
+  win.once('closed', () => isolated.off('will-download', preventDownload));
   isolated.webRequest.onBeforeRequest(({ url, resourceType }, done) => {
     const image = resourceType === 'image' && (url.startsWith('data:image/') || url.startsWith('blob:' + origin + '/'));
     done({ cancel: !url.startsWith(origin + '/') && !image });
   });
   const contents = win.webContents;
+  if (startup) attachStartup(win, page, startup);
+  if (!samples) attachDrive(win, page, drive, { dialog, clipboard });
   contents.on('will-navigate', event => event.preventDefault());
   contents.on('will-redirect', event => event.preventDefault());
   contents.on('will-attach-webview', event => event.preventDefault());
@@ -88,11 +116,15 @@ async function start() {
   }, 3600000).unref();
   const token = randomBytes(32).toString('base64url');
   server = createDashboard(store, {
-    token, home, customHome: Boolean(custom), pairing: smoke ? { address: '127.0.0.1' } : undefined,
+    token, home, customHome: Boolean(custom), pairing: smoke ? test.pairing : undefined,
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
+  drive = createDrive(store, smoke ? null : safeStorage);
+  session.fromPartition('dashboard', { cache: false }).registerPreloadScript({
+    type: 'frame', filePath: join(import.meta.dirname, 'drive-ui.cjs'),
+  });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
     { role: 'editMenu' },
@@ -100,38 +132,77 @@ async function start() {
       submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }] },
     { role: 'windowMenu' },
   ]));
-  main = windowFor(origin);
-  main.on('closed', () => { main = null; demo?.close(); });
-  await main.loadURL(origin + '/#' + token);
+  // A login item cannot depend on a shell's HECUE_HOME. Only offer the
+  // option for the default archive in packaged builds.
+  const settings = !custom && app.isPackaged && loginSettings(test ? test.login : app);
+  function startup(wanted) {
+    const state = settings(wanted);
+    if (!state.enabled && tray) {
+      tray.destroy();
+      tray = null;
+    }
+    if (state.enabled && !tray) {
+      try {
+        tray = createTray();
+      } catch {
+        // Never leave an invisible app without a visible way to quit.
+        state.issue = 'tray';
+      }
+    }
+    return state;
+  }
+  // The dashboard server owns sync and capture. In the background there is
+  // no renderer, camera, or open transcript window.
+  async function open() {
+    if (main) {
+      if (main.isMinimized()) main.restore();
+      main.focus();
+      return;
+    }
+    main = windowFor(origin, false, settings && startup);
+    main.on('closed', () => {
+      main = null;
+      demo?.close();
+      if (tray) startup();
+    });
+    await main.loadURL(origin + '/#' + token);
+    return main;
+  }
+  reveal = () => open().catch(fail);
+  if (!smoke) app.on('activate', reveal);
+  if (!settings || !startup().launched || !tray || requested) await open();
   if (test) {
-    await test.check(main, store, home);
+    await test.check(main, store, home, startup, open);
     app.quit();
   }
+}
+
+function fail() {
+  if (!smoke) dialog.showErrorBox('Hecue', app.getLocale().startsWith('zh')
+    ? '无法打开本地档案。请检查用户目录是否可写，并重新启动 Hecue。'
+    : 'Could not open your local archive. Check that your home folder is writable and restart Hecue.');
+  app.exit(1);
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (main?.isMinimized()) main.restore();
-    main?.focus();
-  });
-  app.on('window-all-closed', () => app.quit());
+  app.on('second-instance', () => reveal());
+  app.on('window-all-closed', () => { if (!tray) app.quit(); });
   app.once('before-quit', event => {
+    tray?.destroy();
+    tray = null;
     clearInterval(timer);
     if (!server) return store?.close();
     // Stop pairing and capture via the dashboard's close handler before closing SQLite.
     event.preventDefault();
-    server.close(() => {
+    const stopped = drive?.close();
+    server.close(async () => {
+      await stopped;
       store.close();
       app.exit(0);
     });
     server.closeAllConnections();
   });
-  app.whenReady().then(start).catch(() => {
-    if (!smoke) dialog.showErrorBox('Hecue', app.getLocale().startsWith('zh')
-      ? '无法打开本地档案。请检查用户目录是否可写，并重新启动 Hecue。'
-      : 'Could not open your local archive. Check that your home folder is writable and restart Hecue.');
-    app.exit(1);
-  });
+  app.whenReady().then(start).catch(fail);
 }

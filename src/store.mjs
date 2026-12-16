@@ -100,10 +100,13 @@ export function openStore(path = ':memory:') {
   const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
   const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
   const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
-  function replaceSetting(key, expected, value) {
+  function replaceSetting(key, expected, value, excludeKey = null) {
+    // A desktop folder and a live peer must not enroll concurrently. Check
+    // both conditions in the same SQLite write, including first-time setup.
+    const available = "NOT EXISTS (SELECT 1 FROM settings WHERE name=? AND value<>'null')";
     const result = expected === undefined
-      ? db.prepare('INSERT OR IGNORE INTO settings VALUES (?,?)').run(key,value)
-      : db.prepare('UPDATE settings SET value=? WHERE name=? AND value=?').run(value,key,expected);
+      ? db.prepare('INSERT OR IGNORE INTO settings SELECT ?,? WHERE ' + available).run(key,value,excludeKey)
+      : db.prepare('UPDATE settings SET value=? WHERE name=? AND value=? AND ' + available).run(value,key,expected,excludeKey);
     return result.changes === 1;
   }
   db.prepare("INSERT OR IGNORE INTO settings VALUES('device',?)").run('Device-' + randomUUID().slice(0, 6));

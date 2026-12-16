@@ -3,14 +3,42 @@ name: Desktop builds and releases
 on:
   push:
     tags: ['v*.*.*']
-    branches: [main]
+    branches: [main, 'codex/release-*']
     paths: ['desktop/**', 'src/**', 'web/**', 'scripts/viewer.mjs', 'package.json', '.github/workflows/release.yml']
 
 permissions:
   contents: read
 
 jobs:
+  # Draft releases require push access even to read. Keep that token out of the builds.
+  draft:
+    if: github.ref_type == 'tag' && vars.HECUE_MAC_TEAM != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Collect the two locally notarized Mac ZIPs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release view "$GITHUB_REF_NAME" --json isDraft,assets | jq -e '.isDraft and (.assets | length == 2)'
+          for arch in arm64 x64; do
+            gh release download "$GITHUB_REF_NAME" --pattern "Hecue-${GITHUB_REF_NAME#v}-mac-$arch.zip"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarized
+          path: Hecue-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
   desktop:
+    needs: draft
+    if: "!cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped')"
     name: Desktop · ${{ matrix.os }} · ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -32,22 +60,108 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Refuse incomplete Windows signing settings
+        if: github.ref_type == 'tag' && runner.os == 'Windows'
+        env:
+          PUBLISHER: ${{ vars.HECUE_WINDOWS_PUBLISHER }}
+          CLIENT: ${{ vars.HECUE_AZURE_CLIENT_ID }}
+          TENANT: ${{ vars.HECUE_AZURE_TENANT_ID }}
+          SUBSCRIPTION: ${{ vars.HECUE_AZURE_SUBSCRIPTION_ID }}
+          ENDPOINT: ${{ vars.HECUE_AZURE_ENDPOINT }}
+          ACCOUNT: ${{ vars.HECUE_AZURE_ACCOUNT }}
+          PROFILE: ${{ vars.HECUE_AZURE_PROFILE }}
+        run: |
+          $values = @($env:PUBLISHER, $env:CLIENT, $env:TENANT, $env:SUBSCRIPTION, $env:ENDPOINT, $env:ACCOUNT, $env:PROFILE)
+          $set = @($values | Where-Object { $_ })
+          if ($set.Count -and ($set.Count -ne 7 -or $env:ENDPOINT -notmatch '^https://[a-z0-9-]+\.codesigning\.azure\.net/?$')) {
+            throw 'Set all seven Windows signing variables and use your Azure Artifact Signing regional endpoint.'
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: runner.os == 'macOS' && needs.draft.result == 'success'
+        with:
+          name: notarized
+          path: notarized
       - run: npm ci --prefix desktop --ignore-scripts
-      - run: npm run build --prefix desktop -- --arch ${{ matrix.arch }}
+      - name: Package Hecue and verify any signed draft
+        shell: bash
+        env:
+          TEAM: ${{ vars.HECUE_MAC_TEAM }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          if [[ "$RUNNER_OS" == macOS && "$GITHUB_REF_TYPE" == tag && -n "$TEAM" ]]; then
+            export HECUE_MAC_TEAM="$TEAM"
+            export HECUE_MAC_DRAFT="$GITHUB_WORKSPACE/notarized/Hecue-${GITHUB_REF_NAME#v}-mac-$ARCH.zip"
+          fi
+          npm run build --prefix desktop -- --arch "$ARCH"
       - name: Check the packaged app with an isolated profile
         if: matrix.arch == 'arm64' || runner.os == 'Windows'
         run: npm run smoke --prefix desktop
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref_type == 'tag'
         with:
-          name: desktop-${{ matrix.os }}-${{ matrix.arch }}
+          name: ${{ runner.os == 'Windows' && vars.HECUE_WINDOWS_PUBLISHER != '' && 'unsigned-windows' || format('desktop-{0}-{1}', matrix.os, matrix.arch) }}
           path: desktop/dist/Hecue-*.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
-  publish:
-    if: startsWith(github.ref, 'refs/tags/')
+
+  authenticode:
     needs: desktop
+    if: "!cancelled() && needs.desktop.result == 'success' && github.ref_type == 'tag' && vars.HECUE_WINDOWS_PUBLISHER != ''"
+    runs-on: windows-latest
+    timeout-minutes: 15
+    environment: windows-signing
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-windows
+      - name: Extract the tested Windows package
+        run: tar.exe -xf "Hecue-$($env:GITHUB_REF_NAME.Substring(1))-win-x64.zip"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.HECUE_AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.HECUE_AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.HECUE_AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.HECUE_AZURE_ENDPOINT }}
+          signing-account-name: ${{ vars.HECUE_AZURE_ACCOUNT }}
+          certificate-profile-name: ${{ vars.HECUE_AZURE_PROFILE }}
+          files: ${{ github.workspace }}\Hecue-win32-x64\Hecue.exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+      - name: Verify the executable inside the final archive
+        env:
+          PUBLISHER: ${{ vars.HECUE_WINDOWS_PUBLISHER }}
+        run: |
+          $zip = "Hecue-$($env:GITHUB_REF_NAME.Substring(1))-win-x64.zip"
+          tar.exe -a -cf $zip Hecue-win32-x64
+          if ($LASTEXITCODE -ne 0) { throw 'Could not package signed app.' }
+          Expand-Archive -LiteralPath $zip -DestinationPath check
+          $sig = Get-AuthenticodeSignature -LiteralPath check\Hecue-win32-x64\Hecue.exe
+          if ($sig.Status -ne 'Valid' -or $sig.SignatureType -ne 'Authenticode' -or
+              !$sig.TimeStamperCertificate -or $sig.SignerCertificate.Subject -cne $env:PUBLISHER) {
+            throw 'Windows signature, timestamp or publisher verification failed.'
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-signed-windows
+          path: Hecue-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  publish:
+    needs: [desktop, authenticode]
+    if: >-
+      !cancelled() && github.ref_type == 'tag' && needs.desktop.result == 'success' &&
+      ((vars.HECUE_WINDOWS_PUBLISHER == '' && needs.authenticode.result == 'skipped') ||
+      (vars.HECUE_WINDOWS_PUBLISHER != '' && needs.authenticode.result == 'success'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -78,9 +192,31 @@ jobs:
             unzip -tq "Hecue-${GITHUB_REF_NAME#v}-$platform.zip"
           done
           sha256sum Hecue-*.zip hecue-demo.html *.tgz > SHA256SUMS
-      - name: Publish demo, CLI and checksums to GitHub Releases
+      - name: Publish verified artifacts and signing status
         env:
           GH_TOKEN: ${{ github.token }}
+          TEAM: ${{ vars.HECUE_MAC_TEAM }}
+          PUBLISHER: ${{ vars.HECUE_WINDOWS_PUBLISHER }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Hecue $GITHUB_REF_NAME" \
-            --notes-file docs/release.md dist/Hecue-*.zip dist/hecue-demo.html dist/*.tgz dist/SHA256SUMS
+          mac='Ad hoc signature only. No Apple notarization.'
+          win='Unsigned executable.'
+          if [[ -n "$TEAM" ]]; then mac='Developer ID signed and notarized by Apple.'; fi
+          if [[ -n "$PUBLISHER" ]]; then win='Hecue.exe has a timestamped Authenticode signature.'; fi
+          printf '\n## Desktop signatures\n\n- macOS · %s\n- Windows · %s\n' "$mac" "$win" >> docs/release.md
+          if [[ -z "$TEAM" ]]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Hecue $GITHUB_REF_NAME" \
+              --notes-file docs/release.md dist/Hecue-*.zip dist/hecue-demo.html dist/*.tgz dist/SHA256SUMS
+          else
+            gh release view "$GITHUB_REF_NAME" --json isDraft | jq -e '.isDraft'
+            gh release upload "$GITHUB_REF_NAME" dist/Hecue-*-win-x64.zip dist/hecue-demo.html dist/*.tgz dist/SHA256SUMS
+            # Recheck every asset against the bytes tested in this run before making the draft public.
+            id=$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq .databaseId)
+            gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/draft.json"
+            jq -e '.draft and (.assets | length == 6)' "$RUNNER_TEMP/draft.json"
+            for file in dist/Hecue-*.zip dist/hecue-demo.html dist/*.tgz dist/SHA256SUMS; do
+              digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+              jq -e --arg file "${file##*/}" --arg digest "$digest" \
+                'any(.assets[]; .name == $file and .digest == $digest)' "$RUNNER_TEMP/draft.json"
+            done
+            gh release edit "$GITHUB_REF_NAME" --draft=false --title "Hecue $GITHUB_REF_NAME" --notes-file docs/release.md
+          fi

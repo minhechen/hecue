@@ -13,7 +13,7 @@ export function createConnections({
   const controls = new Map();
   let captureBusy = false;
   let current, view, changing = false, disconnected = false, revision = 0, poll;
-  let scanVersion = 0, scanTimer;
+  let scanVersion = 0, scanTimer, invitation;
 
   function render() {
     const info = status();
@@ -35,7 +35,8 @@ export function createConnections({
       const data = pair.open && current ? current : info.pair;
       const key = linked(data) ? 'linked' : inProgress(data) ? 'pairing' : 'pair';
       for (const name of document.querySelectorAll('.pair-name')) name.textContent = t(key);
-      $('#pair-hint').textContent = linked(data) ? [data.peer,t(data.state === 'offline' ? 'reconnect' : 'connected')].join(' · ') : t('pairHint');
+      $('#pair-hint').textContent = linked(data) ? [data.peer,t(data.state === 'offline' ? 'reconnect' : 'connected')].join(' · ') :
+        t(info.pair.drive ? 'folder' : info.pair.bridge || info.pair.custom ? 'onlineHint' : 'pairHint');
       const action = $('#quick-actions .connect-action');
       action.dataset.state = data.state;
       label(action,[t(key),data.peer].filter(Boolean).join(' · '));
@@ -135,6 +136,7 @@ export function createConnections({
   const errors = {
     invalid:'invalidCode',expired:'expired',network:'pairNetwork',unavailable:'pairNetwork',
     disconnected:'pairEnded',limit:'pairLimit',failed:'pairIssue',
+    bridge:'bridgeIssue',notFound:'wrongRoom',drive:'usingFolder',worker:'workerIssue',
   };
   function progress(key) {
     const node = $('#pair-progress');
@@ -153,12 +155,24 @@ export function createConnections({
     const hosting = data.state === 'hosting';
     const ready = linked(data);
     const step = ready ? view === 'forget' ? 'forget' : 'linked' :
-      checking ? 'check' : hosting ? 'hosting' : data.state === 'connecting' ? '' : view === 'join' ? 'join' : 'start';
+      checking ? 'check' : hosting ? 'hosting' : data.state === 'connecting' ? '' : view || 'start';
+    const {bridge,drive,custom} = data.bridge !== undefined ? data : status().pair;
+    const online = !!bridge || custom;
+    $('#internet-pair').hidden = !online || drive;
+    $('#host-pair').hidden = $('#join-pair').hidden = drive;
+    $('#pair-intro').textContent = t(drive ? 'usingFolder' : online ? 'onlineIntro' : 'pairIntro');
+    $('#local-title').textContent = t(online ? 'localHost' : 'host');
+    $('#local-hint').textContent = t(online ? 'localHostHint' : 'hostHint');
+    $('#internet-host-hint').textContent = t(custom ? 'privateHostHint' : 'internetHostHint');
+    $('#worker-field').hidden = !custom;
+    $('#bridge-name').parentElement.hidden = !bridge;
+    $('#bridge-name').textContent = bridge || '';
+    $('#use-internet').textContent = t(invitation ? 'joinNow' : 'host');
     if (step !== 'join') stopCamera();
-    for (const section of ['start','hosting','join','check','linked','forget']) {
+    for (const section of ['start','hosting','join','internet','check','linked','forget']) {
       $('#pair-' + section).hidden = step !== section;
     }
-    $('#pair-title').textContent = t(({check:'compare',linked:'linked',forget:'disconnect',join:'join',hosting:'host'})[step] || 'pair');
+    $('#pair-title').textContent = t(({check:'compare',linked:'linked',forget:'disconnect',join:'join',internet:'internet',hosting:'host'})[step] || 'pair');
     $('#cancel-pair').hidden = ready || step === 'start';
     $('#cancel-pair').textContent = t(inProgress(data) ? 'cancelPair' : 'cancel');
     $('#local-name').textContent = status().device;
@@ -173,7 +187,8 @@ export function createConnections({
     $('#confirm-pair').hidden = data.state !== 'verify' || !/^\d{6}$/.test(data.verification);
     if (ready) {
       $('#peer-name').textContent = data.peer;
-      $('#peer-state').textContent = t(data.state === 'offline' ? 'reconnect' : 'connected');
+      $('#peer-state').textContent = t(data.state === 'offline' ? 'reconnect' : 'connected') + ' · ' + t(data.mode || 'direct');
+      $('#link-hint').textContent = t(data.mode === 'internet' ? 'onlineLinked' : 'directHint');
       $('.peer').dataset.state = data.state;
       $('#peer-time').textContent = fullTime(data.lastSync);
       $('#peer-sent').textContent = data.sent;
@@ -187,7 +202,7 @@ export function createConnections({
   // between rendering and the click, even if another tab is pairing too.
   function schedulePoll() {
     clearTimeout(poll);
-    if (!pair.open || changing || view === 'join' || view === 'forget') return;
+    if (!pair.open || changing || view) return;
     poll = setTimeout(readPair,linked(current) ? 2000 : 1000);
   }
   async function readPair() {
@@ -222,7 +237,7 @@ export function createConnections({
     try {
       const next = await request('pair/'+action,body);
       if (!pair.open) return;
-      view = null;
+      invitation = view = null;
       codeInput.value = '';
       showPair(next);
       if (close) pair.close();
@@ -257,7 +272,8 @@ export function createConnections({
     clearTimeout(poll);
     ++revision;
     stopCamera();
-    current = view = null;
+    current = view = invitation = null;
+    $('#worker').value = '';
     $('#pair-qr').removeAttribute('src');
     $('#host-code').textContent = $('#verify-code').textContent = codeInput.value = '';
     onSynced();
@@ -265,6 +281,28 @@ export function createConnections({
   for (const button of document.querySelectorAll('.connect-action')) button.onclick = openPair;
   $('#close-pair').onclick = $('#finish-pair').onclick = closePair;
   $('#host-pair').onclick = () => changePair('host');
+  function reviewInternet(code) {
+    if (!status().pair.bridge && !status().pair.custom) {
+      reportError('#pair-error',new Error(),'noBridge');
+      return;
+    }
+    clearTimeout(poll);
+    ++revision;
+    view = 'internet';
+    invitation = code;
+    showPair({state:'idle'});
+    $(status().pair.custom ? '#worker' : '#use-internet').focus();
+  }
+  $('#internet-pair').onclick = () => reviewInternet(null);
+  $('#use-internet').onclick = () => {
+    const worker = $('#worker').value.trim();
+    if (status().pair.custom && !worker) {
+      reportError('#pair-error',new Error(),'workerIssue');
+      $('#worker').focus();
+      return;
+    }
+    changePair(invitation ? 'join' : 'host',{mode:'internet',code:invitation,worker});
+  };
   $('#join-pair').onclick = () => {
     clearTimeout(poll);
     ++revision;
@@ -274,7 +312,7 @@ export function createConnections({
   };
   $('#cancel-pair').onclick = () => {
     if (inProgress(current)) return changePair('cancel');
-    view = null;
+    invitation = view = null;
     codeInput.value = '';
     showPair({state:'idle'});
     schedulePoll();
@@ -310,6 +348,7 @@ export function createConnections({
       codeInput.focus();
       return;
     }
+    if (/^W/i.test(code)) return reviewInternet(code.toUpperCase());
     changePair('join',{code:code.toUpperCase()});
   }
   $('#submit-code').onclick = () => joinCode(codeInput.value);

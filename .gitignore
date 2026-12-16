@@ -13,3 +13,8 @@ node_modules/
 coverage/
 dist/
 .hecue/
+
+.wrangler/
+*.p8
+*.p12
+*.pfx

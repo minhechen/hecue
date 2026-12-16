@@ -1,19 +1,48 @@
 # Sync your history between devices
 
-Try `hecue demo-sync` first. It sends invented messages between two temporary archives on this computer, checks MCP search and removes the demo files. From a checkout, replace `hecue` with `node src/cli.mjs`.
+Install [Hecue Desktop](https://github.com/minhechen/hecue/releases/latest) on two computers you control. Import one chat on the first computer or turn on **Auto-capture** and send a new message in a supported tool. The other archive can be empty. Choose **Connect a computer** on both.
+
+| Connection | Both online together? | What you need |
+| --- | --- | --- |
+| [Same network](#pair-on-a-local-network) | Yes | A trusted LAN that allows device-to-device traffic |
+| [Different networks](#pair-across-networks) | Yes | Outbound WebSocket access to the same Hecue bridge |
+| [Synced folder](#use-a-synced-folder-on-desktop) | No | A private folder already mirrored by your drive service |
 
 ## Pair on a local network
 
-Download [Hecue Desktop](https://github.com/minhechen/hecue/releases/latest) on two personal computers. Extract both ZIP files, open the apps and connect both computers to the same trusted network. The local browser UI from `hecue setup` also supports pairing.
+Choose **Same network** on one computer. Hecue creates a code for a private IPv4 address and dynamic TCP port. No Internet access is needed. Continue with [Verify the connection](#verify-the-connection). A guest network, VPN or firewall might block the connection. Try showing the code on the other computer. If the address changes, disconnect on both and pair again. Existing LAN pairings stay on the LAN.
 
-1. Preview and import one conversation, or turn on **Auto-capture** and write a new message in a supported client. The other computer can start with an empty archive.
-2. On the first computer select **Connect a computer → Show a code**. On the second choose **Connect a computer → Scan or enter a code**. Scan the QR, choose a cropped screenshot, or type the 12 characters. The invitation lasts five minutes.
-3. Check the six digits on **both** computers. If they differ or you did not initiate the connection, cancel. If they match and you trust both computers with all archived projects and deletion rights, confirm on both screens.
-4. Check **Paired computer** for the last successful exchange. Search the other archive for your message. Changes sync automatically while the two apps can reach each other. One archive supports one direct peer.
+## Pair across networks
 
-Closing Hecue pauses direct sync. Reopening both ends resumes it using saved device certificates. To stop, choose **Disconnect and forget** on both computers. Already received messages remain. Forgetting a device does not erase its copy.
+Choose **Different networks** when both computers are online but on separate networks, or when you expect to switch Wi-Fi. Review the bridge name, then choose **Show a code**. For a build without a bundled bridge, paste your trusted [Hecue Worker's address](../bridge/README.md) on both computers. No port forwarding or inbound network access is required. No contact with the bridge occurs until you opt in.
 
-If connection fails, check that both apps can access the LAN and the network permits connections between devices. Guest Wi-Fi, a VPN, a changed address or a firewall may prevent pairing. Try showing a new code on the other computer. If already paired, forget on both ends first. Direct mode selects a private IPv4 interface and uses a dynamic TCP port. Each paired archive can hold up to 100,000 combined message IDs and deletion markers for direct sync.
+Both computers make outbound WebSocket connections. The bridge forwards a separate end-to-end TLS stream while both apps run. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. The Internet code starts with **W**. The other computer will ask you to review the bridge before connecting. Use the same service on both. A QR code cannot specify a server.
+
+After pairing, changing networks does not change your device identity. Hecue waits for the other computer, reconnects and syncs missing messages and deletion markers. A silent network interruption can take around a minute to detect. If the connection stays offline, check both computers are online and can reach the same bridge. If you switch bridge providers, disconnect on both first. Use **Same network** or **Use a synced folder** if a bridge is unavailable.
+
+## Verify the connection
+
+1. On the second computer select **Scan or enter a code**. Scan the QR, choose a cropped screenshot or type the 12 characters. The code expires after five minutes.
+2. Compare all six digits on **both** screens. Cancel if any differ or if you didn’t initiate the request. Confirm on each screen only if both computers should have full read and deletion rights for both archives.
+3. Open **Paired computer** to check the last successful exchange. Search for the message on the second computer. Both local and Internet pairing support one peer and up to 100,000 combined messages and deletion markers. The browser UI from `hecue setup` also supports these modes.
+4. To stop, choose **Disconnect and forget** on both computers. Already received messages stay on each computer.
+
+## Use a synced folder on desktop
+
+This option works across networks and at different times. Use a dedicated, private folder with offline files enabled in iCloud Drive, OneDrive or another sync service. Keep the local Hecue database and the original transcripts outside this folder.
+
+1. Choose **Use a synced folder → Create a folder exchange** on the first computer. Pick the private folder, review its path and confirm the sharing scope. Hecue creates a new `hecue-v1` directory inside. An existing directory with this name is never overwritten during setup.
+2. Click **Copy setup key**. Transfer this secret privately, ideally using a password manager. Keep it out of the shared folder, logs and public chats. Wait for the drive app to finish syncing the folder.
+3. Copy the key on the second computer. In Hecue choose **Use a synced folder → Paste key and choose folder**. Select the **parent** of `hecue-v1`, review the path and confirm. Clear any clipboard history holding the key.
+4. Check **Sync** on both computers. Keep Hecue and the drive app running when you want to exchange messages. Hecue checks about every eight seconds, or you can click **Sync now**. The drive provider can add a delay. If the OS key store was locked, unlock it and retry.
+
+Each computer publishes its own imports and captures across all projects. It receives other computers' uploads without republishing messages it received through another route. Deletions travel both ways. Hecue Desktop prevents a live computer pairing and desktop folder sync from being active together. This restriction does not manage independent CLI sync jobs.
+
+Copying a key generates a fresh 24-hour invitation. The previous invitation stops working once the drive has updated. An accepted invitation is removed on the local replica. Offline replicas, clipboard managers and backups can keep old copies. Protect the setup key like a password. **Stop folder sync** removes the local link, leaving other computers and files alone. If all computers forget the folder, you may lose access to its encrypted copies. Re-pair using a new empty folder if a secret is exposed.
+
+## Keep syncing after login
+
+In the desktop app, enable **Sync → Start Hecue at login** on each computer. With the option on, closing the window keeps sync, retention and enabled auto-capture running. Open or quit Hecue from the Mac menu bar or Windows system tray. With the option off, closing the window stops Hecue. Login startup uses the default archive. See [desktop setup](../desktop/README.md) for OS approval and app location.
 
 ## Sync with a shared directory or private relay
 
@@ -95,7 +124,7 @@ Replace `ID` with a conversation ID from search. Check the counts, then repeat t
 
 Pruning selects whole conversations across all projects whose newest local message is older than the specified number of 24-hour days (1–36500). **Sync every device before enabling retention.** A device missing recent messages may consider a conversation inactive. Check its clock too.
 
-Automatic retention is off by default. Enabling it applies the preview immediately. Hecue checks again at desktop or setup startup, hourly while open, during direct sync, before each folder or relay sync attempt and after a successful exchange. There is no background scheduler. The rule stays local. Its deletions propagate when you sync. Disabling it leaves previous deletions in effect.
+Automatic retention is off by default. Enabling it applies the preview immediately. Hecue checks again at desktop or setup startup, hourly while open, during direct sync, before each folder or relay sync attempt and after a successful exchange. Quitting the app stops these checks. The rule stays local. Its deletions propagate when you sync. Disabling it leaves previous deletions in effect.
 
 Sync the deleting device, wait for any drive transfer, then sync each peer. Hecue keeps an encrypted marker for every deleted message ID. Updated clients block that ID on reimport or replay. New messages and imports with different IDs can still appear. Shared folders remove obsolete objects after marker verification. Source transcripts, backups and drive version history remain. See [Security and data handling](../SECURITY.md).
 

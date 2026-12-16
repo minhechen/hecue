@@ -16,15 +16,21 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 
 ## 两台电脑免命令同步
 
-[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-win-x64.zip)
+[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-win-x64.zip)
 
-两台电脑接入同一可信局域网，分别解压并打开 Hecue。桌面版自带运行环境。当前版本没有经过验证的发行者签名或 Apple 公证，系统可能会拦截启动。[下载与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.0) · [从源码构建](desktop/README.md)
+两台电脑分别解压并打开 Hecue，无需另装运行环境。在第一台电脑预览并导入一段对话，然后两端都点「连接另一台电脑」。
 
-1. **第一台电脑**，预览并导入一段对话。点「连接另一台电脑」→「显示配对码」。
-2. **第二台电脑**，点「连接另一台电脑」→「扫描或输入配对码」。可以扫码、选择二维码截图，或者输入 12 位配对码。
-3. **两台电脑**，核对六位数字完全一致后，分别点「数字一致，允许同步」。现在就能在第二台电脑搜索刚才的消息。
+| 使用场景 | 第一台电脑 | 第二台电脑 |
+| --- | --- | --- |
+| 连着同一个可信 Wi-Fi | 点「在同一局域网」显示配对码 | 点「扫描或输入配对码」 |
+| 不同网络，同时在线 | 点「不在同一网络」显示配对码 | 点「扫描或输入配对码」，核对中转服务 |
+| 不同时在线 | 点「使用网盘文件夹」，创建同步空间并复制设置密钥 | 私下接收并复制密钥，点「粘贴密钥并选择文件夹」 |
 
-**配对后会双向同步两个 Hecue 档案中的全部消息，包括后续新增和删除。** 保持两个应用开启即可自动直连，无需配置网盘、服务器或密钥。[配对原理和连接排查](docs/sync.md#pair-on-a-local-network)
+**双机配对**支持扫码、选择二维码截图或输入 12 位配对码。核对两台电脑上的六位数字完全一致后，分别点「数字一致，允许同步」。在第二台电脑搜索刚导入的消息即可验证。配对后双方的全部档案、新消息和删除操作都会同步。跨网实时配对需要 [Hecue 中转服务](bridge/README.md)，没有内置服务的版本需要在两端填入同一可信 Workers 地址。
+
+**网盘同步**直接使用 iCloud 云盘、OneDrive 等已在两台电脑间同步的私有目录。每台电脑上传本机导入或自动收集的对话，删除操作双向同步。设置密钥请像密码一样保密。
+
+想关窗后继续同步，可以在每台电脑的「同步」里勾选「登录系统时自动启动 Hecue」。默认关闭。[配对与同步指南](docs/sync.md) · [签名状态与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.1) · [从源码构建](desktop/README.md)
 
 想自动收集以后的提问和回复，可以在「自动收集」中逐个开启工具。每个工具的所有项目都会归入指定的项目名，旧对话仍需手动导入。[支持的格式和限制](docs/capture.md)
 
@@ -33,7 +39,7 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 装好 Node.js 24 和 Git 后，运行下面的命令。已下载源码的用户可直接在项目目录运行 `npm run setup`。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.0 setup
+npx --yes github:minhechen/hecue#v0.3.1 setup
 ```
 
 1. 浏览器会打开本地页面，列出 Codex、Claude Code、Cursor 的近期文件。此时只检查文件信息。
@@ -63,7 +69,7 @@ npx --yes github:minhechen/hecue#v0.3.0 setup
 准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.0 demo-sync
+npx --yes github:minhechen/hecue#v0.3.1 demo-sync
 ```
 
 1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。
@@ -120,7 +126,7 @@ hecue serve
 
 ### 2. 用私有网盘或中继同步
 
-已配对直连的用户可以跳过这一步。需要在不同网络或两台电脑无法同时在线时同步，可选择以下方式。
+已用桌面版配置同步的用户可以跳过这一步。命令行也支持网盘文件夹和自托管中继。
 
 1. 只运行一次 `hecue keygen`，将结果保存到密码管理器，两端使用同一个环境变量 `HECUE_KEY`。
 2. 在已配置的私有同步盘中选择一个空目录。两台机器上的路径可以不同。

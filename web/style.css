@@ -255,7 +255,9 @@ dl div:last-child { border:0 }
 .field { display:flex; gap:10px; font-size:13px; align-items:center; color:var(--muted) }
 .field input { flex:1; min-width:0; border:1px solid var(--line); border-radius:8px; background:var(--nav); padding:7px 10px; font-size:14px; color:var(--text) }
 .field input:focus { outline:2px solid var(--accent); outline-offset:1px }
-#pair-join .field { display:grid; gap:7px; margin:20px 0 12px }
+#pair-join .field,#worker-field { display:grid; gap:7px; margin:20px 0 12px }
+#drive-dialog .secondary,.open-drive { margin-top:10px; width:100%; justify-content:center }
+#drive-dialog .danger { color:white }
 #join-code { text-align:center; text-transform:uppercase; font-size:18px }
 #pair-progress,#capture-status { color:var(--accent); font-size:13px; font-weight:550 }
 #cancel-pair,#forget-pair { margin:12px auto 0 }
