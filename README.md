@@ -1,33 +1,50 @@
-<p align="center"><img src="web/icon.svg" alt="" width="68"></p>
-<h1 align="center">Hecue</h1>
-<p align="center"><strong>Ask in Codex on your laptop. Find the answer in Claude Code or Cursor on your desktop.</strong></p>
+[![Hecue. Ask in Codex. Find it in Cursor. Search conversations across computers.](docs/hecue.png)](https://minhechen.github.io/hecue/)
+
 <p align="center">
+  <strong><a href="https://minhechen.github.io/hecue/demo/?q=trigram&amp;lang=en">Try the live demo ↗</a></strong> ·
+  <a href="https://minhechen.github.io/hecue/#sync">See two devices sync</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="https://github.com/minhechen/hecue/releases/latest/download/hecue-demo.html">Download offline demo</a> ·
-  <a href="#try-it">Quick start</a> ·
-  <a href="docs/capture.md">Capture</a> ·
-  <a href="docs/sync.md">Sync</a> ·
-  <a href="docs/mcp.md">MCP</a> ·
+  <a href="https://github.com/minhechen/hecue/releases/latest">Download</a> ·
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-Hecue is a local-first chat history search engine for **Codex, Claude Code and Cursor**. Search across devices, copy a whole conversation or let an AI assistant retrieve a few messages through a read-only MCP server. You choose which projects to capture and where the encrypted copies go.
+**You asked Codex on your laptop. Now you’re at your desktop with Claude Code open.** What did you ask, and what did it say?
 
-**Node.js 22.13+** · **Zero npm dependencies** · **No account or model API key** · [MIT](LICENSE)
+Hecue makes the original messages searchable across **Codex, Claude Code and Cursor**. With capture and sync enabled, the question can arrive while Codex is still working. The reply follows separately. Search offline, copy a thread or let another assistant look it up through read-only MCP.
 
-![Hecue showing sample Codex, Claude Code and Cursor sessions filtered by project and device, with an offline search discussion open](docs/dashboard.png)
+**Local SQLite** · **Encrypted sync to your storage** · **Zero npm dependencies** · **[MIT](LICENSE)**
 
 ## Try it
 
-Run a disposable demo with Node.js 24 and Git installed.
+Start with a word you remember. These links open the working viewer with nine fictional conversations. No account, install or API key needed.
+
+| What you remember | What you can recover |
+| --- | --- |
+| [`笔记` in Codex](https://minhechen.github.io/hecue/demo/?source=codex&project=Orbit&q=%E7%AC%94%E8%AE%B0&lang=en) | Why a short Chinese search needs a different query, plus the original SQL |
+| [`GPX` in Claude Code](https://minhechen.github.io/hecue/demo/?source=claude&project=Atlas&q=GPX&lang=en) | Which export format the team picked for GPS devices |
+| [`viewport` in Cursor](https://minhechen.github.io/hecue/demo/?source=cursor&project=Atlas&q=viewport&lang=en) | Which map tiles to load first on a slow connection |
+
+Click **Copy context** to bring the thread into your next chat. **Share search** copies a link with the search terms and filters in the online sample viewer only.
+
+[![The Hecue viewer with device and project filters, search results and a Codex conversation about offline search](docs/dashboard.png)](https://minhechen.github.io/hecue/demo/?lang=en)
+
+## Test two computers on one machine
+
+With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.1 demo
+npx --yes github:minhechen/hecue#v0.1.2 demo-sync
 ```
 
-Open [127.0.0.1:47821](http://127.0.0.1:47821). Search for `trigram` or `笔记`, select a project, then click **Copy context**. Press **/** to search, **J/K** to switch conversations and **?** for shortcuts. The demo uses nine invented conversations in memory. It never scans your files.
+1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.
+2. Codex replies and the desktop records a follow-up from Cursor. The example checks that both machines return the same results, then removes the temporary data.
 
-Prefer to inspect the source first?
+[Inspect the script](examples/two-devices.mjs) or [see its output](https://minhechen.github.io/hecue/#sync). The browser viewer demonstrates search. The command runs the sync and MCP code.
+
+<details>
+<summary>Run the viewer offline or inspect the source first</summary>
+
+[Download one self-contained HTML file](https://github.com/minhechen/hecue/releases/latest/download/hecue-demo.html) or use Node.js 22.13+ and Git.
 
 ```sh
 git clone https://github.com/minhechen/hecue.git
@@ -35,11 +52,9 @@ cd hecue
 npm run demo
 ```
 
-| From a checkout | What you get |
-| --- | --- |
-| `npm run demo:sync` | Two temporary device stores exchange real encrypted messages, then query the result over MCP. No network or AI accounts involved. |
-| `npm run build:demo` | A self-contained browser demo in `dist/index.html`. Open it offline or share it with a friend. |
-| `npm test` | Local tests covering import, search, MCP, encryption and the relay. |
+Open [127.0.0.1:47821](http://127.0.0.1:47821). Press **/** to search, **J/K** to switch conversations and **?** for shortcuts. Run `npm run demo:sync` to try the exchange from source, `npm run build:demo` to generate the standalone viewer or `npm test` to run the tests.
+
+</details>
 
 ## From a prompt to a second computer
 
@@ -111,7 +126,7 @@ For automatic context at startup, an optional [SessionStart hook](docs/capture.m
 - A best-effort filter masks some common secrets. Review what you import. A client may send retrieved context to its model provider.
 - The archive stores visible text. Attachments, running tasks, native sidebar state and model internals are outside its scope.
 
-See [security and data handling](SECURITY.md). This first release targets personal archives. Client transcript formats vary. The project has no affiliation with OpenAI, Anthropic or Cursor.
+See [security and data handling](SECURITY.md). Hecue is designed for personal archives. Client transcript formats vary. The project has no affiliation with OpenAI, Anthropic or Cursor.
 
 ## Help shape the next release
 

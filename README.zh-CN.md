@@ -1,25 +1,50 @@
-<p align="center"><img src="web/icon.svg" alt="" width="68"></p>
-<h1 align="center">Hecue</h1>
-<p align="center"><strong>在公司用 Codex 问过的问题，回家用 Claude Code 或 Cursor 也能查到原文。</strong></p>
-<p align="center"><a href="README.md">English</a> · <a href="https://github.com/minhechen/hecue/releases/latest/download/hecue-demo.html">离线演示下载</a> · <a href="docs/capture.md">采集配置</a> · <a href="docs/sync.md">同步指南</a> · <a href="docs/mcp.md">MCP 配置</a> · <a href="CONTRIBUTING.md">参与贡献</a></p>
+[![Hecue。在 Codex 提问，用 Cursor 找回。跨设备搜索 AI 对话。](docs/hecue-zh.png)](https://minhechen.github.io/hecue/zh/)
 
-把不同电脑上的 AI 对话放进一个可搜索的个人档案。你可以按项目、设备、工具筛选，用中文或英文查找原文，复制整段上下文，也能让 AI 通过只读 MCP 服务按需查询。数据保存在本机，跨设备同步按需开启。
+<p align="center">
+  <strong><a href="https://minhechen.github.io/hecue/demo/?q=trigram&amp;lang=zh">打开在线演示 ↗</a></strong> ·
+  <a href="https://minhechen.github.io/hecue/zh/#sync">看双设备同步实测</a> ·
+  <a href="README.md">English</a> ·
+  <a href="https://github.com/minhechen/hecue/releases/latest">下载</a> ·
+  <a href="CONTRIBUTING.md">参与贡献</a>
+</p>
 
-**Node.js 22.13+** · **零 npm 依赖** · **无需账号或模型 API Key** · [MIT 开源](LICENSE)
+**在笔记本上刚问完 Codex，换到台式机打开 Claude Code，还能查到刚才那句话吗？**
 
-![界面示例，左侧按来源、项目和设备筛选，中间是跨工具对话列表，右侧显示原文和代码](docs/dashboard.png)
+Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索的个人档案。开启采集和同步后，提问可以先到，回复完成后再补上。你可以复制整段原文，也可以让另一台电脑上的 AI 通过只读 MCP 按项目查询。
 
-## 先看看效果
+**本地 SQLite** · **用自己的存储空间加密同步** · **零 npm 依赖** · **[MIT 开源](LICENSE)**
 
-推荐使用 Node.js 24，并安装 Git。
+## 只记得一个词，也能找回整段讨论
+
+点开下方任一关键词，直接查看搜索结果。公开演示使用 9 段虚构对话，无需安装、账号或模型 API Key。
+
+| 还记得的词 | 能找回的内容 |
+| --- | --- |
+| [Codex 里的「笔记」](https://minhechen.github.io/hecue/demo/?source=codex&project=Orbit&q=%E7%AC%94%E8%AE%B0&lang=zh) | 当初为什么给中文短词单独做了搜索逻辑，还有那段 SQL |
+| [Claude Code 里的 GPX](https://minhechen.github.io/hecue/demo/?source=claude&project=Atlas&q=GPX&lang=zh) | 上次给 GPS 设备选定的导出格式 |
+| [Cursor 里的 viewport](https://minhechen.github.io/hecue/demo/?source=cursor&project=Atlas&q=viewport&lang=zh) | 网络慢时优先加载哪些地图瓦片 |
+
+点「复制上下文」可以把对话带到另一个工具。在线演示还可以点「分享搜索」，生成包含关键词和筛选条件的链接。本地档案没有这个分享入口。
+
+[![Hecue 界面。左侧按工具、项目和设备筛选，中间展示搜索结果，右侧保留对话原文和代码。](docs/dashboard.png)](https://minhechen.github.io/hecue/demo/?lang=zh)
+
+## 一台电脑就能验证跨设备同步
+
+准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.1.1 demo
+npx --yes github:minhechen/hecue#v0.1.2 demo-sync
 ```
 
-打开 [127.0.0.1:47821](http://127.0.0.1:47821)，点击右上角的「中文」，搜索「笔记」或 `trigram`，试试「复制上下文」。按 **/** 搜索，按 **J / K** 切换会话。演示只在内存中使用 9 段虚构对话，不扫描本机历史。
+1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。
+2. Codex 的回复和台式机上 Cursor 的追问双向同步。程序校验两边的搜索结果一致，随后删除临时数据。
 
-也可以从源代码运行。
+网页展示搜索界面。[这段脚本](examples/two-devices.mjs)使用虚构消息，两套临时数据库实际执行加密同步与 MCP 查询。也可以[直接看运行结果](https://minhechen.github.io/hecue/zh/#sync)。
+
+<details>
+<summary>离线体验或从源码运行</summary>
+
+可以[下载单文件离线演示](https://github.com/minhechen/hecue/releases/latest/download/hecue-demo.html)，也可以用 Node.js 22.13+ 和 Git 运行源码。
 
 ```sh
 git clone https://github.com/minhechen/hecue.git
@@ -27,11 +52,9 @@ cd hecue
 npm run demo
 ```
 
-| 想体验什么 | 在项目目录运行 |
-| --- | --- |
-| 在一台电脑上模拟两台设备加密同步，并用 MCP 查询 | `npm run demo:sync` |
-| 生成一个双击即可打开的离线演示文件 | `npm run build:demo`，然后打开 `dist/index.html` |
-| 运行测试 | `npm test` |
+访问 [127.0.0.1:47821](http://127.0.0.1:47821)，点击右上角「中文」。按 **/** 搜索，**J / K** 切换会话，**?** 查看快捷键。用 `npm run demo:sync` 复现同步，用 `npm run build:demo` 生成离线演示，用 `npm test` 运行测试。
+
+</details>
 
 ## 接入自己的记录
 

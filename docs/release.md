@@ -1,11 +1,15 @@
-Search Codex, Claude Code and Cursor history across your own devices.
+[Try the live viewer](https://minhechen.github.io/hecue/demo/?q=trigram&lang=en) · [中文演示](https://minhechen.github.io/hecue/demo/?q=%E7%AC%94%E8%AE%B0&lang=zh) · [Read the setup guide](https://github.com/minhechen/hecue#readme)
 
-This patch fixes startup on Node.js builds without SQLite FTS5, including Node 22.13.0 on Linux. You can search without the extension and Hecue rebuilds the index when it becomes available.
+## Can another computer find the question before Codex replies?
 
-- **Try it offline.** Download `hecue-demo.html` and open it in your browser. All nine sample conversations are fictional.
-- **Install the CLI.** Use Node.js 24 and run `npm install -g ./hecue-VERSION.tgz`, replacing the filename with the downloaded package. The command `hecue demo` opens an in-memory archive on loopback.
-- **Bring your own history.** [Select one conversation](https://github.com/minhechen/hecue/blob/main/docs/capture.md), [enable encrypted sync](https://github.com/minhechen/hecue/blob/main/docs/sync.md) or [configure read-only MCP](https://github.com/minhechen/hecue/blob/main/docs/mcp.md).
+Try it with Node.js 24 and Git.
 
-Local data is readable by your OS account. Sync is optional and append-only. Review the [privacy boundaries](https://github.com/minhechen/hecue/blob/main/SECURITY.md) before using personal data.
+```sh
+npx --yes github:minhechen/hecue#v0.1.2 demo-sync
+```
 
-[简体中文使用说明](https://github.com/minhechen/hecue/blob/main/README.zh-CN.md)
+This release adds a reproducible sync demo. Two temporary archives exchange encrypted messages. The desktop retrieves a Codex prompt through MCP before the answer is recorded. A Cursor follow-up travels in the other direction. The script verifies both searches and cleans up.
+
+The online viewer now lets you share a filtered search of **sample data**. Shared links include the search terms. Your local dashboard has no public sharing control.
+
+For offline use, open `hecue-demo.html` in a browser or install the CLI with `npm install -g ./hecue-0.1.2.tgz`. Both demos use fictional messages. [Review the data handling notes](https://github.com/minhechen/hecue/blob/main/SECURITY.md) before importing personal transcripts.
