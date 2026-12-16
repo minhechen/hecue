@@ -1,0 +1,378 @@
+import { connect, createServer } from 'node:tls';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { createIdentity } from './pair-identity.mjs';
+import { localAddress, makeCode, privateAddress, qrImage, readCode } from './pair-code.mjs';
+import { startDirect } from './direct.mjs';
+
+const protocol = 'hecue-direct/1';
+const options = {
+  minVersion:'TLSv1.3', maxVersion:'TLSv1.3', ALPNProtocols:[protocol],
+  // Both peers present per-pair, self-signed certificates. Authentication is
+  // by explicit comparison on first use and exact certificate pin thereafter.
+  rejectUnauthorized:false,
+};
+const hash = data => createHash('sha256').update(data).digest('hex');
+const validHash = s => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+const maxFrame = 8 * 1024 * 1024;
+const inviteLifetime = 300_000;
+const key = 'directPairV1';
+function check(value) {
+  if (!value) throw new Error('Invalid pairing state');
+}
+
+// Length-prefixed JSON. Before authentication only small handshake messages
+// are accepted. Allocate memory as bytes arrive, never for a claimed length.
+function frames(socket, allowed, handle, fail) {
+  let length = 0, parts = [], target = 4, header = true;
+  socket.on('data', chunk => {
+    try {
+      while (chunk.length && !socket.destroyed) {
+        const n = Math.min(target - length, chunk.length);
+        parts.push(chunk.subarray(0,n));
+        length += n;
+        chunk = chunk.subarray(n);
+        if (length !== target) continue;
+        const data = Buffer.concat(parts,length);
+        parts = [];
+        length = 0;
+        if (header) {
+          target = data.readUInt32BE();
+          check(target > 0 && target <= (allowed() ? maxFrame : 2048));
+        } else {
+          target = 4;
+          handle(JSON.parse(data.toString('utf8')));
+        }
+        header = !header;
+      }
+    } catch (error) { fail(error); }
+  });
+  return message => {
+    check(!socket.destroyed && socket.writableLength < 2 * maxFrame);
+    const data = Buffer.from(JSON.stringify(message));
+    check(data.length <= maxFrame);
+    const prefix = Buffer.allocUnsafe(4);
+    prefix.writeUInt32BE(data.length);
+    socket.write(Buffer.concat([prefix, data]));
+  };
+}
+
+export function createPairing(store, {
+  address, lifetime = inviteLifetime, retryMs = 3500,
+} = {}) {
+  // Only an explicit local test fixture may request a loopback invitation.
+  const loopback = address === '127.0.0.1';
+  // Desktop and setup can share one archive. An old process must never
+  // recreate a link that another process forgot or replaced.
+  let persisted = store.setting(key);
+  let saved = JSON.parse(persisted || 'null');
+  let state = saved ? 'offline' : 'idle', error = null;
+  let session, server, current, expiring, retry, closed = false, generation = 0;
+  const candidates = new Set();
+  const transports = new Set();
+  const receipt = JSON.parse(store.setting('directReceipt') || 'null');
+  let stats = { sent:0, received:0, lastSync:saved && receipt?.fingerprint === saved.fingerprint ? receipt.lastSync : null };
+
+  function reconcile() {
+    if (closed) return false;
+    const latest = store.setting(key);
+    if (latest === persisted) return true;
+    reset();
+    persisted = latest;
+    saved = JSON.parse(latest || 'null');
+    stats = { sent:0, received:0, lastSync:null };
+    if (saved) resume();
+    return false;
+  }
+  function persist(value) {
+    const next = JSON.stringify(value);
+    check(store.replaceSetting(key,persisted,next));
+    persisted = next;
+    saved = value;
+  }
+
+  function status(image = true) {
+    reconcile();
+    const hosting = state === 'hosting';
+    return {
+      state, error, role:session?.role || null, peer:saved?.peer || null, ...stats,
+      ...(hosting ? { code:session.code, ...(image ? { qr:session.qr } : {}) } : {}),
+      ...(session?.expiresAt && !saved ? { expiresAt:new Date(session.expiresAt).toISOString() } : {}),
+      ...(['verify','waiting'].includes(state) ? { verification:current.verification } : {}),
+    };
+  }
+  function reset() {
+    generation++;
+    clearTimeout(expiring);
+    clearTimeout(retry);
+    current?.direct?.close();
+    current = null;
+    for (const socket of [...candidates,...transports]) socket.destroy();
+    candidates.clear();
+    transports.clear();
+    if (server) server.close();
+    server = session = null;
+    state = 'idle';
+    error = null;
+  }
+  function abort(reason) {
+    reset();
+    state = 'error';
+    error = reason;
+    return status();
+  }
+  function scheduleReconnect(reason) {
+    if (closed || !saved) return;
+    error = reason;
+    state = 'offline';
+    if (session?.role === 'host' && server?.listening) return;
+    clearTimeout(retry);
+    retry = setTimeout(resume, retryMs).unref();
+  }
+  function checkExpiry() {
+    if (!saved && session && session.expiresAt <= Date.now()) return true;
+    return false;
+  }
+  function begin(details) {
+    reset();
+    stats = { sent:0, received:0, lastSync:null };
+    session = { ...details, identity:createIdentity(), expiresAt:Date.now() + lifetime };
+    expiring = setTimeout(() => abort('expired'), lifetime).unref();
+    state = 'connecting';
+  }
+
+  function attach(socket) {
+    if (!reconcile() || !session) return socket.destroy();
+    const epoch = generation;
+    const isHost = session.role === 'host';
+    const pinned = !!saved;
+    const fingerprint = socket.getPeerCertificate()?.fingerprint256;
+    if (!fingerprint || socket.alpnProtocol !== protocol || current ||
+        (pinned && fingerprint !== saved.fingerprint) || checkExpiry()) {
+      socket.destroy();
+      if (!isHost && !current) {
+        if (pinned) scheduleReconnect('unavailable');
+        else abort('unavailable');
+      }
+      return;
+    }
+    const link = { socket, fingerprint };
+    let phase = 'hello', ownNonce, commitment;
+    function fail(cause) {
+      if (epoch !== generation || closed) return;
+      const active = current === link;
+      socket.destroy();
+      if (!active && isHost) return;
+      if (active) {
+        clearInterval(link.heartbeat);
+        link.direct?.close();
+        current = null;
+      }
+      const reason = cause?.code === 'LIMIT' ? 'limit' : cause ? 'failed' : 'disconnected';
+      if (saved) scheduleReconnect(reason);
+      else abort(reason);
+    }
+    candidates.add(socket);
+    socket.setNoDelay(true);
+    socket.setTimeout(10000, () => socket.destroy());
+    socket.on('error', () => socket.destroy());
+    socket.once('close', () => {
+      candidates.delete(socket);
+      clearInterval(link.heartbeat);
+      if (epoch === generation && !closed && current === link) fail();
+      else if (epoch === generation && !closed && !isHost && !current && phase === 'hello') {
+        if (pinned) scheduleReconnect('unavailable');
+        else abort('unavailable');
+      }
+    });
+    function ready() {
+      check(current === link && !checkExpiry());
+      phase = 'identity';
+      send({ type:'identity', device:store.setting('device') });
+    }
+    function authorize() {
+      check(phase === 'verify' && current === link && !checkExpiry() && !link.local);
+      link.local = true;
+      state = 'waiting';
+      send({ type:'accept' });
+      if (link.remote) ready();
+    }
+    link.authorize = authorize;
+    function receive(msg) {
+      check(msg && epoch === generation && reconcile() && !checkExpiry());
+      if (phase === 'hello') {
+        check(!current && msg.type === 'hello' && msg.resume === pinned && msg.role !== session.role);
+        if (!pinned && isHost) check(msg.code === session.code);
+        current = link;
+        state = 'connecting';
+        if (isHost) send({ type:'hello', resume:pinned, role:'host' });
+        if (pinned) return ready();
+        phase = 'commit';
+        ownNonce = randomBytes(32).toString('hex');
+        send({ type:'commit', digest:hash(ownNonce) });
+        return;
+      }
+      check(current === link);
+      if (phase === 'commit') {
+        check(msg.type === 'commit' && validHash(msg.digest));
+        commitment = msg.digest;
+        phase = 'reveal';
+        send({ type:'reveal', nonce:ownNonce });
+        return;
+      }
+      if (phase === 'reveal') {
+        check(msg.type === 'reveal' && validHash(msg.nonce) && hash(msg.nonce) === commitment);
+        const binding = socket.exportKeyingMaterial(32, 'EXPORTER-Hecue-pair-v1', Buffer.alloc(0));
+        const nonces = isHost ? [ownNonce,msg.nonce] : [msg.nonce,ownNonce];
+        const digits = parseInt(hash(binding.toString('hex') + nonces.join('')).slice(0,12),16) % 1_000_000;
+        link.verification = String(digits).padStart(6,'0');
+        phase = state = 'verify';
+        socket.setTimeout(0); // The invitation timer covers human comparison.
+        return;
+      }
+      if (phase === 'verify') {
+        check(msg.type === 'accept' && !link.remote);
+        link.remote = true;
+        if (link.local) ready();
+        return;
+      }
+      if (phase === 'identity') {
+        check(msg.type === 'identity' && typeof msg.device === 'string' && msg.device.trim().length &&
+          msg.device.length <= 128 && !/[\x00-\x1f\x7f]/.test(msg.device));
+        const { address, port, identity, role } = session;
+        if (!pinned) persist({ address, port, identity, role, fingerprint, peer:msg.device });
+        clearTimeout(expiring);
+        session = saved;
+        phase = 'exchange';
+        state = 'connected';
+        error = null;
+        socket.setTimeout(45000);
+        link.heartbeat = setInterval(() => {
+          try { send({ type:'ping' }); } catch (err) { fail(err); }
+        }, 15000).unref();
+        link.direct = startDirect(store,send, result => {
+          stats = result;
+          store.set('directReceipt', JSON.stringify({fingerprint,lastSync:result.lastSync}));
+        }, fail);
+        return;
+      }
+      if (msg.type !== 'ping') link.direct.handle(msg);
+    }
+    const write = frames(socket, () => phase === 'exchange', receive, fail);
+    const send = message => {
+      check(epoch === generation && reconcile());
+      write(message);
+    };
+    if (!isHost) send({ type:'hello', resume:pinned, role:'join', code:session.code });
+  }
+
+  function dial() {
+    const epoch = generation;
+    const socket = connect({ ...options, ...session.identity, host:session.address, port:session.port });
+    candidates.add(socket);
+    let attached = false;
+    socket.setTimeout(8000, () => socket.destroy());
+    socket.once('secureConnect', () => {
+      if (epoch !== generation || closed) return socket.destroy();
+      attached = true;
+      attach(socket);
+    });
+    socket.on('error', () => socket.destroy());
+    socket.once('close', () => {
+      candidates.delete(socket);
+      if (attached || epoch !== generation || closed) return;
+      if (saved) scheduleReconnect('unavailable');
+      else abort('unavailable');
+    });
+  }
+
+  async function listen() {
+    const epoch = generation;
+    for (let i = 0; i < 6; i++) {
+      if (!saved) session.port = randomInt(49152,65536);
+      const instance = createServer({
+        ...options, ...session.identity, requestCert:true, handshakeTimeout:8000,
+      }, socket => {
+        if (closed || epoch !== generation || (!loopback && !privateAddress(socket.remoteAddress))) return socket.destroy();
+        attach(socket);
+      });
+      server = instance;
+      instance.maxConnections = 6;
+      instance.on('connection', socket => {
+        transports.add(socket);
+        socket.once('close', () => transports.delete(socket));
+      });
+      const issue = await new Promise(resolve => {
+        instance.once('error',resolve);
+        instance.once('close', () => resolve(new Error('Stopped')));
+        instance.listen(session.port,session.address, () => resolve(null));
+      });
+      if (epoch !== generation || closed) { instance.close(); return; }
+      if (!issue) {
+        instance.on('error', () => {
+          if (epoch !== generation) return;
+          if (!saved) abort('network');
+          else { reset(); scheduleReconnect('network'); }
+        });
+        if (!saved) {
+          session.code = makeCode(session.address,session.port,loopback);
+          session.qr = qrImage(session.code);
+          state = 'hosting';
+        }
+        return;
+      }
+      if (saved || issue.code !== 'EADDRINUSE') break;
+    }
+    if (saved) scheduleReconnect('network');
+    else abort('network');
+  }
+  function resume() {
+    if (!saved || closed || !reconcile()) return;
+    reset();
+    session = saved;
+    state = 'offline';
+    if (!(loopback ? saved.address === address : privateAddress(saved.address)) ||
+        !Number.isInteger(saved.port) || saved.port < 49152 || saved.port > 65535) {
+      error = 'network';
+      return;
+    }
+    if (saved.role === 'host') listen().catch(() => scheduleReconnect('network'));
+    else dial();
+  }
+
+  async function action(path, body) {
+    check(!closed && reconcile());
+    if (path === 'forget') {
+      check(saved);
+      persist(null);
+      store.set('directReceipt','null');
+      reset();
+      stats = { sent:0, received:0, lastSync:null };
+    } else {
+      check(!saved);
+      if (path === 'cancel') reset();
+      else if (path === 'confirm') {
+        check(state === 'verify' && current?.verification === body.verification);
+        current.authorize();
+      } else {
+        check(state === 'idle' || state === 'error');
+        if (path === 'host') {
+          const host = address ?? localAddress();
+          if (!host || (!privateAddress(host) && !loopback)) return abort('network');
+          begin({ role:'host', address:host });
+          await listen();
+        } else if (path === 'join') {
+          const endpoint = readCode(body.code, loopback);
+          if (!endpoint || (loopback && endpoint.address !== address)) return abort('invalid');
+          begin({ role:'join', ...endpoint });
+          dial();
+        } else throw new Error('Unknown pairing action');
+      }
+    }
+    return status();
+  }
+  if (saved) resume();
+  const watcher = setInterval(() => {
+    try { reconcile(); } catch { reset(); }
+  },2000).unref();
+  return { status, action, close() { closed = true; clearInterval(watcher); reset(); } };
+}

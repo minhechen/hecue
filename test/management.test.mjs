@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -16,7 +17,7 @@ const row = (session, text, at) => ({ session, text, at, role: 'user', nativeId:
 async function dashboard(t, readOnly = false) {
   const home = mkdtempSync(join(tmpdir(), 'hecue-dashboard-'));
   const store = openStore();
-  const server = createDashboard(store, { home, token: readOnly ? undefined : token });
+  const server = createDashboard(store, { home, token: readOnly ? undefined : token, pairing:{address:'127.0.0.1'} });
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
     store.close();
@@ -44,10 +45,57 @@ test('read-only dashboards cannot be upgraded by sending setup headers', async t
   store.add([row('one', 'keep me')], options);
   assert.equal((await get('status')).management, false);
   await get('setup', 404);
-  for (const route of ['setup/preview', 'setup/import', 'privacy/preview', 'privacy/delete', 'privacy/retention']) {
+  await get('pair',404);
+  for (const route of ['setup/preview', 'setup/import', 'privacy/preview', 'privacy/delete', 'privacy/retention',
+    'pair/host','pair/join','pair/confirm','capture/enable','capture/disable']) {
     await post(route, {}, 405);
   }
   assert.equal(store.status().messages, 1);
+});
+
+test('two fresh dashboards pair and display a new prompt before the reply, leaving old transcripts private', async t => {
+  const a = await dashboard(t);
+  const b = await dashboard(t);
+  const dir = join(a.home,'.codex','sessions');
+  mkdirSync(dir,{ recursive:true });
+  const file = join(dir,'one.jsonl');
+  const prompt = message => JSON.stringify({ type:'event_msg',payload:{ type:'user_message', message } }) + '\n';
+  writeFileSync(file,prompt('Private older text'));
+  await a.get('pair',403,{});
+  await a.post('pair/host',{},403,{ ...a.headers,Origin:'https://example.org' });
+  assert.equal((await a.get('pair')).state,'idle');
+  const start = performance.now();
+  const enabled = await a.post('capture/enable',{source:'codex',project:'Trip'});
+  assert.equal(enabled.rules[0].captured,0);
+  const { code, qr } = await a.post('pair/host',{});
+  assert.match(qr,/^data:image\/svg\+xml/);
+  assert.equal((await a.get('pair')).code,code);
+  await b.post('pair/join',{ code });
+  for (let n=0; n<120 && (await b.get('pair')).state !== 'verify'; n++) await sleep(25);
+  const { verification } = await b.get('pair');
+  assert.match(verification,/^\d{6}$/);
+  assert.equal((await a.get('pair')).verification,verification);
+  await a.post('pair/confirm',{ verification });
+  await b.post('pair/confirm',{ verification });
+  appendFileSync(file,prompt('Can we export a map offline?'));
+  let hits;
+  for (let n=0; n<100; n++) {
+    hits = await b.get('sessions?q=offline');
+    if (hits.total) break;
+    await sleep(100);
+  }
+  assert.equal(hits.total,1);
+  t.diagnostic('Enable capture, pair, append and search on second device took ' + Math.round(performance.now()-start) + ' ms');
+  assert.equal(hits.sessions[0].project,'Trip');
+  assert.equal((await b.get('sessions?q=older')).total,0);
+  assert.equal((await b.get('status')).messages,1);
+  assert.equal((await b.get('status')).capture.rules.length,0);
+  assert.equal((await a.get('status')).capture.rules[0].captured,1);
+  assert.equal((await a.post('capture/disable',{ source:'codex' })).rules.length,0);
+  for (const client of [a,b]) {
+    assert.doesNotMatch(JSON.stringify(await client.get('status')),/PRIVATE KEY|CERTIFICATE|\.jsonl/);
+    assert.equal((await client.post('pair/forget',{})).state,'idle');
+  }
 });
 
 test('setup requires a capability for private reads and exact Origin plus JSON for writes', async t => {

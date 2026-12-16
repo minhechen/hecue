@@ -1,12 +1,24 @@
 # Capture conversations
 
-Start with one trusted project. Choose file import for a past conversation or hooks for new messages. **Avoid importing a session you already captured through hooks.** Clients can assign different identifiers to the same text in their hooks and saved files.
+Open Hecue Desktop v0.3.0 or run `hecue setup`. Choose **Import** to review an existing transcript or **Auto-capture** to save future messages. Use the project-specific [hooks](#capture-new-messages-automatically) below if only one project should be captured.
+
+## Turn on Auto-capture
+
+1. Open **Auto-capture**. Enter a **Project name** next to Codex, Claude Code or Cursor. The name is a label for **all projects** in that tool on this computer.
+2. Turn on the switch for that tool. Each tool starts off. Hecue records the current file positions without changing the tool’s configuration or installing hooks.
+3. Send a harmless test message and look for it in Hecue. The panel shows a message count and **Last checked** or **Last saved**.
+
+While Desktop or `hecue setup` is running, Hecue checks for new JSONL conversations and additions to existing ones. It catches up after reopening if the files are still available. The rule stays local to this archive. Saved messages are readable locally and included in sync. **Avoid combining hooks and transcript capture for the same chat.** A tool can assign different IDs to the same message.
+
+Turn the switch off to stop collection. Saved messages remain. To change the label, turn the tool off, edit **Project name** and turn it back on. Each activation starts at the current end of existing files. Use manual import for earlier messages, including anything written while the switch was off.
+
+Auto-capture checks the default folders below, up to 5,000 entries per tool and 16 MiB per JSONL file. It skips hidden entries, linked files and known subagent records. Recent files are checked about every 1.5 seconds. New files can take 15 seconds to appear. Larger backlogs arrive over several passes. Use manual import for Cursor Markdown exports, older Codex logs containing only `response_item` records and files that were replaced or truncated.
 
 ## Find a recent conversation
 
 Run `hecue setup` (or `npm run setup` from a checkout). The private link opens a local browser tab. To open it yourself, use `hecue setup --no-open`. Keep the terminal open and the link private. Add `--device "Laptop"` to label new imports.
 
-Choose a file, check the project name and preview it. Only that file is read. The sample shows a short excerpt. Import saves **all supported messages in the file**. If the transcript changes while you review it, scan again and preview the new version. A preview expires after five minutes. Use **Import** to add another chat.
+Choose a file, check the project name and preview it. The preview reads the selected file and shows a short excerpt. Import saves **all supported messages in the file**. If the transcript changes while you review it, scan again and preview the new version. A preview expires after five minutes. Use **Import** to add another chat.
 
 Missing a file? The picker checks the standard directories below and lists up to 12 recent files per tool. It skips hidden entries, links, subagents, empty files and files over 16 MiB. It limits directory depth and examines up to 5,000 entries per tool. Use the CLI for custom paths, older sessions or larger files. You can also explore sample chats without importing anything.
 
@@ -32,6 +44,8 @@ Export formats vary by client version. The parser skips unrecognized records and
 For an active file, add `--watch` to the import command. In watch mode, Codex capture waits for visible message events to avoid recording a prompt twice while the client is still writing. If an older Codex export contains only `response_item` records, import it once after the session ends. Codex sessions marked as subagents are skipped in both modes.
 
 ## Capture new messages automatically
+
+These optional hooks run inside a trusted project. Turn off **Auto-capture** for that tool before adding hooks to avoid duplicate messages.
 
 Install the CLI on the machine running your AI client. Check that `hecue` is on **the client's PATH**. For a source checkout you can replace the command name below with the absolute paths to Node and the entry point, for example `/opt/homebrew/bin/node /path/to/hecue/src/cli.mjs`.
 

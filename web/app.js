@@ -61,9 +61,9 @@ const labels = {
   readOnly: ['Locked', '已锁定'],
   reopen: ['Reopen the full link printed by hecue setup in your terminal.', '请重新打开终端中 hecue setup 显示的完整链接。'],
   addChat: ['Import', '导入'],
-  start: ['Find your first conversation', '找回第一段对话'],
-  startHint: ['Hecue checks file names, sizes and dates on this computer. Only the file you preview will be read.', 'Hecue 只检查本机文件名、大小和日期。点击预览时才读取你选中的文件。'],
-  localTools: ['On this computer', '本机工具'],
+  start: ['Bring your chats together', '把分散的对话汇集到一起'],
+  startHint: ['Choose a recent file. Manual import reads its contents only when you select Preview file.', '选择本机的近期文件。手动导入时，点击预览后才会读取文件内容。'],
+  localTools: ['Import a conversation', '导入一段对话'],
   rescan: ['Scan again', '重新检测'],
   noTool: ['Not detected', '未检测到'],
   noFiles: ['No recent files', '无最近记录'],
@@ -104,8 +104,65 @@ const labels = {
   lastRound: ['Last successful sync', '最近成功同步'],
   origins: ['Message origins', '消息来源设备'],
   originHint: ['Shows the latest message from each device. Uploads confirm storage only. Other devices must sync to receive changes.', '时间为每台设备的最新消息时间。上传成功表示已写入同步存储，其他设备还需同步才能收到更新。'],
+  directOrigin: ['Times show the latest message from each device. Open Hecue on both computers for the next sync.', '时间为每台设备的最新消息时间。两台电脑同时打开 Hecue 后会自动同步。'],
   thisDevice: ['This device', '本机'],
-  connect: ['Set up encrypted sync', '设置加密同步'],
+  connect: ['Sync with a folder or relay', '使用共享文件夹或中继同步'],
+  direct: ['Direct sync', '局域网直连'],
+  done: ['Done', '完成'],
+  pair: ['Connect a computer', '连接另一台电脑'],
+  pairHint: ['Sync over your local network', '在同一局域网内同步对话'],
+  pairing: ['Finish connecting', '继续配对'],
+  linked: ['Paired computer', '已配对的电脑'],
+  pairIntro: ['Open Hecue on both computers and connect them to the same trusted network.', '在两台电脑上打开 Hecue，并连接到同一个可信的局域网。'],
+  host: ['Show a code', '显示配对码'],
+  hostHint: ['Start here on either computer.', '任选一台电脑开始配对。'],
+  join: ['Scan or enter a code', '扫描或输入配对码'],
+  joinHint: ['Use the code on the other screen.', '使用另一台电脑上显示的配对码。'],
+  pairTrust: ['Only pair your own computers. Keep the code private. You’ll confirm both screens before syncing.', '仅配对自己的电脑，妥善保管配对码。两台电脑均确认后才会开始同步。'],
+  hostGuide: ['On the other computer, choose “Connect a computer” and then “Scan or enter a code”.', '在另一台电脑上依次点击“连接另一台电脑”和“扫描或输入配对码”。'],
+  pairQR: ['Private pairing QR code', '专属配对二维码'],
+  copyCode: ['Copy private code', '复制配对码'],
+  codeCopied: ['Code copied. Keep it private.', '配对码已复制，请勿分享。'],
+  expires: ['Expires in', '剩余有效时间'],
+  joinGuide: ['Scan the QR code on the other computer or choose a screenshot of it.', '扫描另一台电脑上的二维码，或选择二维码截图。'],
+  camera: ['Use camera', '使用摄像头'],
+  stopCamera: ['Stop camera', '关闭摄像头'],
+  chooseImage: ['Choose screenshot', '选择截图'],
+  localScan: ['Images are processed on this computer only.', '图像仅在本机识别。'],
+  manualCode: ['Or type the 12-character code', '或手动输入 12 位配对码'],
+  joinNow: ['Continue', '继续'],
+  cameraIssue: ['Couldn’t use the camera. Check permissions or enter the code below.', '无法使用摄像头。请检查权限，或在下方输入配对码。'],
+  imageIssue: ['No Hecue code found. Try a cropped PNG, JPEG or WebP screenshot under 12 MB.', '未识别出配对码。请裁剪二维码区域，选择 12 MB 以内的 PNG、JPEG 或 WebP 截图。'],
+  invalidCode: ['Check the 12 characters on the other screen, then try again.', '请核对另一台电脑上的 12 位配对码后重试。'],
+  searching: ['Connecting to the other computer…', '正在连接另一台电脑…'],
+  compare: ['Check both screens', '核对两台电脑'],
+  compareHint: ['Do the six digits match on both screens? Cancel if any digit is different.', '两台电脑上的六位数字是否完全一致？如有不同，请取消配对。'],
+  pairConsent: ['Confirming on both screens syncs all existing and future Hecue messages and deletions in both directions. Original files stay unchanged.', '双方确认后，两个 Hecue 档案中已有和未来的所有消息及删除操作都会双向同步。原始文件不会被修改。'],
+  matchDigits: ['Digits match · Allow sync', '数字一致，允许同步'],
+  waiting: ['Waiting for confirmation on the other computer…', '等待另一台电脑确认…'],
+  connected: ['Connected', '已连接'],
+  reconnect: ['Waiting to reconnect', '等待重新连接'],
+  directHint: ['Sync runs automatically while Hecue is open on both computers. If the network address changes, disconnect and pair again.', '双方都打开 Hecue 时自动同步。网络地址发生变化时，请断开连接并重新配对。'],
+  disconnect: ['Disconnect and forget', '断开连接并取消配对'],
+  forgetConfirm: ['Stop direct sync on this computer? Saved messages stay on both computers. To pair again, also forget the connection on the other computer.', '要停止本机的直连同步吗？双方已保存的消息都会保留。如需重新配对，请也在另一台电脑上取消配对。'],
+  cancelPair: ['Cancel pairing', '取消配对'],
+  pairNetwork: ['Check that both computers are on the same local network and Hecue can use it.', '请确认两台电脑位于同一局域网，并已允许 Hecue 访问局域网。'],
+  expired: ['The code expired. Show a new code and try again.', '配对码已过期，请生成新码后重试。'],
+  pairEnded: ['The other computer disconnected. Check that Hecue is still open there.', '另一台电脑已断开，请确认该电脑上的 Hecue 仍在运行。'],
+  pairLimit: ['A sync limit was reached. Check the size of the archive before reconnecting.', '已达到同步限制，请检查档案大小后重新连接。'],
+  pairIssue: ['Couldn’t connect. Try a new code on the same trusted network.', '无法连接，请确认处于同一可信网络，再尝试新的配对码。'],
+  autoCapture: ['Auto-capture', '自动收集'],
+  captureHint: ['Save new messages as you chat', '自动保存之后的新消息'],
+  captureIntro: ['Turn on a tool to save new messages from all its projects under one project name. Older chats still need a manual import.', '开启后，该工具所有项目中的新消息都会归到你指定的项目下。历史对话仍需手动导入。'],
+  capturePrivacy: ['Messages are readable on this computer and included in sync. Turning a tool off keeps messages already saved.', '消息以明文存入本机，并纳入同步。关闭后会保留已收集的消息。'],
+  captureMore: ['Hecue checks default folders while running and catches up when reopened. Cursor Markdown exports still need a manual import.', 'Hecue 运行时检查默认目录，重新打开时会补收新消息。Cursor 导出的 Markdown 文件仍需手动导入。'],
+  captureOn: ['Auto-capture on', '自动收集已开启'],
+  captureOff: ['Auto-capture off', '自动收集已关闭'],
+  lastScan: ['Last checked', '上次检查'],
+  lastCapture: ['Last saved', '上次收集'],
+  captureUnavailable: ['No supported folder found. Open this tool and start a chat.', '未找到支持的目录，请打开该工具并开始对话。'],
+  captureLimit: ['Some files exceed the capture limits. Import them manually.', '部分文件超出收集限制，请手动导入。'],
+  captureRead: ['Some files couldn’t be read. Check local permissions.', '无法读取部分文件，请检查本机访问权限。'],
   keyHelp: ['Generate one key in a terminal. Save it in a password manager and set HECUE_KEY on both devices. Keep it out of shared folders.', '在终端生成一次密钥，存入密码管理器。在两台设备上设置相同的 HECUE_KEY，密钥请勿放入共享文件夹。'],
   folderHelp: ['On each device, replace the path with a private folder your drive already syncs. This syncs the entire archive, including deletions.', '在两台设备上将路径换成网盘已同步的私有文件夹。下方命令会同步整个档案，包括删除操作。'],
   syncGuide: ['Sync & relay guide ↗', '同步与中继指南 ↗'],
@@ -157,6 +214,12 @@ const paths = {
   claude:'M12 2v20M2 12h20M7 3.3l10 17.4M3.3 7l17.4 10M3.3 17 20.7 7M7 20.7 17 3.3',
   cursor:'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10M3 7h18L12 22',
   device:'M4 17V6q0-1 1-1h14q1 0 1 1v11M2 17h20l-1 2H3l-1-2Z',
+  computers:'M10 15H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v2M6 19h3m-1-4v4m4-2v-6a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v6m-10 1h11l-1 2h-9l-1-2Z',
+  capture:'M3 12a9 9 0 1 1 3 6.7M3 21v-5h5m8-4a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+  qr:'M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h3v3h4m-7 4h3m4-7v.1M21 21v.1',
+  scan:'M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4m-8 0H4a1 1 0 0 1-1-1v-4m0-4h18',
+  camera:'M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1Zm13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+  image:'M4 3h16a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM3 18l7-7 5 5 2-2 4 4M17 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0Z',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-5v5l3 2',
   copy:'M10 9h9q2 0 2 2v8q0 2-2 2h-9q-2 0-2-2v-8q0-2 2-2ZM4 15q-1 0-1-1V5q0-2 2-2h9q2 0 2 2',
   back:'M20 12H4m7-7-7 7 7 7',
@@ -347,6 +410,7 @@ function renderFilters() {
   $('#open-privacy').hidden = !statusInfo.management;
   renderSetup();
   renderSync();
+  renderConnections();
   $('#state').textContent = t(errorReading ? 'offline' : demo ? 'sample' : 'local');
   $('#status').textContent = lastSync ? t('lastSync') + ' · ' + date(lastSync) : count(messages);
   const list = $('#filter-list');
@@ -372,6 +436,25 @@ function renderFilters() {
       list.append(b);
     });
   }
+}
+
+// The sample viewer and read-only dashboard never load pairing or camera code.
+let connections, loadingConnections;
+function renderConnections() {
+  if (connections) return connections.render();
+  if (!statusInfo.management || loadingConnections) return;
+  loadingConnections = import('/connect.js').then(({createConnections}) => {
+    connections = createConnections({
+      $, t, el, label, icon, count, fullTime, sources, request, reportError,
+      status:() => statusInfo,
+      project:() => !setup.hidden ? projectName.value : filters.project || transcript?.session.project,
+      onSynced:() => refresh(false,false,true),
+    });
+    connections.render();
+  }).catch(() => {
+    loadingConnections = null;
+    notice(t('unavailable'));
+  });
 }
 
 function queryTerms(q) {
@@ -708,6 +791,19 @@ async function refresh(manual = false, append = false, background = false) {
     const info = await read('status');
     if (version !== queryVersion) return;
     if (background && !errorReading && JSON.stringify(info) === JSON.stringify(statusInfo)) return;
+    // A heartbeat or a capture scan should not rebuild the conversation list.
+    if (background && !errorReading && statusInfo?.management && info.management) {
+      const archive = ({capture,pair,lastSync,sync,...rest}) => JSON.stringify({
+        ...rest,devices:sync?.devices,pending:sync?.pending,deletedPending:sync?.deletedPending,
+      });
+      if (archive(info) === archive(statusInfo)) {
+        statusInfo = info;
+        if (info.lastSync) $('#status').textContent = t('lastSync') + ' · ' + date(info.lastSync);
+        renderSync();
+        renderConnections();
+        return;
+      }
+    }
     const limit = append ? pageSize : Math.max(pageSize,Math.min(sessions.length,200));
     const params = new URLSearchParams({...filters,q,limit,offset:append ? sessions.length : 0});
     if (threadMatch.checked) params.set('match','thread');
@@ -776,6 +872,9 @@ const setup = $('#setup');
 const projectName = $('#project-name');
 const fileSelect = $('#file');
 let tools, tool, preview, scanning = false, busy = false;
+let editingSetup = false;
+$('#selection').addEventListener('input',() => editingSetup = true);
+$('#tools').addEventListener('click',() => editingSetup = true);
 function fullTime(iso) {
   return iso ? new Date(iso).toLocaleString(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'}) : '—';
 }
@@ -845,10 +944,12 @@ async function scanFiles() {
     if (!setup.hidden) drawTools();
   }
 }
-function enterSetup() {
+function enterSetup(editing = false) {
+  editingSetup = editing;
   document.body.classList.remove('detail-open');
   document.body.classList.add('setup-open');
   setup.hidden = false;
+  $('#quick-actions').hidden = true;
   $('#open-import').hidden = true;
   $('#leave-setup').hidden = !statusInfo.messages;
   $('#setup-title').textContent = t(statusInfo.messages ? 'addChat' : 'start');
@@ -867,12 +968,14 @@ function leaveSetup() {
   $('#file-info').textContent = '';
   fileSelect.replaceChildren();
   setup.hidden = true;
+  $('#quick-actions').hidden = !statusInfo?.management || !connections;
   document.body.classList.remove('setup-open');
   $('#open-import').hidden = !statusInfo?.management;
 }
 function renderSetup() {
   if (!statusInfo.management) leaveSetup();
   if (statusInfo.management && setup.hidden && !statusInfo.messages) enterSetup();
+  if (statusInfo.messages && !editingSetup && !preview && !busy) leaveSetup();
   $('#open-import').hidden = !statusInfo.management || !setup.hidden;
   if (setup.hidden) return;
   $('#leave-setup').hidden = !statusInfo.messages;
@@ -928,7 +1031,7 @@ async function submitFile(save) {
   if (saved.sessionId && !errorReading) await select(saved.sessionId,true);
   notice(saved.imported ? t('imported') + ' ' + count(saved.imported) : t('noNew'));
 }
-$('#open-import').onclick = enterSetup;
+$('#open-import').onclick = () => enterSetup(true);
 $('#leave-setup').onclick = leaveSetup;
 $('#rescan').onclick = scanFiles;
 fileSelect.onchange = () => { clearPreview(); fileInfo(); };
@@ -994,11 +1097,11 @@ function renderSync() {
       row.append(icon('device'),name,amounts);
       report.append(row);
     }
-    report.append(el('p','hint',t('originHint')));
+    report.append(el('p','hint',t(sync.mode === 'direct' ? 'directOrigin' : 'originHint')));
   }
 }
 $('#open-sync').onclick = () => {
-  $('#sync-guide').open = statusInfo.sync.state === 'never';
+  $('#sync-guide').open = statusInfo.sync.state === 'never' && !statusInfo.management;
   $('#copy-feedback').textContent = '';
   syncDialog.showModal();
   renderSync();
@@ -1196,6 +1299,13 @@ for (const node of document.querySelectorAll('[data-icon]')) node.append(icon(no
 translate();
 $('#list').append(empty('loading'));
 refresh();
-if (!samples) setInterval(() => {
-  if (!document.hidden && !loading && !window.getSelection()?.toString()) refresh(false,false,true);
-},20000);
+if (!samples) {
+  let lastCheck = Date.now();
+  setInterval(() => {
+    const active = ['connected','offline'].includes(statusInfo?.pair?.state) || statusInfo?.capture?.rules.length;
+    if (!active && Date.now() - lastCheck < 19000) return;
+    if (document.hidden || loading || window.getSelection()?.toString()) return;
+    lastCheck = Date.now();
+    refresh(false,false,true);
+  },2000);
+}

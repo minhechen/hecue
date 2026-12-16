@@ -1,0 +1,429 @@
+// This module loads only on the private local dashboard. Nothing read by the
+// scanner leaves the browser except a validated code for the local join API.
+export function createConnections({
+  $, t, el, label, icon, count, fullTime, sources, request, reportError, status, project, onSynced,
+}) {
+  const capture = $('#capture-dialog');
+  const pair = $('#pair-dialog');
+  const codeInput = $('#join-code');
+  const camera = $('#camera');
+  const cameraButton = $('#use-camera');
+  const linked = data => ['connected','offline'].includes(data.state);
+  const inProgress = data => ['hosting','connecting','verify','waiting'].includes(data.state);
+  const controls = new Map();
+  let captureBusy = false;
+  let current, view, changing = false, disconnected = false, revision = 0, poll;
+  let scanVersion = 0, scanTimer;
+
+  function render() {
+    const info = status();
+    const canPair = info.management && !!info.pair;
+    const canCapture = info.management && !!info.capture;
+    $('#quick-actions').hidden = !$('#setup').hidden || !(canPair || canCapture);
+    $('.setup-options').hidden = !(canPair || canCapture);
+    for (const button of document.querySelectorAll('.connect-action')) button.hidden = !canPair;
+    for (const button of document.querySelectorAll('.capture-action')) button.hidden = !canCapture;
+    if (canCapture) {
+      const {rules} = info.capture;
+      const dot = $('.capture-action .status-dot');
+      dot.hidden = !rules.length;
+      dot.parentElement.dataset.state = rules.some(rule => rule.error) ? 'error' : 'ok';
+      $('#capture-hint').textContent = rules.map(rule => sources[rule.source]).join(' · ') || t('captureHint');
+      if (capture.open && !captureBusy) updateRules(rules);
+    } else if (capture.open) capture.close();
+    if (canPair) {
+      const data = pair.open && current ? current : info.pair;
+      const key = linked(data) ? 'linked' : inProgress(data) ? 'pairing' : 'pair';
+      for (const name of document.querySelectorAll('.pair-name')) name.textContent = t(key);
+      $('#pair-hint').textContent = linked(data) ? [data.peer,t(data.state === 'offline' ? 'reconnect' : 'connected')].join(' · ') : t('pairHint');
+      const action = $('#quick-actions .connect-action');
+      action.dataset.state = data.state;
+      label(action,[t(key),data.peer].filter(Boolean).join(' · '));
+    } else if (pair.open) pair.close();
+  }
+
+  // Leave any unsaved project label and its cursor position alone on refresh.
+  function openCapture() {
+    if (!status().management || captureBusy) return;
+    reportError('#capture-error');
+    $('#capture-status').textContent = '';
+    $('#capture-projects').replaceChildren(...status().projects.map(value => new Option(value,value)));
+    controls.clear();
+    const rows = [];
+    for (const [source,name] of Object.entries(sources)) {
+      const row = el('div','capture-row');
+      const title = el('div','flow-row');
+      const toggle = el('button','switch');
+      toggle.setAttribute('role','switch');
+      toggle.setAttribute('aria-label',name + ' · ' + t('autoCapture'));
+      toggle.onclick = () => changeRule(source);
+      title.append(icon(source),el('strong',null,name),toggle);
+      const field = el('label','field');
+      const input = el('input');
+      input.maxLength = 128;
+      input.autocomplete = 'off';
+      input.required = true;
+      input.setAttribute('list','capture-projects');
+      input.value = project()?.trim() || 'Personal';
+      field.append(el('span',null,t('projectLabel')),input);
+      const details = el('small','hint');
+      const warning = el('small','capture-issue');
+      controls.set(source,{toggle,input,details,warning});
+      row.append(title,field,details,warning);
+      rows.push(row);
+    }
+    $('#capture-tools').replaceChildren(...rows);
+    updateRules(status().capture.rules);
+    capture.showModal();
+  }
+  function updateRules(rules) {
+    for (const [source,{toggle,input,details,warning}] of controls) {
+      const rule = rules.find(item => item.source === source);
+      toggle.setAttribute('aria-checked',String(!!rule));
+      toggle.disabled = captureBusy;
+      input.disabled = captureBusy || !!rule;
+      if (rule) input.value = rule.project;
+      details.hidden = !rule;
+      if (rule) {
+        const key = rule.lastCapture ? 'lastCapture' : 'lastScan';
+        details.textContent = count(rule.captured) + ' · ' + t(key) + ' ' + fullTime(rule.lastCapture || rule.lastScan);
+      }
+      warning.hidden = !rule?.error;
+      const issue = rule?.error === 'unavailable' ? 'captureUnavailable' : rule?.error === 'limit' ? 'captureLimit' : 'captureRead';
+      warning.textContent = rule?.error ? t(issue) : '';
+    }
+  }
+  async function changeRule(source) {
+    if (captureBusy) return;
+    const {input,toggle} = controls.get(source);
+    const enable = toggle.getAttribute('aria-checked') !== 'true';
+    const name = input.value.trim();
+    if (enable && (!name || !input.reportValidity())) {
+      reportError('#capture-error',new Error(),'invalidName');
+      input.focus();
+      return;
+    }
+    captureBusy = true;
+    reportError('#capture-error');
+    $('#capture-status').textContent = t('loading');
+    capture.setAttribute('aria-busy','true');
+    for (const b of capture.querySelectorAll('button,input')) b.disabled = true;
+    try {
+      const next = enable ? await request('capture/enable',{source,project:name}) : await request('capture/disable',{source});
+      status().capture = next;
+      $('#capture-status').textContent = sources[source] + ' · ' + t(enable ? 'captureOn' : 'captureOff');
+    } catch (error) {
+      $('#capture-status').textContent = '';
+      reportError('#capture-error',error);
+    } finally {
+      captureBusy = false;
+      capture.setAttribute('aria-busy','false');
+      for (const b of capture.querySelectorAll('button.dismiss')) b.disabled = false;
+      render();
+      toggle.focus({preventScroll:true});
+    }
+  }
+  capture.oncancel = event => { if (captureBusy) event.preventDefault(); };
+  capture.onclose = () => {
+    if (capture.open) return;
+    controls.clear();
+    $('#capture-tools').replaceChildren();
+    $('#capture-projects').replaceChildren();
+  };
+  for (const button of document.querySelectorAll('.capture-action')) button.onclick = openCapture;
+
+  const errors = {
+    invalid:'invalidCode',expired:'expired',network:'pairNetwork',unavailable:'pairNetwork',
+    disconnected:'pairEnded',limit:'pairLimit',failed:'pairIssue',
+  };
+  function progress(key) {
+    const node = $('#pair-progress');
+    const message = key ? t(key) : '';
+    if (node.textContent !== message) node.textContent = message;
+    node.hidden = !message;
+  }
+  function countdown(data) {
+    const seconds = Math.max(0,Math.ceil((Date.parse(data.expiresAt)-Date.now())/1000));
+    $('#code-expiry').textContent = t('expires') + ' ' + Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
+  }
+  function showPair(data) {
+    current = data;
+    disconnected = false;
+    const checking = ['verify','waiting'].includes(data.state);
+    const hosting = data.state === 'hosting';
+    const ready = linked(data);
+    const step = ready ? view === 'forget' ? 'forget' : 'linked' :
+      checking ? 'check' : hosting ? 'hosting' : data.state === 'connecting' ? '' : view === 'join' ? 'join' : 'start';
+    if (step !== 'join') stopCamera();
+    for (const section of ['start','hosting','join','check','linked','forget']) {
+      $('#pair-' + section).hidden = step !== section;
+    }
+    $('#pair-title').textContent = t(({check:'compare',linked:'linked',forget:'disconnect',join:'join',hosting:'host'})[step] || 'pair');
+    $('#cancel-pair').hidden = ready || step === 'start';
+    $('#cancel-pair').textContent = t(inProgress(data) ? 'cancelPair' : 'cancel');
+    $('#local-name').textContent = status().device;
+    const qr = $('#pair-qr');
+    const validQR = hosting && data.qr?.startsWith('data:image/svg+xml;base64,');
+    qr.hidden = !validQR;
+    if (validQR && qr.getAttribute('src') !== data.qr) qr.src = data.qr;
+    if (!validQR) qr.removeAttribute('src');
+    $('#host-code').textContent = hosting ? data.code : '';
+    if (hosting) countdown(data);
+    $('#verify-code').textContent = checking ? data.verification : '';
+    $('#confirm-pair').hidden = data.state !== 'verify' || !/^\d{6}$/.test(data.verification);
+    if (ready) {
+      $('#peer-name').textContent = data.peer;
+      $('#peer-state').textContent = t(data.state === 'offline' ? 'reconnect' : 'connected');
+      $('.peer').dataset.state = data.state;
+      $('#peer-time').textContent = fullTime(data.lastSync);
+      $('#peer-sent').textContent = data.sent;
+      $('#peer-received').textContent = data.received;
+    }
+    progress(data.state === 'connecting' ? 'searching' : data.state === 'waiting' ? 'waiting' : null);
+    reportError('#pair-error',data.error ? new Error() : null,errors[data.error] || 'pairIssue');
+    render();
+  }
+  // POSTs invalidate any overlapping poll. Never confirm digits that changed
+  // between rendering and the click, even if another tab is pairing too.
+  function schedulePoll() {
+    clearTimeout(poll);
+    if (!pair.open || changing || view === 'join' || view === 'forget') return;
+    poll = setTimeout(readPair,linked(current) ? 2000 : 1000);
+  }
+  async function readPair() {
+    const version = ++revision;
+    try {
+      const next = await request('pair');
+      if (!pair.open || version !== revision) return;
+      const justConnected = !linked(current) && linked(next);
+      // Keep the code selectable and avoid re-announcing an unchanged step.
+      if (disconnected || JSON.stringify(next) !== JSON.stringify(current)) showPair(next);
+      else if (next.state === 'hosting') countdown(next);
+      if (justConnected) onSynced();
+    } catch (error) {
+      if (pair.open && version === revision) {
+        disconnected = true;
+        reportError('#pair-error',error,'connection');
+      }
+    } finally {
+      if (version === revision) schedulePoll();
+    }
+  }
+  async function changePair(action,body = {},close = false) {
+    if (changing || !pair.open) return;
+    clearTimeout(poll);
+    ++revision;
+    stopCamera();
+    changing = true;
+    pair.setAttribute('aria-busy','true');
+    for (const b of pair.querySelectorAll('input,button')) b.disabled = true;
+    reportError('#pair-error');
+    progress(action === 'join' ? 'searching' : 'loading');
+    try {
+      const next = await request('pair/'+action,body);
+      if (!pair.open) return;
+      view = null;
+      codeInput.value = '';
+      showPair(next);
+      if (close) pair.close();
+      if (linked(next) || action === 'forget') onSynced();
+    } catch (error) {
+      progress(null);
+      reportError('#pair-error',error,errors[error.message] || 'pairIssue');
+      if (close) pair.close();
+    } finally {
+      changing = false;
+      pair.setAttribute('aria-busy','false');
+      for (const b of pair.querySelectorAll('input,button')) b.disabled = false;
+      schedulePoll();
+    }
+  }
+  function openPair() {
+    if (!status().management || changing) return;
+    if ($('#sync-dialog').open) $('#sync-dialog').close();
+    pair.showModal();
+    view = null;
+    showPair(status().pair);
+    readPair();
+  }
+  function closePair() {
+    if (changing) return;
+    if (inProgress(current)) changePair('cancel',{},true);
+    else pair.close();
+  }
+  pair.oncancel = event => { event.preventDefault(); closePair(); };
+  pair.onclose = () => {
+    if (pair.open) return;
+    clearTimeout(poll);
+    ++revision;
+    stopCamera();
+    current = view = null;
+    $('#pair-qr').removeAttribute('src');
+    $('#host-code').textContent = $('#verify-code').textContent = codeInput.value = '';
+    onSynced();
+  };
+  for (const button of document.querySelectorAll('.connect-action')) button.onclick = openPair;
+  $('#close-pair').onclick = $('#finish-pair').onclick = closePair;
+  $('#host-pair').onclick = () => changePair('host');
+  $('#join-pair').onclick = () => {
+    clearTimeout(poll);
+    ++revision;
+    view = 'join';
+    showPair({state:'idle'});
+    codeInput.focus();
+  };
+  $('#cancel-pair').onclick = () => {
+    if (inProgress(current)) return changePair('cancel');
+    view = null;
+    codeInput.value = '';
+    showPair({state:'idle'});
+    schedulePoll();
+  };
+  $('#confirm-pair').onclick = () => {
+    const verification = $('#verify-code').textContent;
+    if (current.state === 'verify' && current.verification === verification) changePair('confirm',{verification});
+  };
+  $('#forget-pair').onclick = () => {
+    view = 'forget';
+    clearTimeout(poll);
+    ++revision;
+    showPair(current);
+    $('#keep-pair').focus();
+  };
+  $('#keep-pair').onclick = () => {
+    view = null;
+    showPair(current);
+    readPair();
+  };
+  $('#confirm-forget').onclick = () => changePair('forget');
+  $('#copy-code').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(current.code);
+      progress('codeCopied');
+    } catch { reportError('#pair-error',new Error(),'copyError'); }
+  };
+
+  function joinCode(raw) {
+    const code = raw.trim().replace(/[\s-]/g,'');
+    if (!/^[a-z0-9]{12}$/i.test(code)) {
+      reportError('#pair-error',new Error(),'invalidCode');
+      codeInput.focus();
+      return;
+    }
+    changePair('join',{code:code.toUpperCase()});
+  }
+  $('#submit-code').onclick = () => joinCode(codeInput.value);
+  codeInput.onkeydown = event => {
+    if (!event.isComposing && event.key === 'Enter') joinCode(codeInput.value);
+  };
+
+  function stopCamera() {
+    ++scanVersion;
+    clearTimeout(scanTimer);
+    camera.srcObject?.getTracks().forEach(track => track.stop());
+    camera.srcObject = null;
+    camera.hidden = true;
+    cameraButton.querySelector('[data-text]').textContent = t('camera');
+  }
+  function readFrame(image,width,height) {
+    const scale = Math.min(1,1600/Math.max(width,height));
+    const canvas = el('canvas');
+    canvas.width = Math.round(width*scale);
+    canvas.height = Math.round(height*scale);
+    const context = canvas.getContext('2d',{willReadFrequently:true});
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    const frame = context.getImageData(0,0,canvas.width,canvas.height);
+    return window.jsQR(frame.data,frame.width,frame.height,{inversionAttempts:'dontInvert'})?.data;
+  }
+  function scanCamera(version) {
+    if (version !== scanVersion) return;
+    try {
+      if (camera.readyState >= 2 && camera.videoWidth) {
+        const found = readFrame(camera,camera.videoWidth,camera.videoHeight);
+        if (found) {
+          stopCamera();
+          joinCode(found);
+          return;
+        }
+      }
+      scanTimer = setTimeout(() => scanCamera(version),240);
+    } catch {
+      stopCamera();
+      reportError('#pair-error',new Error(),'cameraIssue');
+    }
+  }
+  cameraButton.onclick = async () => {
+    if (!camera.hidden) return stopCamera();
+    const version = ++scanVersion;
+    reportError('#pair-error');
+    try {
+      await loadDecoder();
+      if (version !== scanVersion) return;
+      const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+      if (version !== scanVersion) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      camera.srcObject = stream;
+      camera.hidden = false;
+      cameraButton.querySelector('[data-text]').textContent = t('stopCamera');
+      await camera.play();
+      scanCamera(version);
+    } catch (error) {
+      if (version !== scanVersion) return;
+      stopCamera();
+      reportError('#pair-error',error,'cameraIssue');
+    }
+  };
+  window.addEventListener('pagehide',stopCamera);
+  document.addEventListener('visibilitychange',() => { if (document.hidden) stopCamera(); });
+  async function scanImage(file) {
+    if (!file) return;
+    stopCamera();
+    const version = scanVersion;
+    reportError('#pair-error');
+    let bitmap;
+    try {
+      if (file.size > 12*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error();
+      await loadDecoder();
+      if (version !== scanVersion) return;
+      bitmap = await createImageBitmap(file);
+      if (version !== scanVersion) return;
+      const code = readFrame(bitmap,bitmap.width,bitmap.height);
+      if (!code) throw new Error();
+      joinCode(code);
+    } catch (error) {
+      if (version === scanVersion) reportError('#pair-error',error,'imageIssue');
+    } finally {
+      bitmap?.close();
+    }
+  }
+  $('#choose-image').onclick = () => $('#qr-file').click();
+  $('#qr-file').onchange = event => {
+    scanImage(event.target.files[0]);
+    event.target.value = '';
+  };
+  pair.onpaste = event => {
+    if (view !== 'join' || changing) return;
+    const file = event.clipboardData?.files[0];
+    if (file) {
+      event.preventDefault();
+      scanImage(file);
+    }
+  };
+  return {render};
+}
+
+let decoder;
+function loadDecoder() {
+  if (!decoder) {
+    decoder = new Promise((resolve,reject) => {
+      const script = document.createElement('script');
+      script.src = '/jsQR.js';
+      script.onload = () => typeof window.jsQR === 'function' ? resolve() : reject(new Error());
+      script.onerror = () => reject(new Error());
+      document.head.append(script);
+    }).catch(error => { decoder = null; throw error; });
+  }
+  return decoder;
+}

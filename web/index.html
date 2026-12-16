@@ -23,6 +23,14 @@
     <div class="actions">
       <span id="demo" data-text="demo" hidden></span>
       <span id="limited" data-text="readOnly" data-label="reopen" hidden></span>
+      <div id="quick-actions" hidden>
+        <button class="icon-button connect-action" aria-haspopup="dialog">
+          <span data-icon="computers"></span><span class="pair-name" data-text="pair"></span>
+        </button>
+        <button class="icon-button capture-action" data-label="autoCapture" aria-haspopup="dialog">
+          <span data-icon="capture"></span><span data-text="autoCapture"></span><i class="status-dot" hidden></i>
+        </button>
+      </div>
       <button class="icon-button" id="open-import" data-label="addChat" hidden>
         <span data-icon="plus"></span><span data-text="addChat"></span>
       </button>
@@ -55,12 +63,24 @@
       <div class="setup-content">
         <button class="quiet" id="leave-setup" hidden><span data-icon="back"></span><span data-text="back"></span></button>
         <h1 id="setup-title" tabindex="-1" data-text="start"></h1>
-        <p class="hint" data-text="startHint"></p>
+        <div class="setup-options" hidden>
+          <button class="connect-action" aria-haspopup="dialog">
+            <span data-icon="computers"></span>
+            <strong class="pair-name" data-text="pair"></strong>
+            <small class="hint" id="pair-hint" data-text="pairHint"></small>
+          </button>
+          <button class="capture-action" aria-haspopup="dialog">
+            <span data-icon="capture"></span>
+            <strong data-text="autoCapture"></strong>
+            <small class="hint" id="capture-hint" data-text="captureHint"></small>
+          </button>
+        </div>
         <div class="setup-card">
           <div class="flow-row">
             <strong data-text="localTools"></strong>
             <button class="quiet" id="rescan"><span data-icon="refresh"></span><span data-text="rescan"></span></button>
           </div>
+          <p class="hint" data-text="startHint"></p>
           <div id="tools" role="group" data-label="localTools"></div>
           <p id="discovery" class="hint" role="status"></p>
           <fieldset id="selection" hidden>
@@ -109,12 +129,103 @@
     </section>
     <section id="detail" data-label="transcript" tabindex="-1"></section>
   </main>
+  <dialog id="capture-dialog" class="panel" aria-labelledby="capture-title">
+    <div class="dialog-head">
+      <h2 id="capture-title" data-text="autoCapture"></h2>
+      <button class="icon-button dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <p data-text="captureIntro"></p>
+    <p class="hint" data-text="capturePrivacy"></p>
+    <datalist id="capture-projects"></datalist>
+    <div id="capture-tools"></div>
+    <p id="capture-error" role="alert" hidden></p>
+    <p id="capture-status" role="status"></p>
+    <p class="hint" data-text="captureMore"></p>
+    <button class="primary dismiss" data-text="done"></button>
+  </dialog>
+  <dialog id="pair-dialog" class="panel" aria-labelledby="pair-title">
+    <div class="dialog-head">
+      <h2 id="pair-title" data-text="pair" aria-live="polite"></h2>
+      <button id="close-pair" class="icon-button" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <div class="pair-device"><span data-icon="device"></span><span data-text="thisDevice"></span><strong id="local-name"></strong></div>
+    <div id="pair-start" hidden>
+      <p data-text="pairIntro"></p>
+      <button class="action-row" id="host-pair">
+        <span data-icon="qr"></span>
+        <strong data-text="host"></strong><small class="hint" data-text="hostHint"></small>
+        <span data-icon="next"></span>
+      </button>
+      <button class="action-row" id="join-pair">
+        <span data-icon="scan"></span>
+        <strong data-text="join"></strong><small class="hint" data-text="joinHint"></small>
+        <span data-icon="next"></span>
+      </button>
+      <p class="hint" data-text="pairTrust"></p>
+    </div>
+    <div id="pair-hosting" hidden>
+      <p data-text="hostGuide"></p>
+      <img id="pair-qr" data-label="pairQR" alt="" width="192" height="192">
+      <div class="pair-code">
+        <code id="host-code" dir="ltr"></code>
+        <button id="copy-code" class="icon-button" data-icon="copy" data-label="copyCode"></button>
+      </div>
+      <p class="hint" id="code-expiry"></p>
+    </div>
+    <div id="pair-join" hidden>
+      <p data-text="joinGuide"></p>
+      <div class="scan-options">
+        <button class="secondary" id="use-camera"><span data-icon="camera"></span><span data-text="camera"></span></button>
+        <button class="secondary" id="choose-image"><span data-icon="image"></span><span data-text="chooseImage"></span></button>
+        <input type="file" id="qr-file" accept="image/png,image/jpeg,image/webp" hidden>
+      </div>
+      <video id="camera" autoplay muted playsinline hidden></video>
+      <p id="scan-hint" class="hint" data-text="localScan"></p>
+      <label class="field">
+        <span data-text="manualCode"></span>
+        <input id="join-code" maxlength="24" dir="ltr" placeholder="XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" autocapitalize="characters">
+      </label>
+      <button class="primary" id="submit-code" data-text="joinNow"></button>
+    </div>
+    <div id="pair-check" hidden>
+      <p data-text="compareHint"></p>
+      <div id="verify-code" dir="ltr"></div>
+      <p class="hint" data-text="pairConsent"></p>
+      <button id="confirm-pair" class="primary" data-text="matchDigits"></button>
+    </div>
+    <div id="pair-linked" hidden>
+      <div class="peer">
+        <span data-icon="computers"></span>
+        <strong id="peer-name"></strong>
+        <small id="peer-state"></small>
+      </div>
+      <p class="hint" data-text="directHint"></p>
+      <div class="flow-row hint"><span data-text="lastRound"></span><span id="peer-time"></span></div>
+      <div class="flow-row hint"><span data-text="sent"></span><span id="peer-sent"></span></div>
+      <div class="flow-row hint"><span data-text="received"></span><span id="peer-received"></span></div>
+      <button id="finish-pair" class="primary" data-text="done"></button>
+      <button id="forget-pair" class="quiet" data-text="disconnect"></button>
+    </div>
+    <div id="pair-forget" hidden>
+      <p data-text="forgetConfirm"></p>
+      <div class="flow-row">
+        <button class="secondary" id="keep-pair" data-text="cancel"></button>
+        <button class="primary danger" id="confirm-forget" data-text="disconnect"></button>
+      </div>
+    </div>
+    <p id="pair-progress" role="status" hidden></p>
+    <p id="pair-error" role="alert" hidden></p>
+    <button id="cancel-pair" class="quiet" data-text="cancel" hidden></button>
+  </dialog>
   <dialog id="sync-dialog" class="panel" aria-labelledby="sync-title">
     <div class="dialog-head">
       <h2 id="sync-title" data-text="syncTitle"></h2>
       <button class="icon-button dismiss" data-icon="close" data-label="close" autofocus></button>
     </div>
     <div id="sync-report"></div>
+    <button class="primary connect-action" aria-haspopup="dialog" hidden>
+      <span data-icon="computers"></span><span class="pair-name" data-text="pair"></span>
+    </button>
     <details id="sync-guide">
       <summary data-text="connect"></summary>
       <p data-text="keyHelp"></p>

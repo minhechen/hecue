@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createSetup } from './setup.mjs';
+import { createPairing } from './pairing.mjs';
+import { createAutoCapture } from './auto-capture.mjs';
 
 function fail(code) {
   throw Object.assign(new Error(code), { code });
@@ -9,6 +11,8 @@ function fail(code) {
 // memory, local to this setup process. No route accepts a filesystem path.
 export function createManagement(store, options) {
   const setup = createSetup(store, options);
+  const capture = createAutoCapture(store,options);
+  const pairing = createPairing(store,options?.pairing);
   const plans = new Map();
 
   function preview(selector) {
@@ -30,7 +34,10 @@ export function createManagement(store, options) {
 
   function post(path, body) {
     if (!body || Array.isArray(body) || typeof body !== 'object') fail('INVALID');
+    if (path.startsWith('/api/pair/')) return pairing.action(path.slice('/api/pair/'.length), body);
     switch (path) {
+      case '/api/capture/enable': return capture.enable(body);
+      case '/api/capture/disable': return capture.disable(body);
       case '/api/setup/preview': return setup.preview(body);
       case '/api/setup/import': return setup.importFile(body);
       case '/api/privacy/preview': return preview(body);
@@ -44,5 +51,10 @@ export function createManagement(store, options) {
       default: fail('INVALID');
     }
   }
-  return { discover: setup.discover, post };
+  return {
+    discover: setup.discover, post,
+    status: () => ({ pair:pairing.status(false), capture:capture.status() }),
+    pair: () => pairing.status(),
+    close() { pairing.close(); capture.close(); plans.clear(); },
+  };
 }

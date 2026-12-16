@@ -100,6 +100,12 @@ export function openStore(path = ':memory:') {
   const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
   const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
   const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
+  function replaceSetting(key, expected, value) {
+    const result = expected === undefined
+      ? db.prepare('INSERT OR IGNORE INTO settings VALUES (?,?)').run(key,value)
+      : db.prepare('UPDATE settings SET value=? WHERE name=? AND value=?').run(value,key,expected);
+    return result.changes === 1;
+  }
   db.prepare("INSERT OR IGNORE INTO settings VALUES('device',?)").run('Device-' + randomUUID().slice(0, 6));
   const archive = archiveControls(db, setting, set);
   const exists = db.prepare('SELECT 1 FROM messages WHERE id=:id UNION ALL SELECT 1 FROM erasures WHERE messageId=:id');
@@ -239,12 +245,18 @@ export function openStore(path = ':memory:') {
   }
 
   const byId = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=? AND local=1');
+  const shared = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=?');
+  const revision = db.prepare('SELECT total_changes() AS local, data_version AS remote FROM pragma_data_version');
   const marker = db.prepare("SELECT 'erase' type,id,messageId FROM erasures WHERE id=?");
   return {
-    insert, add, status, sessions, conversation, setting, set, ...archive,
+    insert, add, status, sessions, conversation, setting, set, replaceSetting, ...archive,
     // Keep the sync working set small even when the archive contains long code samples.
     outboundIds: () => db.prepare('SELECT id FROM messages WHERE local=1 UNION ALL SELECT id FROM erasures').all(),
     readEvent: id => byId.get(id) ?? marker.get(id),
+    // Direct links exchange the entire approved archive, even if some
+    // messages originally arrived through a different device.
+    directEvent: id => shared.get(id) ?? marker.get(id),
+    revision: () => { const { local, remote } = revision.get(); return local + '/' + remote; },
     outbound: () => [...db.prepare('SELECT ' + fields + ' FROM messages WHERE local=1').all(),
       ...db.prepare("SELECT 'erase' type,id,messageId FROM erasures").all()],
     known: () => new Set(db.prepare('SELECT id FROM messages UNION ALL SELECT id FROM erasures').all().map(r => r.id)),

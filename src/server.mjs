@@ -5,7 +5,8 @@ import { createManagement } from './management.mjs';
 import { buildViewer } from '../scripts/viewer.mjs';
 
 const files = new Map(Object.entries({
-  '/': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css', '/icon.svg': 'image/svg+xml'
+  '/': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css', '/icon.svg': 'image/svg+xml',
+  '/connect.js': 'text/javascript', '/jsQR.js': 'text/javascript',
 }).map(([path, type]) => [path, [type, readFileSync(new URL('../web' + (path === '/' ? '/index.html' : path), import.meta.url))]]));
 
 async function readBody(req) {
@@ -20,11 +21,11 @@ async function readBody(req) {
 }
 
 // Only "setup" supplies a fresh capability. "serve" and "demo" are read-only.
-export function createDashboard(store, { token, home, customHome = false } = {}) {
+export function createDashboard(store, { token, home, customHome = false, pairing } = {}) {
   if (token !== undefined && (typeof token !== 'string' || !/^[\w-]{43}$/.test(token))) {
     throw new Error('Invalid setup token');
   }
-  const manage = token && createManagement(store, { home });
+  const manage = token && createManagement(store, { home, pairing });
   // A one-off npx run leaves no global hecue executable in the next shell.
   const runner = process.env.npm_command === 'exec' ? 'npx --yes github:minhechen/hecue#v' + manifest.version
     : process.env.npm_package_name === 'hecue' && process.env.npm_lifecycle_event === 'setup' ? 'node src/cli.mjs'
@@ -33,8 +34,9 @@ export function createDashboard(store, { token, home, customHome = false } = {})
     .replace('hecue keygen', runner + ' keygen')
     .replace('hecue sync', runner + ' sync')
     .replace('--watch</code>', (customHome ? '--home "/path/to/local-archive" ' : '') + '--watch</code>');
-  return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
-    res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+  const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader('Permissions-Policy', (manage ? 'camera=(self)' : 'camera=()') + ', microphone=(), geolocation=()');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -71,13 +73,14 @@ export function createDashboard(store, { token, home, customHome = false } = {})
         if (req.headers.origin !== origin) return send(403, { error: 'forbidden' });
         if (req.headers['content-type']?.split(';')[0] !== 'application/json') return send(415, { error: 'invalid' });
         if (Number(req.headers['content-length']) > 4096) return send(413, { error: 'invalid' });
-        return send(200, manage.post(pathname, await readBody(req)));
+        return send(200, await manage.post(pathname, await readBody(req)));
       }
       if (pathname === '/api/status') {
         const status = store.status();
-        return send(200, manage ? { ...status, demo: false, management: true } : { ...status, management: false });
+        return send(200, manage ? { ...status, ...manage.status(), demo: false, management: true } : { ...status, management: false });
       }
       if (manage && pathname === '/api/setup') return send(200, manage.discover());
+      if (manage && pathname === '/api/pair') return send(200, manage.pair());
       if (pathname === '/api/sessions') return send(200, store.sessions(Object.fromEntries(searchParams)));
       const match = /^\/api\/sessions\/([0-9a-f]{64})$/.exec(pathname);
       if (match) {
@@ -91,4 +94,9 @@ export function createDashboard(store, { token, home, customHome = false } = {})
       send(400, { error: post ? 'invalid' : 'Could not load results. Check your search.' });
     }
   });
+  if (manage) {
+    server.once('close',manage.close);
+    server.once('error',manage.close);
+  }
+  return server;
 }
