@@ -6,11 +6,12 @@ import { join, relative, resolve, sep, isAbsolute, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { once } from 'node:events';
+import manifest from '../package.json' with { type: 'json' };
 import { parseHook, parseTranscript } from './capture.mjs';
 import { sync, createRelay } from './sync.mjs';
 
 process.umask(0o077);
-const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
+const { version } = manifest;
 const help = 'Hecue ' + version + '\n' + [
   'Search your coding conversations across tools and devices.',
   '',
@@ -18,9 +19,11 @@ const help = 'Hecue ' + version + '\n' + [
   '  hecue demo-sync                         Try encrypted sync and MCP on two simulated devices',
   '  hecue init --device "Studio Mac"        Name future messages on this device',
   '  hecue import SOURCE FILE --project P    Import a file or directory [--dry-run | --watch]',
+  '    [--namespace NAME]                    Separate same-named exports without session IDs',
   '  hecue hook SOURCE --project P           Read one lifecycle hook from stdin',
   '  hecue serve [--port 47821]              Open a local, read-only dashboard',
-  '  hecue search "offline" [--project P]    Find sessions [--source S] [--json] [--demo]',
+  '  hecue search "offline" [--project P]    Find sessions [--source S] [--device D] [--json] [--demo]',
+  '  hecue search QUERY --match thread       Match terms across messages in one conversation',
   '  hecue show ID                           Print a session [--json] [--demo]',
   '  hecue status                            Report store counts and location',
   '  hecue mcp [--project P]                 Read-only MCP on stdio [--demo]',
@@ -30,6 +33,8 @@ const help = 'Hecue ' + version + '\n' + [
   '  hecue relay --dir DIR [--port 47822]    Run a private relay on loopback',
   '',
   'SOURCE is codex, claude or cursor. Use --home DIR or HECUE_HOME for a separate store.',
+  'Search uses --match message by default. Page results with --limit N and --offset N (zero-based).',
+  'Try a sample search with hecue search "trip GPX" --match thread --demo',
   'A watch polls every 10 seconds. Change with --interval SECONDS. Ctrl+C stops it.',
   'Sync uses HECUE_KEY. HTTP sync and relay require a separate HECUE_TOKEN.',
   'See https://github.com/minhechen/hecue for configuration and data handling.'
@@ -40,16 +45,24 @@ function required(value, name) {
   return value.trim();
 }
 
-function* files(input, source, root = true) {
-  const info = lstatSync(input);
+function* files(input, source, onError, root = true) {
+  let info, entries;
+  try {
+    info = lstatSync(input);
+    if (info.isDirectory()) entries = readdirSync(input);
+  } catch (error) {
+    if (root || !onError) throw error;
+    onError(input, error);
+    return;
+  }
   if (info.isSymbolicLink()) {
     if (root) throw new Error('Select the file directly, without a symlink');
     return;
   }
-  if (info.isDirectory()) {
-    for (const entry of readdirSync(input)) {
+  if (entries) {
+    for (const entry of entries) {
       if (entry.startsWith('.') || entry === 'subagents' || entry === 'node_modules') continue;
-      yield* files(join(input, entry), source, false);
+      yield* files(join(input, entry), source, onError, false);
     }
   } else if (info.isFile() && (root || input.endsWith('.jsonl') || (source === 'cursor' && input.endsWith('.md')))) {
     yield [input, info];
@@ -92,7 +105,7 @@ async function main() {
     allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
       'dry-run': { type: 'boolean' }, watch: { type: 'boolean' }, json: { type: 'boolean' }, demo: { type: 'boolean' },
-      ...Object.fromEntries(['device','source','project','home','host','port','dir','interval','limit'].map(k => [k, { type: 'string' }]))
+      ...Object.fromEntries(['device','source','project','home','host','port','dir','interval','limit','offset','match','namespace'].map(k => [k, { type: 'string' }]))
     }
   });
   isHook = cmd === 'hook';
@@ -104,8 +117,8 @@ async function main() {
     return;
   }
   const allowed = {
-    init: ['device'], serve: ['port','demo'], demo: ['port'], import: ['project','dry-run','watch','interval'],
-    hook: ['project'], search: ['project','source','device','limit','json','demo'],
+    init: ['device'], serve: ['port','demo'], demo: ['port'], import: ['project','namespace','dry-run','watch','interval'],
+    hook: ['project'], search: ['project','source','device','limit','offset','match','json','demo'],
     show: ['project','json','demo'], status: ['demo'], mcp: ['project','demo'], recall: ['project'],
     keygen: [], sync: ['watch','interval'], relay: ['host','port','dir']
   };
@@ -116,6 +129,10 @@ async function main() {
   if (extra.length || (input && cmd !== 'import') ||
       (arg && !['hook','import','search','show','sync'].includes(cmd))) throw new Error('Unexpected arguments. Use --help.');
   if (o.home !== undefined && !o.home.trim()) throw new Error('Select a nonempty store directory');
+  if (o.match !== undefined && !['message','thread'].includes(o.match)) throw new Error('Use --match message or --match thread');
+  if (o.offset !== undefined && (!/^\d+$/.test(o.offset) || !Number.isSafeInteger(Number(o.offset)))) {
+    throw new Error('Use a nonnegative integer for --offset');
+  }
   if (o['dry-run'] && o.watch) throw new Error('Use --dry-run or --watch separately');
   if (cmd === 'keygen') return console.log(randomBytes(32).toString('base64url'));
   const token = process.env.HECUE_TOKEN;
@@ -128,6 +145,7 @@ async function main() {
   if (cmd === 'import' || cmd === 'hook') {
     if (!sources.includes(arg)) throw new Error('Expected source codex, claude or cursor');
     o.project = required(o.project, '--project label');
+    if (o.namespace !== undefined) o.namespace = required(o.namespace, '--namespace label');
   }
   const path = resolve(o.home || process.env.HECUE_HOME || join(homedir(), '.hecue'), 'history.sqlite');
   if (cmd === 'sync' && arg && !/^https?:\/\//i.test(arg) && inside(arg, path)) {
@@ -155,15 +173,26 @@ async function main() {
         if (!input || !existsSync(input)) throw new Error('Select an existing transcript file or directory');
         const seen = new Map();
         const base = lstatSync(input).isDirectory() ? input : dirname(input);
+        const report = o.watch ? (file, error) => {
+          // Avoid printing a failed transcript or any parser diagnostics.
+          console.error('Will retry', JSON.stringify(relative(base, file)), error.code || 'Check the file and the 4 MiB message limit.');
+        } : null;
         await repeat(o, () => {
           let count = 0, scanned = 0;
-          for (const [path, info] of files(input, arg)) {
+          for (const [path, info] of files(input, arg, report)) {
             const signature = info.size + ':' + info.mtimeMs;
             if (seen.get(path) === signature) continue;
-            const rows = parseTranscript(arg, readFileSync(path, 'utf8'), relative(base, path).split(sep).join('/'), { watch: Boolean(o.watch) });
-            count += store.add(rows, { source: arg, project });
-            seen.set(path, signature);
-            scanned++;
+            const name = relative(base, path).split(sep).join('/');
+            const fallback = o.namespace ? JSON.stringify([o.namespace, name]) : name;
+            try {
+              const rows = parseTranscript(arg, readFileSync(path, 'utf8'), fallback, { watch: Boolean(o.watch) });
+              count += store.add(rows, { source: arg, project });
+              seen.set(path, signature);
+              scanned++;
+            } catch (error) {
+              if (!report) throw error;
+              report(path, error);
+            }
           }
           if (!o.watch || scanned) console.log(o['dry-run'] ? 'Preview (no writes):' : 'Imported:', count, 'messages from', scanned, 'files.');
         });
@@ -187,7 +216,9 @@ async function main() {
         });
         return;
       case 'search': {
-        const result = store.sessions({ q: arg || '', source: o.source, project, device: o.device, limit: o.limit });
+        const result = store.sessions({
+          q: arg || '', match: o.match, source: o.source, project, device: o.device, limit: o.limit, offset: o.offset,
+        });
         if (o.json) return console.log(JSON.stringify(result));
         for (const row of result.sessions) console.log(row.id, '\n', row.project, '·', row.source, '·', row.device, '\n', safe(row.title), '\n', safe(row.snippet), '\n');
         console.log(result.total, 'matching conversations');

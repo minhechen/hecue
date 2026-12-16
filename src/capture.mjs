@@ -69,10 +69,11 @@ function codex(lines, fallback, watch) {
   let subagent = false;
   const out = [];
   const primary = new Set();
-  const itemText = new Set();
+  let pending;
   for (const [line, row] of lines) {
     const p = row.payload;
     if (row.type === 'session_meta') {
+      pending = undefined;
       session = id(p?.id) ?? fallback;
       // Spawned Codex threads can live alongside human-authored rollouts.
       // Their "user" turns can include private instructions from a parent.
@@ -82,6 +83,8 @@ function codex(lines, fallback, watch) {
       continue;
     }
     if (subagent || !p) continue;
+    if (row.type === 'turn_context' || (row.type === 'event_msg' &&
+        ['task_started', 'task_complete', 'turn_aborted'].includes(p.type))) pending = undefined;
     let role, text, layer;
     let data = p;
     if (row.type === 'event_msg' && p.type === 'item_completed') {
@@ -95,9 +98,11 @@ function codex(lines, fallback, watch) {
       layer = 'legacy';
       role = p.type === 'user_message' ? 'user' : 'assistant';
       text = p.message;
-    } else if (!watch && row.type === 'response_item' && p.type === 'message') {
+    } else if (row.type === 'response_item' && p.type === 'message') {
+      if (pending && ['user', 'assistant'].includes(p.role) && pending.result.role !== p.role) pending = undefined;
       // With a live file, a model input may precede its visible event by a
       // poll. Importing that incomplete turn would leave a permanent copy.
+      if (watch) continue;
       layer = 'response';
       role = p.role;
       text = blocks(p.content);
@@ -109,18 +114,30 @@ function codex(lines, fallback, watch) {
     const [result] = message(session, role, text, row.timestamp, id(data.id) ?? 'line-' + line);
     if (!result) continue;
 
-    // A rollout may repeat visible messages as both events and model inputs.
-    // Prefer the visible stream. Repeated user prompts within one stream count.
+    // Model input records are a fallback, not another visible turn.
     const stream = session + ':' + role;
-    const key = stream + ':' + text;
-    if (layer !== 'response') primary.add(stream);
-    if (layer === 'item') itemText.add(key);
-    out.push({ layer, stream, key, result });
+    const entry = { layer, stream, result };
+    if (layer !== 'response') {
+      primary.add(stream);
+      // Pair adjacent visible copies once. A later turn can repeat the exact
+      // same prompt or answer, even in files that mix event formats.
+      entry.turn = id(p.turn_id) ?? id(data.turn_id);
+      if (pending && pending.layer !== layer && pending.stream === stream && pending.result.text === text &&
+          (!pending.turn || !entry.turn || pending.turn === entry.turn)) {
+        if (layer === 'item') {
+          // A previous watch poll may have saved the legacy copy already.
+          if (pending.result.nativeId !== result.nativeId) result.legacyNativeId = pending.result.nativeId;
+          pending.result = result;
+        }
+        pending = undefined;
+        continue;
+      }
+      pending = entry;
+    }
+    out.push(entry);
   }
-  return out.filter(({ layer, stream, key }) => {
-    if (layer === 'response') return !primary.has(stream);
-    return layer !== 'legacy' || !itemText.has(key);
-  }).map(entry => entry.result);
+  return out.filter(({ layer, stream }) => layer !== 'response' || !primary.has(stream))
+    .map(entry => entry.result);
 }
 
 function chatRows(source, lines, fallback) {

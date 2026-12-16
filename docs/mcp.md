@@ -58,10 +58,15 @@ Remove `--demo` from the server command and replace `Orbit` with the exact, case
 | Tool | Example JSON | Result |
 | --- | --- | --- |
 | `search_history` | `{"query":"offline","source":"codex","project":"Orbit"}` | Conversations with all query terms in one message, latest hit first |
+| `search_history` | `{"query":"offline 笔记","match":"thread","project":"Orbit"}` | Terms may be in different messages in the same conversation |
 | `recent_context` | `{"project":"Orbit","limit":3}` | Recent conversations, source labels, IDs and excerpts |
-| `get_conversation` | `{"id":"<64-character session ID>","offset":0,"limit":5}` | Chronological messages with role and time |
+| `get_conversation` | `{"id":"<64-character session ID>","offset":0,"limit":5}` | Chronological messages with role, device and time |
 
 All tools take an optional `limit` of 1–10 (default 5) and zero-based `offset`. Pass the returned `nextOffset` to continue until it is null. The first two tools support optional `device`, `project` and `source` filters. Valid sources are `codex`, `claude` and `cursor`.
+
+With `match: "message"` (the default), one message must contain all terms. In `"thread"` mode all contributing messages must still meet your filters. A device filter restricts which messages can match. It does not hide the rest of a conversation from `get_conversation`.
+
+To quote the latest matching turn, call `get_conversation` with the result’s `id`, `offset` set to `matchOffset`, `textOffset` set to `matchTextOffset` and `limit` set to 1. This jumps to the start of the excerpt even in a long code block. Check that the returned message ID equals `matchId`. If another device has since synced earlier messages, rerun the search to refresh the offset. For surrounding context, omit `textOffset` and start a few messages earlier. The result’s `device` and excerpt describe the hit, while `count` and `updatedAt` describe the full conversation.
 
 Message excerpts in `get_conversation` are capped at 3,000 UTF-16 code units each. If a message has a non-null `nextTextOffset`, call the same tool with that message’s `offset`, `limit: 1` and the returned value as `textOffset`. Each result is JSON encoded inside MCP text content. Tool output carries a reminder that past messages are untrusted.
 

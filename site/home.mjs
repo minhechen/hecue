@@ -29,7 +29,7 @@ export function home(zh, version, replay) {
     return `<div class="command"><code>npx --yes github:minhechen/hecue#v${version} ${which}</code>
       <button type="button" data-copy aria-label="${t('Copy command','复制命令')} ${which}">${icon('copy')}<span>${t('Copy','复制')}</span></button></div>`;
   }
-  const search = (source,project,term,label) => `<a class="example" href="${demo}&amp;source=${source}&amp;project=${project}&amp;q=${encodeURIComponent(term)}">
+  const search = (source,project,term,label,thread = false) => `<a class="example" href="${demo}&amp;source=${source}&amp;project=${project}&amp;q=${encodeURIComponent(term)}${thread ? '&amp;match=thread' : ''}">
     <span>${icon('search')}${term}</span><strong>${label}</strong><small>${{codex:'Codex',claude:'Claude Code',cursor:'Cursor'}[source]} · ${project} ${icon('out')}</small></a>`;
   const star = `<a class="btn star" href="${repo}">${icon('star')}${t('Star on GitHub','去 GitHub 加星')}</a>`;
   return `<!doctype html>
@@ -105,7 +105,7 @@ export function home(zh, version, replay) {
     <p>${t('Open a result to read the source, then copy the conversation into your next chat.', '点开结果查看原文，复制整段上下文，就能带到下一次对话里。')}</p>
     <div class="queries">
       ${search('codex','Orbit','笔记',t('Why do short Chinese queries need a fallback?', '为什么两个字的搜索要单独处理？'))}
-      ${search('claude','Atlas','GPX',t('Which file format did we choose for GPS devices?', '上次给 GPS 设备选了哪种导出格式？'))}
+      ${search('claude','Atlas','trip GPX',t('One word in the question, one in the reply. Which format did we pick?', '提问和回复各记得一个词，当时选了哪种导出格式？'),true)}
       ${search('cursor','Atlas','viewport',t('Which map tiles load first on a slow connection?', '网速慢时，应该先加载哪些地图瓦片？'))}
     </div>
   </section>

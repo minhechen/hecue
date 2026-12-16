@@ -22,6 +22,14 @@ test('dashboard serves synthetic data and refuses foreign origins, hostnames and
   assert.equal(result.total, 1);
   const thread = await (await fetch(url + '/api/sessions/' + result.sessions[0].id)).json();
   assert.ok(thread.messages.length > 1);
+  const search = url + '/api/sessions?q=trip+GPX&project=Atlas';
+  assert.equal((await (await fetch(search)).json()).total, 0);
+  const { sessions: [hit], total } = await (await fetch(search + '&match=thread')).json();
+  assert.equal(total, 1);
+  const conversation = await (await fetch(url + '/api/sessions/' + hit.id)).json();
+  assert.equal(conversation.messages[hit.matchOffset].id, hit.matchId);
+  assert.match(hit.snippet, /GPX/);
+  assert.equal((await fetch(search + '&match=invalid')).status, 400);
   assert.equal((await fetch(url + '/api/status', { method:'POST' })).status, 405);
   assert.equal((await fetch(url + '/api/status', { headers:{ Origin:'https://example.org' } })).status, 403);
   assert.equal((await fetch(url + '/.git/config')).status, 404);

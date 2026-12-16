@@ -40,6 +40,9 @@ test('search works without FTS5 and covers prior messages when the store reopens
       assert.equal(fallback.sessions({ q }).total, 1, q);
     }
     assert.equal(fallback.sessions({ q: 'offline index' }).total, 0);
+    const [hit] = fallback.sessions({ q: '中文 index', match: 'thread' }).sessions;
+    assert.equal(hit.snippet, reply.text);
+    assert.equal(hit.matchOffset, 1);
     assert.equal(fallback.sessions({ q: 'offline', project: 'Atlas' }).total, 0);
   } finally {
     fallback.close();
@@ -50,6 +53,7 @@ test('search works without FTS5 and covers prior messages when the store reopens
   const reopened = openStore(path);
   try {
     assert.equal(reopened.sessions({ q: 'OFFLINE 中文检索' }).total, 1);
+    assert.equal(reopened.sessions({ q: '中文 index', match: 'thread' }).sessions[0].snippet, reply.text);
     assert.equal(reopened.add([{ ...prompt, session: 'b', text: 'Offline sync' }], opts), 1);
     assert.equal(reopened.sessions({ q: 'offline' }).total, 2);
     assert.equal(reopened.sessions({ q: 'sync' }).total, 1);

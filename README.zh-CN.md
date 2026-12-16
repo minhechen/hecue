@@ -24,6 +24,8 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 | [Claude Code 里的 GPX](https://minhechen.github.io/hecue/demo/?source=claude&project=Atlas&q=GPX&lang=zh) | 上次给 GPS 设备选定的导出格式 |
 | [Cursor 里的 viewport](https://minhechen.github.io/hecue/demo/?source=cursor&project=Atlas&q=viewport&lang=zh) | 网络慢时优先加载哪些地图瓦片 |
 
+只记得提问和回复中各一个词？打开 [**trip GPX** 示例](https://minhechen.github.io/hecue/demo/?q=trip+GPX&match=thread&lang=zh)，切换「同一条消息」和「整段对话」试试。`trip` 在提问中，`GPX` 在回答中。默认要求所有词出现在同一条消息里。在源码目录也可以运行 `node src/cli.mjs search "trip GPX" --match thread --demo`。
+
 点「复制上下文」可以把对话带到另一个工具。在线演示还可以点「分享搜索」，生成包含关键词和筛选条件的链接。本地档案没有这个分享入口。
 
 [![Hecue 界面。左侧按工具、项目和设备筛选，中间展示搜索结果，右侧保留对话原文和代码。](docs/dashboard.png)](https://minhechen.github.io/hecue/demo/?lang=zh)
@@ -81,6 +83,10 @@ hecue serve
 | Cursor | Agent 对话 JSONL 或导出的 Markdown | beforeSubmitPrompt 和 afterAgentResponse |
 
 需要持续记录时，参考[采集指南](docs/capture.md)为指定项目添加钩子，或对选中的目录执行 `import … --watch`。同一段对话只选一种采集方式，避免重复。格式因客户端版本而异。
+
+没有原生会话 ID 的同名导出文件，可以在首次导入时用 `--namespace laptop` 等固定名称区分。重复导入同一批文件时沿用相同名称。
+
+加上 `--match thread` 可在一段对话内跨消息匹配，每个关键词都要满足当前筛选条件。`--json` 返回最近命中的消息 ID 和位置，`--limit 10 --offset 10` 可查看第 11 到 20 条结果。
 
 如果 Node.js 自带的 SQLite 不支持 FTS5，Hecue 会逐条搜索消息。历史记录较多时速度会慢一些。换回支持 FTS5 的版本后，首次打开档案会自动补建索引。
 

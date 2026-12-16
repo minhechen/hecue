@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseHook, parseTranscript } from '../src/capture.mjs';
+import { openStore } from '../src/store.mjs';
 
 const jsonl = (...rows) => rows.map(row => JSON.stringify(row)).join('\n');
 const block = text => ({ type: 'text', text });
@@ -69,6 +70,57 @@ test('Codex watch waits for visible events even if a poll splits a turn', () => 
   text += '\n' + jsonl(event({ type: 'agent_message', message: 'hi' }));
   assert.deepEqual(read(text).map(m => m.text), ['hello', 'hi']);
   assert.deepEqual(read(text)[0], first[0]);
+});
+
+test('Codex pairs visible copies once, keeping repeated prompts and answers across turns', () => {
+  const prompt = event({ type: 'user_message', message: 'go' });
+  const reply = event({ type: 'agent_message', message: 'OK' });
+  const file = jsonl(meta, item({ type: 'UserMessage', id: 'p', text: 'go' }), prompt,
+    reply, raw('assistant', 'OK'), item({ type: 'AgentMessage', id: 'a', text: 'OK' }),
+    prompt, reply);
+  for (const watch of [false, true]) {
+    const rows = parseTranscript('codex', file, 'demo', { watch });
+    assert.deepEqual(rows.map(row => row.text), ['go', 'OK', 'go', 'OK']);
+    assert.deepEqual(rows.map(row => row.nativeId), ['p', 'a', 'line-7', 'line-8']);
+    assert.equal(rows[1].legacyNativeId, 'line-4');
+  }
+});
+
+test('Codex never pairs across a new session, another speaker or a turn boundary', () => {
+  const first = event({ type: 'user_message', message: 'go' });
+  const second = item({ type: 'UserMessage', text: 'go' });
+  for (const boundary of [meta, event({ type: 'agent_message', message: 'OK' }), raw('assistant', 'OK'),
+    event({ type: 'task_started' }), { type: 'turn_context', payload: {} }]) {
+    for (const watch of [false, true]) {
+      const rows = parseTranscript('codex', jsonl(meta, first, boundary, second), 'demo', { watch });
+      assert.equal(rows.filter(row => row.role === 'user').length, 2);
+    }
+  }
+  const file = jsonl(meta, event({ ...first.payload, turn_id: 'one' }), event({ ...second.payload, turn_id: 'two' }));
+  assert.equal(parseTranscript('codex', file).length, 2);
+});
+
+test('Codex watch split between visible records preserves local, synced and one-shot identities', t => {
+  const opts = { source: 'codex', project: 'Demo' };
+  const db = openStore(), mirror = openStore(), batch = openStore();
+  t.after(() => { db.close(); mirror.close(); batch.close(); });
+  const prefix = jsonl(meta, event({ type: 'user_message', message: 'go' }));
+  const file = prefix + '\n' + jsonl(item({ type: 'UserMessage', id: 'p', text: 'go' }));
+  const watch = text => parseTranscript('codex', text, 'demo', { watch: true });
+  assert.equal(db.add(watch(prefix), opts), 1);
+  const original = db.outbound();
+  mirror.insert(original[0]);
+  const complete = parseTranscript('codex', file);
+  assert.equal(complete[0].nativeId, 'p');
+  assert.equal(batch.add(complete, opts), 1);
+  assert.ok(!Object.hasOwn(batch.outbound()[0], 'legacyNativeId'));
+  for (const store of [db, mirror, batch]) {
+    assert.equal(store.add(watch(file), opts), 0);
+    assert.equal(store.add(complete, opts), 0);
+    assert.equal(store.status().messages, 1);
+  }
+  assert.deepEqual(db.outbound(), original);
+  assert.deepEqual(mirror.outbound(), []);
 });
 
 test('Claude Code reads mixed text blocks and ignores tool calls, sidechains and metadata', () => {

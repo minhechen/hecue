@@ -109,3 +109,67 @@ test('CLI refuses misleading scope flags and a database inside the exchange', t 
   assert.throws(() => run('sync',folder),/outside the sync/);
   assert.ok(!existsSync(home));
 });
+
+test('whole-chat search combines only eligible hits, then locates the latest in the full thread', t => {
+  const db = memory(t);
+  const stamp = '2026-05-10T12:00:00.000Z';
+  const add = (row, position, device) => db.add([{ ...row, at: stamp }], { ...opts, device, position });
+  add(prompt, 1, 'Laptop');
+  add(answer, 2, 'Studio');
+  add({ ...prompt, text: 'Later, unrelated message' }, 3, 'Laptop');
+  const query = { q: '检索 example', match: 'thread' };
+  assert.equal(db.sessions({ q: query.q }).total, 0);
+  for (const filter of [{ device: 'Laptop' }, { device: 'Studio' }, { project: 'Elsewhere' }, { source: 'cursor' }]) {
+    assert.equal(db.sessions({ ...query, ...filter }).total, 0);
+  }
+  const [hit] = db.sessions(query).sessions;
+  assert.equal(hit.count, 3);
+  assert.equal(hit.matchOffset, 1);
+  assert.equal(hit.snippet, answer.text);
+  assert.equal(hit.device, 'Studio');
+  const thread = db.conversation(hit.id);
+  assert.equal(thread.messages[hit.matchOffset].id, hit.matchId);
+  assert.deepEqual(thread.messages.map(m => m.device), ['Laptop','Studio','Laptop']);
+  assert.equal(db.sessions({ q: 'example' }).sessions[0].device, 'Studio');
+  assert.equal(db.sessions({ device: 'Studio' }).sessions[0].snippet, answer.text);
+  assert.equal(db.sessions({ ...query, id: 'f'.repeat(64) }).total, 0);
+  assert.throws(() => db.sessions({ ...query, match: 'any' }), /mode/);
+});
+
+test('whole-chat search counts distinct terms, pages by latest hit and never joins different sessions', t => {
+  const db = memory(t);
+  const add = (row, session, n) => db.add([{ ...row, session, nativeId: String(n),
+    at: new Date(1000 * n).toISOString() }], opts);
+  add(prompt, 'a', 1);
+  add(answer, 'a', 2);
+  add(prompt, 'b', 3);
+  add(answer, 'b', 4);
+  add({ ...prompt, text: 'unrelated' }, 'a', 5);
+  add(answer, 'c', 6);
+  add(answer, 'c', 7);
+  add(prompt, 'd', 8);
+  const optsFor = { q: 'example example "hello" C++ %', match: 'thread', limit: 1 };
+  const first = db.sessions(optsFor);
+  assert.equal(first.total, 2);
+  assert.equal(first.sessions[0].count, 2);
+  const second = db.sessions({ ...optsFor, offset: 1 });
+  assert.equal(second.sessions[0].count, 3);
+  assert.equal(second.sessions[0].snippet, answer.text);
+  assert.deepEqual(db.sessions({ ...optsFor, offset: 2 }), { total: 2, sessions: [] });
+  assert.deepEqual(db.sessions({ ...optsFor, q: 'nonexistent *' }), { total: 0, sessions: [] });
+  assert.equal(db.sessions({ ...optsFor, q: 'C++ "hello"' }).total, 3);
+  assert.equal(db.sessions({ match: 'thread' }).total, 4);
+});
+
+test('snippets include hits deep in code and never cut an emoji in half', t => {
+  const db = memory(t);
+  const text = 'x'.repeat(64010) + '🚀' + 'a'.repeat(54) + 'LateNeedle' + '🚀'.repeat(150);
+  db.add([prompt, { ...answer, text }], opts);
+  for (const options of [{ q: 'lateneedle' }, { q: 'C++ LateNeedle', match: 'thread' }]) {
+    const [hit] = db.sessions(options).sessions;
+    assert.match(hit.snippet, /LateNeedle/);
+    assert.ok(hit.snippet.length <= 241);
+    assert.ok(hit.snippet.isWellFormed());
+    assert.equal(hit.matchOffset, 1);
+  }
+});

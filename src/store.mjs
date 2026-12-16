@@ -10,6 +10,22 @@ const label = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 1
 const fields = 'id,sessionId,source,project,device,role,text,at,position';
 const order = 'at,position,id';
 
+// The latest matching turn may contain only some of the terms. Search the
+// original text before trimming, including code far beyond the first screen.
+function excerpt(text, terms) {
+  const lower = terms.length ? text.toLowerCase() : '';
+  let index = -1;
+  for (const term of terms) {
+    index = lower.indexOf(term.toLowerCase());
+    if (index >= 0) break;
+  }
+  let start = Math.max(0, index - 55);
+  if (start && /[\uDC00-\uDFFF]/.test(text[start])) start--;
+  let end = Math.min(start + 240, text.length);
+  if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+  return { start, snippet: (start ? '…' : '') + text.slice(start, end).replace(/\s+/g, ' ') };
+}
+
 // A best-effort layer. Keep trusted projects and transcripts separate at the source.
 export function redact(text) {
   return text
@@ -74,6 +90,7 @@ export function openStore(path = ':memory:') {
     'WHEN (SELECT project<>new.project OR source<>new.source FROM messages WHERE sessionId=new.sessionId LIMIT 1) ' +
     "BEGIN SELECT RAISE(ABORT,'Conflicting session label'); END");
   const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
+  const exists = db.prepare('SELECT 1 FROM messages WHERE id=?');
   const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
   const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
   db.prepare("INSERT OR IGNORE INTO settings VALUES('device',?)").run('Device-' + randomUUID().slice(0, 6));
@@ -95,7 +112,12 @@ export function openStore(path = ':memory:') {
     try {
       let count = 0;
       for (const [position, row] of rows.entries()) {
-        if (insert(eventFor(row, { baseTime, position, device, ...options }), true)) count++;
+        const event = eventFor(row, { baseTime, position, device, ...options });
+        // A previous poll may already have captured the visible Codex legacy
+        // event before its corresponding item (with a different ID) arrived.
+        if (event.source === 'codex' && row.legacyNativeId &&
+            exists.get(digest(event.sessionId, event.role, row.legacyNativeId, event.text))) continue;
+        if (insert(event, true)) count++;
       }
       db.exec('COMMIT');
       return count;
@@ -114,52 +136,88 @@ export function openStore(path = ':memory:') {
     };
   }
 
-  // Filter by hits first, then show the full thread with a snippet from its latest hit.
-  function sessions({ q = '', source, project, device, limit = 50, offset = 0, id } = {}) {
-    const where = [], args = [];
-    for (const [column, value] of Object.entries({ source, project, device, sessionId: id })) {
-      if (value) { where.push(column + '=?'); args.push(value); }
-    }
+  // Thread searches still apply every filter to each contributing message.
+  // Only the final title, size and chronological offset use the full thread.
+  function sessions({ q = '', match = 'message', source, project, device, limit = 50, offset = 0, id } = {}) {
+    if (!['message','thread'].includes(match)) throw new Error('Invalid search mode');
     if (typeof q !== 'string' || q.length > 512 || q.includes('\0')) throw new Error('Invalid query');
     const terms = [...new Set(q.trim().split(/\s+/).filter(Boolean))];
     if (terms.length > 24) throw new Error('Maximum 24 search terms');
-    // A writer on a build without FTS5 may have added rows since we opened.
-    const useIndex = indexed && terms.length > 0 && !setting('searchPending');
-    for (const term of terms) {
-      if (useIndex && [...term].length >= 3) {
-        where.push('rowid IN (SELECT rowid FROM search WHERE search MATCH ?)');
-        args.push('"' + term.replaceAll('"','""') + '"');
-      } else {
-        where.push('instr(lower(text),lower(?))>0');
-        args.push(term);
+    const across = match === 'thread' && terms.length > 1;
+    const filters = [];
+    const args = {
+      ':take': Math.min(200, Math.max(1, Number.parseInt(limit) || 50)),
+      ':skip': Math.max(0, Number.parseInt(offset) || 0),
+    };
+    for (const [column, value] of Object.entries({ source, project, device, sessionId: id })) {
+      if (value) {
+        filters.push(column + '=:' + column);
+        args[':' + column] = value;
       }
     }
-    const filter = where.length ? ' WHERE ' + where.join(' AND ') : '';
-    const total = db.prepare('SELECT count(distinct sessionId) AS n FROM messages' + filter).get(...args).n;
-    const sql = 'WITH hits AS (SELECT sessionId, max(at) AS latest FROM messages' + filter +
-      ' GROUP BY sessionId ORDER BY latest DESC, sessionId LIMIT ? OFFSET ?) ' +
-      'SELECT h.sessionId id, m.source, m.project, m.device, max(m.at) updatedAt, count(*) count, ' +
-      '(SELECT substr(text,1,120) FROM messages WHERE sessionId=h.sessionId ORDER BY role DESC,' + order + ' LIMIT 1) title, ' +
-      '(SELECT substr(text,1,4000) FROM messages WHERE sessionId=h.sessionId AND at=h.latest' +
-      (where.length ? ' AND ' + where.join(' AND ') : '') +
-      ' ORDER BY position DESC,id DESC LIMIT 1) snippet FROM hits h JOIN messages m ON m.sessionId=h.sessionId ' +
-      'GROUP BY h.sessionId ORDER BY h.latest DESC,h.sessionId';
-    const page = db.prepare(sql).all(...args, Math.min(200, Math.max(1, Number.parseInt(limit) || 50)),
-      Math.max(0, Number.parseInt(offset) || 0), ...args);
-    for (const row of page) {
-      row.title = row.title.replace(/\s+/g, ' ').trim();
-      const match = terms.length ? row.snippet.toLowerCase().indexOf(terms[0].toLowerCase()) : 0;
-      const start = Math.max(0, match - 55);
-      row.snippet = (start ? '…' : '') + row.snippet.slice(start, start + 240).replace(/\s+/g, ' ');
+    // A writer on a build without FTS5 may have added rows since we opened.
+    const useIndex = indexed && terms.length > 0 && !setting('searchPending');
+    const tests = terms.map((term, i) => {
+      const param = ':q' + i;
+      if (useIndex && [...term].length >= 3) {
+        args[param] = '"' + term.replaceAll('"','""') + '"';
+        return 'rowid IN (SELECT rowid FROM search WHERE search MATCH ' + param + ')';
+      }
+      args[param] = term;
+      return 'instr(lower(text),lower(' + param + '))>0';
+    });
+
+    // Count distinct terms per thread, never the number of matching messages.
+    // Separate FTS probes also allow a mix of indexed and short CJK terms.
+    const conditions = [...filters];
+    if (tests.length) conditions.push('(' + tests.join(across ? ' OR ' : ' AND ') + ')');
+    let hits;
+    if (across) {
+      const candidates = tests.map((test, i) =>
+        'SELECT sessionId,at,' + i + ' AS term FROM messages WHERE ' + [...filters, test].join(' AND ')
+      ).join(' UNION ALL ');
+      hits = 'SELECT sessionId,max(at) latest FROM (' + candidates + ') GROUP BY sessionId HAVING count(DISTINCT term)=' + terms.length;
+    } else {
+      const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : '';
+      hits = 'SELECT sessionId,max(at) latest FROM messages' + where + ' GROUP BY sessionId';
     }
-    return { total, sessions: page };
+
+    // Multiple turns can share a timestamp, especially Markdown imports.
+    // Resolve ties in the same order as conversation(), on the requested page only.
+    const sql = `WITH hits AS MATERIALIZED (${hits}),
+      page AS (SELECT * FROM hits ORDER BY latest DESC,sessionId LIMIT :take OFFSET :skip)
+      SELECT totals.total,p.sessionId id,h.source,h.project,h.device,h.rowid rid,h.id matchId,
+        (SELECT max(at) FROM messages WHERE sessionId=p.sessionId) updatedAt,
+        (SELECT count(*) FROM messages WHERE sessionId=p.sessionId) count,
+        (SELECT count(*) FROM messages WHERE sessionId=p.sessionId AND (at,position,id)<(h.at,h.position,h.id)) matchOffset,
+        (SELECT substr(text,1,120) FROM messages WHERE sessionId=p.sessionId ORDER BY role DESC,${order} LIMIT 1) title
+      FROM (SELECT count(*) total FROM hits) totals LEFT JOIN page p ON true
+      LEFT JOIN messages h ON h.rowid=(
+        SELECT rowid FROM messages WHERE sessionId=p.sessionId AND at=p.latest
+        ${conditions.length ? 'AND ' + conditions.join(' AND ') : ''}
+        ORDER BY position DESC,id DESC LIMIT 1)
+      ORDER BY p.latest DESC,p.sessionId`;
+    const rows = db.prepare(sql).all(args);
+    const total = rows[0].total;
+    if (!rows[0].id) return { total, sessions: [] };
+
+    // Load one matching message at a time, never a page of multi-MiB bodies.
+    const body = db.prepare('SELECT ' + (terms.length ? 'text' : 'substr(text,1,240)') + ' AS text FROM messages WHERE rowid=?');
+    const sessions = rows.map(({ total, rid, matchId, matchOffset, ...row }) => {
+      const { start, snippet } = excerpt(body.get(rid).text, terms);
+      return {
+        ...row, title: row.title.replace(/\s+/g, ' ').trim(), snippet,
+        ...(terms.length ? { matchId, matchOffset, matchTextOffset: start } : {}),
+      };
+    });
+    return { total, sessions };
   }
 
   function conversation(id, { project, limit = -1, offset = 0 } = {}) {
     if (!hex.test(id)) return null;
     const session = sessions({ id, project }).sessions[0];
     if (!session) return null;
-    const messages = db.prepare('SELECT id,role,text,at FROM messages WHERE sessionId=? AND project=? ORDER BY ' + order +
+    const messages = db.prepare('SELECT id,role,device,text,at FROM messages WHERE sessionId=? AND project=? ORDER BY ' + order +
       ' LIMIT ? OFFSET ?').all(id, session.project, limit, offset);
     return { session, messages };
   }

@@ -24,6 +24,8 @@ Start with a word you remember. These links open the working viewer with nine fi
 | [`GPX` in Claude Code](https://minhechen.github.io/hecue/demo/?source=claude&project=Atlas&q=GPX&lang=en) | Which export format the team picked for GPS devices |
 | [`viewport` in Cursor](https://minhechen.github.io/hecue/demo/?source=cursor&project=Atlas&q=viewport&lang=en) | Which map tiles to load first on a slow connection |
 
+Remember a word from each side of a conversation? In the [**trip GPX** example](https://minhechen.github.io/hecue/demo/?q=trip+GPX&match=thread&lang=en), “trip” is in the question and “GPX” is in the reply. Switch between **Same message** (the default) and **Whole chat** to see the difference. Try it from a checkout with `node src/cli.mjs search "trip GPX" --match thread --demo`.
+
 Click **Copy context** to bring the thread into your next chat. **Share search** copies a link with the search terms and filters in the online sample viewer only.
 
 [![The Hecue viewer with device and project filters, search results and a Codex conversation about offline search](docs/dashboard.png)](https://minhechen.github.io/hecue/demo/?lang=en)
@@ -93,7 +95,9 @@ Replace the sample path with a reviewed file. A dry run parses it in memory and 
 | Claude Code | Project JSONL | UserPromptSubmit + Stop |
 | Cursor | Agent transcript JSONL or Markdown export | beforeSubmitPrompt + afterAgentResponse |
 
-[Set up capture](docs/capture.md) for future prompts and replies, or watch a selected transcript directory with `import … --watch`. Choose one capture route per conversation to avoid duplicates. Search matches literal terms within one message. Hecue uses SQLite’s FTS5 index for terms of three characters or more. On Node builds without FTS5, it scans messages directly. This can be slower on large archives. The next time you open the archive with FTS5 available, Hecue rebuilds the index automatically.
+[Set up capture](docs/capture.md) for future prompts and replies, or watch a selected transcript directory with `import … --watch`. Choose one capture route per conversation to avoid duplicates. When importing different exports with the same filename and no session ID, give each collection a stable label such as `--namespace laptop`.
+
+Search uses literal terms. With `--match thread`, each term must occur in the same conversation and satisfy the selected filters. The result points to the latest matching message. Use `--json` for its ID and offset, and `--limit 10 --offset 10` to read the second page of ten conversations. Hecue uses SQLite’s FTS5 index for terms of three characters or more. On Node builds without FTS5, it scans messages directly. This can be slower on large archives. The next time you open the archive with FTS5 available, Hecue rebuilds the index automatically.
 
 ### 2. Sync the archive
 

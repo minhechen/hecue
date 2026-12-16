@@ -5,8 +5,14 @@ const labels = {
   all: ['All conversations', '全部对话'],
   source: ['Sources', '来源'],
   device: ['Devices', '设备'],
+  deviceCount: ['devices', '台设备'],
   project: ['Projects', '项目'],
   search: ['Search conversations, messages…', '搜索对话、消息…'],
+  match: ['Find all search terms in', '所有关键词的匹配范围'],
+  sameMessage: ['Same message', '同一条消息'],
+  wholeChat: ['Whole chat', '整段对话'],
+  splitTerms: ['Your keywords may appear in separate messages.', '关键词可能分散在同一段对话的不同消息中。'],
+  tryThread: ['Search across messages', '在整段对话中搜索'],
   demo: ['Demo', '演示'],
   shareSearch: ['Share search', '分享搜索'],
   sharedSearch: ['Search link copied', '搜索链接已复制'],
@@ -79,6 +85,7 @@ const paths = {
 const sources = {codex:'Codex', claude:'Claude Code', cursor:'Cursor'};
 const $ = selector => document.querySelector(selector);
 const search = $('#search');
+const threadMatch = $('#match-thread');
 const samples = JSON.parse($('#hecue-samples')?.textContent || 'null');
 const mobile = matchMedia('(max-width: 760px)');
 const compact = matchMedia('(max-width: 1060px)');
@@ -165,10 +172,11 @@ async function copy(text, key, errorKey = 'copyError') {
     notice(t(errorKey));
   }
 }
-function copyContext({session,messages}) {
-  const header = [session.title,session.project,sources[session.source],session.device].filter(Boolean).join(' · ');
+function copyContext({session,messages},multiDevice) {
+  const header = [session.title,session.project,sources[session.source],multiDevice ? null : session.device].filter(Boolean).join(' · ');
   const content = messages.map(message =>
-    (message.role === 'user' ? 'User' : 'Assistant') + ' — ' + message.at + '\n' + message.text
+    (message.role === 'user' ? 'User' : 'Assistant') + (multiDevice ? ' · ' + (message.device ?? session.device) : '') +
+    ' — ' + message.at + '\n' + message.text
   ).join('\n\n');
   return copy(header + '\n\n' + content,'copied');
 }
@@ -259,8 +267,11 @@ function renderFilters() {
   }
 }
 
+function queryTerms(q) {
+  return [...new Set(q.split(/\s+/).filter(Boolean))];
+}
 function queryPattern(q) {
-  const terms = [...new Set(q.split(/\s+/).filter(Boolean))];
+  const terms = queryTerms(q);
   if (terms.length > 24 || !terms.length) return null;
   const escaped = terms.sort((a,b) => b.length - a.length)
     .map(term => Array.from(term, char => '^$.*+?()[]{}|\\'.includes(char) ? '\\'+char : char).join(''));
@@ -286,7 +297,19 @@ function renderList() {
   $('#reset').hidden = !filtered();
   $('#total').textContent = total;
   if (!sessions.length) {
-    list.replaceChildren(filtered() ? empty('noResults','tip','clear') : empty('empty','import'));
+    if (!$('#match').hidden && !threadMatch.checked) {
+      const box = empty('noResults','splitTerms');
+      const broaden = button('secondary',() => {
+        threadMatch.checked = true;
+        threadMatch.focus();
+        runSearch();
+      });
+      broaden.textContent = t('tryThread');
+      box.append(broaden);
+      list.replaceChildren(box);
+    } else {
+      list.replaceChildren(filtered() ? empty('noResults','tip','clear') : empty('empty','import'));
+    }
     return;
   }
   const fragment = document.createDocumentFragment();
@@ -322,17 +345,18 @@ function updateSelection() {
 }
 
 // Render a small, text-only Markdown subset. Links, images and HTML stay inert.
-function messageBody(text) {
+function messageBody(text,eligible) {
   const body = el('div','message');
+  const append = eligible ? highlight : (node,part) => node.append(part);
   // Keep large pasted files cheap to display.
   if (text.length > 64000 || text.split('```',130).length >= 130) {
-    body.textContent = text;
+    append(body,text);
     return body;
   }
   for (const [i,section] of text.split('```').entries()) {
     if (i % 2) {
       const pre = el('pre');
-      highlight(pre,section.replace(/^[\w+#.-]*\r?\n/,'').trimEnd());
+      append(pre,section.replace(/^[\w+#.-]*\r?\n/,'').trimEnd());
       body.append(pre);
       continue;
     }
@@ -342,13 +366,13 @@ function messageBody(text) {
       const pattern = /`([^`\n]+)`|\*\*([^*\n]+)\*\*/g;
       let start = 0;
       for (const match of part.matchAll(pattern)) {
-        highlight(p,part.slice(start,match.index));
+        append(p,part.slice(start,match.index));
         const inline = el(match[1] ? 'code' : 'strong');
-        highlight(inline,match[1] || match[2]);
+        append(inline,match[1] || match[2]);
         p.append(inline);
         start = match.index + match[0].length;
       }
-      highlight(p,part.slice(start));
+      append(p,part.slice(start));
       body.append(p);
     }
   }
@@ -363,33 +387,45 @@ function renderDetail(keepScroll = false) {
   }
   const {session,messages} = transcript;
   const model = sources[session.source] || session.source;
+  const devices = new Set(messages.map(m => m.device ?? session.device));
+  const multiDevice = devices.size > 1;
+  const origin = multiDevice ? devices.size + ' ' + t('deviceCount') : session.device;
   const scroll = keepScroll ? $('.thread')?.scrollTop : 0;
   const header = el('div','detail-header');
   const back = button('icon-button',backToList,t('back'),'back');
   back.id = 'back';
   header.append(back,icon(session.source),el('span','crumb',model),icon('next'),
-    el('span','crumb',session.project),button('primary',() => copyContext(transcript),t('copy'),'copy'));
+    el('span','crumb',session.project),button('primary',() => copyContext(transcript,multiDevice),t('copy'),'copy'));
   header.lastChild.append(t('copy'));
   const thread = el('div','thread');
   thread.tabIndex = 0;
   const intro = el('div','intro');
   const meta = el('div','meta');
-  for (const [name,value] of [['device',session.device],['clock',time(session.updatedAt,'full')],['chat',count(session.count)]]) {
+  for (const [name,value] of [['device',origin],['clock',time(session.updatedAt,'full')],['chat',count(session.count)]]) {
     const item = el('span');
     item.append(icon(name),value);
     meta.append(item);
   }
   intro.append(el('h2',null,session.title || t('unnamed')),meta);
   thread.append(intro);
+  const matchId = sessions.find(item => item.id === session.id)?.matchId;
   for (const message of messages) {
     const user = message.role === 'user';
     const article = el('article');
     const author = el('div','author');
     const avatar = el('span',user ? 'avatar' : 'avatar model');
     avatar.append(icon(user ? 'user' : session.source));
-    author.append(avatar,user ? t('user') : model,time(message.at,'time'),
-      button('copy icon-button',() => copy(message.text,'copiedMessage'),t('copyMessage'),'copy'));
-    article.append(author,messageBody(message.text));
+    author.append(avatar,user ? t('user') : model,time(message.at,'time'));
+    const device = message.device ?? session.device;
+    if (multiDevice) {
+      const badge = el('span','crumb',device);
+      badge.title = device;
+      author.append(badge);
+    }
+    author.append(button('copy icon-button',() => copy(message.text,'copiedMessage'),t('copyMessage'),'copy'));
+    const eligible = !filters.device || device === filters.device;
+    if (eligible && matchId && message.id === matchId) article.classList.add('search-hit');
+    article.append(author,messageBody(message.text,eligible));
     thread.append(article);
   }
   detail.replaceChildren(header,thread);
@@ -398,11 +434,18 @@ function renderDetail(keepScroll = false) {
 }
 
 function revealMatch() {
-  const mark = $('.thread mark');
-  if (!mark || !search.value.trim()) return;
   const thread = $('.thread');
-  const y = mark.getBoundingClientRect().top - thread.getBoundingClientRect().top;
-  if (y > thread.clientHeight * .75) thread.scrollTop += y - thread.clientHeight / 3;
+  if (!thread?.clientHeight || !search.value.trim()) return;
+  const hit = thread.querySelector('.search-hit');
+  const target = (hit || thread).querySelector('mark') || hit;
+  if (!target) return;
+  const y = target.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+  if (y < 0 || y > thread.clientHeight * .75) thread.scrollTop += y - thread.clientHeight / 3;
+  const code = target.closest('pre');
+  if (code) {
+    const x = target.getBoundingClientRect().left - code.getBoundingClientRect().left;
+    if (x < 0 || x + target.offsetWidth > code.clientWidth) code.scrollLeft += x - 20;
+  }
 }
 function backToList() {
   document.body.classList.remove('detail-open');
@@ -417,6 +460,7 @@ function initSampleView() {
   if (lang === 'zh' || lang === 'en') language = Number(lang === 'zh');
   const q = params.get('q')?.trim();
   if (q && q.length <= search.maxLength && !/[\x00-\x1f]/.test(q) && queryPattern(q)) search.value = q;
+  if (search.value && params.get('match') === 'thread') threadMatch.checked = true;
   for (const key of Object.keys(filters)) {
     const value = params.get(key);
     if (samples.status[key+'s'].includes(value)) filters[key] = value;
@@ -432,6 +476,7 @@ function initSampleView() {
     const query = search.value.trim();
     if (query && !queryPattern(query)) return notice(t('tooMany'));
     if (query) url.searchParams.set('q',query);
+    if (query && threadMatch.checked) url.searchParams.set('match','thread');
     for (const [key,value] of Object.entries(filters)) {
       if (value) url.searchParams.set(key,value);
     }
@@ -446,17 +491,26 @@ function readSample(path) {
   if (path === 'status') return samples.status;
   if (path.startsWith('sessions/')) return samples.chats.find(chat => chat.session.id === path.slice(9));
   const params = new URLSearchParams(path.split('?')[1]);
-  const terms = params.get('q').toLowerCase().split(/\s+/);
+  const terms = queryTerms(params.get('q').toLowerCase());
+  const wholeChat = params.get('match') === 'thread';
+  const device = params.get('device');
   const matches = [];
   for (const {session,messages} of samples.chats) {
-    if (Object.keys(filters).some(k => params.get(k) && params.get(k) !== session[k])) continue;
-    const hit = messages.findLast(m => terms.every(term => m.text.toLowerCase().includes(term)));
+    if (['source','project'].some(k => params.get(k) && params.get(k) !== session[k])) continue;
+    const eligible = messages.filter(m => !device || (m.device ?? session.device) === device);
+    if (wholeChat && !terms.every(term => eligible.some(m => m.text.toLowerCase().includes(term)))) continue;
+    const hit = eligible.findLast(m => {
+      const text = m.text.toLowerCase();
+      return !terms.length || (wholeChat ? terms.some(term => text.includes(term)) : terms.every(term => text.includes(term)));
+    });
     if (!hit) continue;
-    const start = Math.max(0, hit.text.toLowerCase().indexOf(terms[0]) - 55);
+    const text = hit.text.toLowerCase();
+    const first = terms.find(term => text.includes(term)) || '';
+    const start = Math.max(0,text.indexOf(first) - 55);
     const snippet = (start ? '…' : '') + hit.text.slice(start,start+240).replace(/\s+/g,' ');
-    matches.push({at:hit.at, session:{...session,snippet}});
+    matches.push({at:hit.at, session:{...session,snippet,matchId:hit.id}});
   }
-  matches.sort((a,b) => b.at.localeCompare(a.at));
+  matches.sort((a,b) => b.at.localeCompare(a.at) || a.session.id.localeCompare(b.session.id));
   const offset = Number(params.get('offset'));
   return {
     total:matches.length,
@@ -512,6 +566,7 @@ async function refresh(manual = false, append = false, background = false) {
   const q = search.value.trim();
   try {
     const pattern = queryPattern(q);
+    $('#match').hidden = !pattern || queryTerms(q).length < 2;
     if (q && !pattern) {
       $('#total').textContent = '—';
       $('#list').replaceChildren(empty('tooMany',null,'clear'));
@@ -522,6 +577,7 @@ async function refresh(manual = false, append = false, background = false) {
     if (background && !errorReading && JSON.stringify(info) === JSON.stringify(statusInfo)) return;
     const limit = append ? pageSize : Math.max(pageSize,Math.min(sessions.length,200));
     const params = new URLSearchParams({...filters,q,limit,offset:append ? sessions.length : 0});
+    if (threadMatch.checked) params.set('match','thread');
     const page = await read('sessions?'+params);
     if (version !== queryVersion) return;
     const focusedId = document.activeElement.dataset.id;
@@ -566,6 +622,7 @@ async function refresh(manual = false, append = false, background = false) {
 }
 function runSearch() {
   clearTimeout(searchTimer);
+  if (!search.value.trim()) $('#match-message').checked = true;
   if (document.body.classList.contains('drawer')) drawer(false);
   document.body.classList.remove('detail-open');
   $('#list').scrollTop = 0;
@@ -583,6 +640,7 @@ search.addEventListener('input', () => {
   searchTimer = setTimeout(runSearch,160);
 });
 $('#reset').onclick = reset;
+$('#match').onchange = runSearch;
 $('#refresh').onclick = () => refresh(true);
 $('#menu').onclick = () => drawer(true);
 $('.shade').onclick = $('#close').onclick = () => drawer(false);

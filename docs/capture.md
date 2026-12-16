@@ -97,7 +97,18 @@ hecue import claude ./reviewed-project --project Orbit --watch
 
 The initial scan imports the whole selected tree. Every 10 seconds, watch mode reparses changed files. It skips symlinks, hidden entries, `subagents` and `node_modules`. Use `--interval 30` to change the period. Only choose a directory dedicated to one trusted project. Every JSONL file under it receives that label, as does every Markdown file in Cursor mode. Imports do not track source deletions.
 
-For exports without a native session ID, the relative filename identifies the conversation. Keep the same input root between runs. For exports without timestamps Hecue uses import time and the original message order.
+Watch mode retries files it could not read or save. It reports the affected path on stderr and continues importing other files in the directory. File imports are transactional, so a failed file can be retried after repair. Malformed JSONL lines are still skipped.
+
+### Keep unrelated exports separate
+
+For exports without a native session ID, Hecue uses the filename relative to the import root. Two different conversations named `chat.md` in the same project can otherwise merge on sync. Give each collection a different namespace from the first import.
+
+```sh
+hecue import cursor ./laptop/chat.md --project Orbit --namespace laptop
+hecue import cursor ./desktop/chat.md --project Orbit --namespace desktop
+```
+
+Keep the same namespace and input root when reimporting a collection, including a copy on another computer. Changing either can create a second copy. Existing imports keep their original IDs and native session IDs always take precedence. Namespaces only distinguish fallback IDs. They do not control access or sync. For exports without timestamps Hecue uses import time and the original message order.
 
 ## Optional start a session with recent context
 

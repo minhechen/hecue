@@ -49,6 +49,16 @@
         <span id="total" aria-live="polite"></span>
         <button id="reset" data-text="clear" hidden></button>
       </div>
+      <div id="match" role="radiogroup" data-label="match" hidden>
+        <label>
+          <input type="radio" name="match" id="match-message" value="message" autocomplete="off" checked>
+          <span data-text="sameMessage"></span>
+        </label>
+        <label>
+          <input type="radio" name="match" id="match-thread" value="thread" autocomplete="off">
+          <span data-text="wholeChat"></span>
+        </label>
+      </div>
       <div id="list" tabindex="-1"></div>
     </section>
     <section id="detail" data-label="transcript" tabindex="-1"></section>
