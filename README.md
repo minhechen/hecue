@@ -12,14 +12,28 @@
 
 Hecue makes the original messages searchable across **Codex, Claude Code and Cursor**. With capture and sync enabled, the question can arrive while Codex is still working. The reply follows separately. Search offline, copy a thread or let another assistant look it up through read-only MCP.
 
-**Local SQLite** · **Encrypted sync to your storage** · **Zero npm dependencies** · **[MIT](LICENSE)**
+**Local SQLite** · **Encrypted direct sync** · **No account** · **[MIT](LICENSE)**
 
-## Find your first chat in a minute
+## Connect two computers without a terminal
+
+[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-win-x64.zip)
+
+Extract the ZIP and open Hecue on both computers on the same trusted network. Desktop includes its runtime. These builds have no verified publisher signature or Apple notarization. Your operating system may block them. [Downloads and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.0) · [Build from source](desktop/README.md)
+
+1. **First computer** — Preview and import one conversation. Choose **Connect a computer → Show a code**.
+2. **Second computer** — Choose **Connect a computer → Scan or enter a code**. Scan the QR, choose its screenshot or type the 12 characters.
+3. **Both computers** — Compare all six digits and confirm on each screen only if they match. Search the first message on the second computer.
+
+**Pairing shares the entire Hecue archive in both directions**, including future changes and deletions. Keep both apps open for direct sync. No shared drive, server or key to configure. [How pairing works and what to do if connection fails](docs/sync.md#pair-on-a-local-network)
+
+Turn on **Auto-capture** for each tool you want to follow. It watches new messages across that tool’s projects under your chosen label. Earlier conversations still require manual import. [Supported files and limits](docs/capture.md)
+
+## Use the browser and CLI instead
 
 With Node.js 24 and Git installed, run one command. From a checkout, use `npm run setup`.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.2.0 setup
+npx --yes github:minhechen/hecue#v0.3.0 setup
 ```
 
 1. Hecue opens a private local page and lists recent transcript files from Codex, Claude Code and Cursor. It only checks file metadata at this stage.
@@ -49,7 +63,7 @@ Click **Copy context** to bring the thread into your next chat. **Share search**
 With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.2.0 demo-sync
+npx --yes github:minhechen/hecue#v0.3.0 demo-sync
 ```
 
 1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.
@@ -86,7 +100,7 @@ The assistant can retrieve the original text, see which tool and device it came 
           ↓ hooks   ↑ MCP                           ↓ hooks   ↑ MCP
            SQLite + FTS5                             SQLite + FTS5
                  ↕                                         ↕
-                 └──── encrypted folder or private relay ──┘
+                 └──── direct TLS, folder or private relay ┘
 ```
 
 ### 1. Import from the command line
@@ -113,7 +127,9 @@ Replace the sample path with a reviewed file. A dry run parses it in memory and 
 
 Search uses literal terms. With `--match thread`, each term must occur in the same conversation and satisfy the selected filters. The result points to the latest matching message. Use `--json` for its ID and offset, and `--limit 10 --offset 10` to read the second page of ten conversations. Hecue uses SQLite’s FTS5 index for terms of three characters or more. On Node builds without FTS5, it scans messages directly. This can be slower on large archives. The next time you open the archive with FTS5 available, Hecue rebuilds the index automatically.
 
-### 2. Sync the archive
+### 2. Sync using a private drive or relay
+
+Already paired your computers? You can skip this step. Use a folder or relay if you need to sync while one device is offline or on another network.
 
 Generate **one** shared secret with `hecue keygen`. Save it in a password manager, then load it into `HECUE_KEY` on both devices. Pick a private directory already mirrored between them.
 

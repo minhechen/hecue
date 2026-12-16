@@ -66,6 +66,16 @@ h2{font-size:clamp(36px,3.5vw,50px);letter-spacing:-.052em;font-weight:590;line-
 .example svg{margin-left:auto}
 .start{border-block:1px solid var(--rule);grid-template-columns: .78fr 1.22fr}
 .start>div{min-width:0;position:relative}
+.start p+p{margin-top:14px}
+.start+.start{border-top:0}
+.downloads{padding:clamp(18px,3vw,30px);border:1px solid var(--rule);background:#fff;border-radius:16px}
+.download{display:flex;gap:16px;padding:15px 4px;border-bottom:1px solid var(--rule)}
+.download>svg{font-size:21px;color:var(--green)}
+.download span{flex:1}
+.download small,.downloads>small{display:block;font-size:14px;color:var(--soft)}
+.downloads>small{margin-top:18px}
+.downloads>small a{color:var(--green);font-weight:600}
+.download:hover{background:#f4f8f2}
 h3{font-size:16px;font-weight:550}
 h3 a{color:var(--green)}
 .command{display:flex;background:#eaf0e9;justify-content:space-between;margin-top:12px;padding:12px 12px 12px 18px;border:1px solid var(--rule);border-radius:10px}

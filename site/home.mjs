@@ -4,7 +4,7 @@ const paths = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   out: 'M6 18 18 6M7 6h11v11',
   star: 'm12 2 3 6.6 7 .8-5.2 5 1.4 7L12 18l-6.2 3.4 1.4-7L2 9.4l7-.8Z',
-  terminal: 'm4 6 6 6-6 6m9 0h7',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM15 5V4q0-1-1-1H4Q3 3 3 4v10q0 1 1 1h1',
   search: 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0m12 5 6 6',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M4 10h16v11H4zM12 14v3',
@@ -20,7 +20,9 @@ export function home(zh, version, replay) {
   const t = (en, cn) => zh ? cn : en;
   const lang = t('en', 'zh');
   const root = t('./', '../');
-  const docs = t(repo + '#from-a-prompt-to-a-second-computer', repo + '/blob/main/README.zh-CN.md');
+  const docs = t(repo + '/blob/main/docs/sync.md#pair-on-a-local-network', repo + '/blob/main/README.zh-CN.md');
+  const download = (platform, name, detail) => `<a class="download" href="${repo}/releases/download/v${version}/Hecue-${version}-${platform}.zip">
+    ${icon(platform === 'win-x64' ? 'screen' : 'laptop')}<span><strong>${name}</strong><small>${detail}</small></span>${icon('download')}</a>`;
   const demo = root + 'demo/?lang=' + lang;
   const title = t('Hecue — Search Codex, Claude Code and Cursor history across devices', 'Hecue — 跨设备搜索 Codex、Claude Code 和 Cursor 的对话记录');
   const description = t('Find the original AI coding conversation on another computer. Search locally, sync encrypted messages and let your assistant look up one project through read-only MCP.', '在另一台电脑找回 AI 编程对话原文。支持本地离线搜索、跨设备加密同步，AI 还可以通过只读 MCP 按项目查询历史。');
@@ -71,9 +73,9 @@ export function home(zh, version, replay) {
       <div class="eyebrow"><i></i>${t('Open source · AI chat history','开源工具 · AI 对话历史')}</div>
       <h1>${t('Ask in Codex.','在 Codex 提问，')}<br><em>${t('Find it in Cursor.','用 Cursor 找回。')}</em></h1>
       <p>${t('Search your Codex, Claude Code and Cursor conversations across computers. Find the exact answer, with the project and device it came from.', '换台电脑，也能搜到 Codex、Claude Code 和 Cursor 里的对话原文。每条记录都保留了来源工具、项目和设备。')}</p>
-      <div class="buttons"><a class="btn solid" href="${demo}&amp;q=trigram">${t('Try the live demo','打开在线演示')}${icon('arrow')}</a>
-      <a class="btn" href="#start">${icon('terminal')}${t('Run locally','本地运行')}</a></div>
-      <small>${t('Nine sample chats. No install or sign-in.','9 段虚构对话，无需安装或登录。')}</small>
+      <div class="buttons"><a class="btn solid" href="#start">${icon('download')}${t('Get Hecue','下载桌面版')}</a>
+      <a class="btn" href="${demo}&amp;q=trigram">${t('Try the live demo','打开在线演示')}${icon('arrow')}</a></div>
+      <small>${t('Mac and Windows · No account or terminal needed.','支持 Mac 和 Windows，无需注册或打开终端。')}</small>
     </div>
     <div class="art"><img src="${root}devices.svg" width="640" height="425" alt="${t('A laptop and desktop exchanging chat messages through Hecue','笔记本和台式机通过 Hecue 交换消息')}"></div>
   </section>
@@ -82,7 +84,7 @@ export function home(zh, version, replay) {
       <div class="eyebrow">${icon('lock')}${t('Encrypted sync','加密同步')}</div>
       <h2>${t('Find the question before the answer arrives.', '回复还没来，提问已经能搜到了。')}</h2>
       <p>${t('With capture and sync enabled, your laptop can send a prompt while Codex is still thinking. A desktop assistant can look it up through read-only MCP. The reply syncs separately.', '启用采集和同步后，即使 Codex 还在处理，笔记本也能先把提问同步出去。台式机上的 AI 可以通过只读 MCP 查到提问，稍后再查回复。')}</p>
-      <a href="#start">${t('Reproduce this on one computer','用一台电脑复现')}${icon('arrow')}</a>
+      <a href="#cli">${t('Reproduce this on one computer','用一台电脑复现')}${icon('arrow')}</a>
     </div>
     <div class="replay" data-tour>
       <div class="tabs" role="group" aria-label="${t('Sync example','同步示例')}">
@@ -112,9 +114,24 @@ export function home(zh, version, replay) {
   <section id="start" class="wrap split start">
     <div>
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
-      <h2>${t('Find your first chat in a minute.', '一分钟找回第一段对话。')}</h2>
-      <p>${t('With Node.js 24 and Git installed, run setup. Pick a recent file in the browser, preview it and import it. Search works locally without an account or API key.', '装好 Node.js 24 和 Git 后运行 setup。在浏览器中选择近期会话文件，预览并确认导入，就能在本机搜索。无需账号或 API Key。')}</p>
-      <a class="line" href="${docs}">${t('Connect a second device','接入第二台设备')}${icon('out')}</a>
+      <h2>${t('Pair your computers.', '连接两台电脑。')}</h2>
+      <p>${t('Unzip and open Hecue on both computers on the same trusted network. Import one chat, then select “Connect a computer” on both.', '两台电脑接入同一可信局域网，分别解压并打开 Hecue。导入一段对话，在两端点「连接另一台电脑」。')}</p>
+      <p>${t('Show a code on one screen. Scan or type it on the other. Confirm matching digits on both to sync your full archives, including deletions.', '一端显示配对码，另一端扫码或输入配对码。核对六位数字一致并在两端确认后，全部档案及删除操作都会双向同步。')}</p>
+      <a class="line" href="${docs}">${t('Read the pairing guide','查看配对指南')}${icon('out')}</a>
+    </div>
+    <div class="downloads">
+      <h3>Hecue Desktop · v${version}</h3>
+      ${download('mac-arm64','macOS',t('Apple silicon · M series','Apple 芯片 · M 系列'))}
+      ${download('mac-x64','macOS',t('Intel processors','Intel 芯片'))}
+      ${download('win-x64','Windows','x64 · Intel / AMD')}
+      <small>${t('Preview ZIPs lack verified publisher signatures and Apple notarization. Your OS may block launch.', '预览版压缩包尚无发行者签名和 Apple 公证，系统可能拦截启动。')} <a href="${repo}/releases/tag/v${version}">${t('Checksums','校验文件')}${icon('out')}</a></small>
+    </div>
+  </section>
+  <section id="cli" class="wrap split start">
+    <div>
+      <div class="eyebrow">${t('Optional CLI','可选命令行工具')}</div>
+      <h2>${t('Prefer a terminal?', '习惯用终端？')}</h2>
+      <p>${t('Use Node.js 24 and Git. Setup opens a browser with the same pairing and capture controls.', '使用 Node.js 24 和 Git，在浏览器中也能配对电脑、开启自动收集。')}</p>
     </div>
     <div>
       <h3>${t('Open the local setup page','打开本地向导')}</h3>
@@ -126,7 +143,7 @@ export function home(zh, version, replay) {
   </section>
   <section class="wrap notes">
     <h2>${t('What stays on your computer?', '哪些信息保留在本地？')}</h2>
-    <p>${t('Search works offline. Your local SQLite archive holds readable text. Optional sync encrypts messages before sending them to your private folder or relay. Your editor keeps its own sidebar and running tasks. When you let an assistant retrieve a conversation, its model provider may receive the excerpt.', '离线也能搜索。本地 SQLite 档案保存明文。开启同步后，消息会先加密，再发往你的私有同步目录或中继。原工具的侧栏和运行中任务保持独立。允许 AI 查询历史时，取回的片段可能会发给模型服务商。')}</p>
+    <p>${t('Search works offline. Local archives hold readable text. Pairing connects two computers over encrypted TLS. You can also sync encrypted messages through a private drive or relay. Auto-capture is optional for each tool and covers all its projects. If an assistant retrieves a conversation, its model provider may receive the excerpt.', '离线也能搜索。本地档案保存明文。配对后两台电脑通过 TLS 加密直连，也可以使用私有网盘或中继同步加密消息。自动收集按工具开启，涵盖该工具的所有项目。允许 AI 查询历史时，取回的片段可能会发给模型服务商。')}</p>
     <a class="line" href="${repo}/blob/main/SECURITY.md">${t('Read the privacy limits','了解隐私边界')}${icon('out')}</a>
   </section>
 </main>

@@ -16,6 +16,7 @@ if (smoke) {
   if (mac) app.setActivationPolicy('prohibited');
 }
 const guides = new Set([
+  'https://github.com/minhechen/hecue',
   'https://github.com/minhechen/hecue/blob/main/docs/capture.md',
   'https://github.com/minhechen/hecue/blob/main/docs/sync.md',
 ]);

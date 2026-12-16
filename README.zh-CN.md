@@ -12,14 +12,28 @@
 
 Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索的个人档案。开启采集和同步后，提问可以先到，回复完成后再补上。你可以复制整段原文，也可以让另一台电脑上的 AI 通过只读 MCP 按项目查询。
 
-**本地 SQLite** · **用自己的存储空间加密同步** · **零 npm 依赖** · **[MIT 开源](LICENSE)**
+**本地 SQLite** · **加密直连** · **免注册** · **[MIT 开源](LICENSE)**
 
-## 一分钟找回第一段对话
+## 两台电脑免命令同步
+
+[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.0/Hecue-0.3.0-win-x64.zip)
+
+两台电脑接入同一可信局域网，分别解压并打开 Hecue。桌面版自带运行环境。当前版本没有经过验证的发行者签名或 Apple 公证，系统可能会拦截启动。[下载与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.0) · [从源码构建](desktop/README.md)
+
+1. **第一台电脑**，预览并导入一段对话。点「连接另一台电脑」→「显示配对码」。
+2. **第二台电脑**，点「连接另一台电脑」→「扫描或输入配对码」。可以扫码、选择二维码截图，或者输入 12 位配对码。
+3. **两台电脑**，核对六位数字完全一致后，分别点「数字一致，允许同步」。现在就能在第二台电脑搜索刚才的消息。
+
+**配对后会双向同步两个 Hecue 档案中的全部消息，包括后续新增和删除。** 保持两个应用开启即可自动直连，无需配置网盘、服务器或密钥。[配对原理和连接排查](docs/sync.md#pair-on-a-local-network)
+
+想自动收集以后的提问和回复，可以在「自动收集」中逐个开启工具。每个工具的所有项目都会归入指定的项目名，旧对话仍需手动导入。[支持的格式和限制](docs/capture.md)
+
+## 用浏览器和命令行启动
 
 装好 Node.js 24 和 Git 后，运行下面的命令。已下载源码的用户可直接在项目目录运行 `npm run setup`。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.2.0 setup
+npx --yes github:minhechen/hecue#v0.3.0 setup
 ```
 
 1. 浏览器会打开本地页面，列出 Codex、Claude Code、Cursor 的近期文件。此时只检查文件信息。
@@ -49,7 +63,7 @@ npx --yes github:minhechen/hecue#v0.2.0 setup
 准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.2.0 demo-sync
+npx --yes github:minhechen/hecue#v0.3.0 demo-sync
 ```
 
 1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。
@@ -104,7 +118,9 @@ hecue serve
 
 如果 Node.js 自带的 SQLite 不支持 FTS5，Hecue 会逐条搜索消息。历史记录较多时速度会慢一些。换回支持 FTS5 的版本后，首次打开档案会自动补建索引。
 
-### 2. 在两台电脑间同步
+### 2. 用私有网盘或中继同步
+
+已配对直连的用户可以跳过这一步。需要在不同网络或两台电脑无法同时在线时同步，可选择以下方式。
 
 1. 只运行一次 `hecue keygen`，将结果保存到密码管理器，两端使用同一个环境变量 `HECUE_KEY`。
 2. 在已配置的私有同步盘中选择一个空目录。两台机器上的路径可以不同。

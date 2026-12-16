@@ -1,6 +1,6 @@
 {
   "name": "hecue",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Search Codex, Claude Code and Cursor chats locally, sync encrypted history across devices and give your agents read-only MCP recall.",
   "type": "module",
   "bin": {

@@ -1,6 +1,14 @@
 # Security and data handling
 
-Hecue v0.2.0 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry or bundled cloud service. It has not had an independent security audit.
+Hecue v0.3.0 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry or bundled cloud service. It has not had an independent security audit.
+
+## Desktop and direct pairing
+
+- Extract the official ZIP and compare its SHA-256 digest with the release checksums. These preview builds have no verified publisher signature. The macOS build has a local ad hoc signature and no Apple notarization. Windows builds are unsigned.
+- **Auto-capture** is off by default. Each enabled tool covers all projects in supported default folders under one chosen label. Hecue records a starting position, reads changed files locally and checks for missed messages when reopened. This can include code and secrets. Turning it off keeps prior messages.
+- **Direct pairing** opens a dedicated TLS 1.3 listener on a private IPv4 address on the computer showing the code. The dashboard stays on loopback. QR codes carry a temporary locator for that listener. Screenshots and camera frames are decoded locally. Only use this on trusted networks with two computers you control.
+- Both peers use self-signed certificates. On first use they exchange commitments to random values before revealing them, then display a six-digit comparison derived from both values and the TLS channel. Check every digit yourself on both computers before accepting. A mismatch or unsolicited prompt is a reason to cancel. Only after both approvals do device labels and history cross the link. Each side remembers the other certificate for automatic reconnection.
+- The database stores the pairing private key, peer certificate fingerprint and connection details locally. Keep database copies private. Anyone with a trusted peer's archive can impersonate that device. **Disconnect and forget** on both computers to revoke the link. Pairing grants read and deletion rights to all archived projects, including messages from other sync methods. Each computer retains its own copies.
 
 ## Local access
 

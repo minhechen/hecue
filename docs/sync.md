@@ -2,12 +2,27 @@
 
 Try `hecue demo-sync` first. It sends invented messages between two temporary archives on this computer, checks MCP search and removes the demo files. From a checkout, replace `hecue` with `node src/cli.mjs`.
 
-For real devices, choose a **shared directory** on a private drive or a **relay** on an always-on computer. Each device keeps a searchable local copy. Devices can sync at different times.
+## Pair on a local network
+
+Download [Hecue Desktop](https://github.com/minhechen/hecue/releases/latest) on two personal computers. Extract both ZIP files, open the apps and connect both computers to the same trusted network. The local browser UI from `hecue setup` also supports pairing.
+
+1. Preview and import one conversation, or turn on **Auto-capture** and write a new message in a supported client. The other computer can start with an empty archive.
+2. On the first computer select **Connect a computer → Show a code**. On the second choose **Connect a computer → Scan or enter a code**. Scan the QR, choose a cropped screenshot, or type the 12 characters. The invitation lasts five minutes.
+3. Check the six digits on **both** computers. If they differ or you did not initiate the connection, cancel. If they match and you trust both computers with all archived projects and deletion rights, confirm on both screens.
+4. Check **Paired computer** for the last successful exchange. Search the other archive for your message. Changes sync automatically while the two apps can reach each other. One archive supports one direct peer.
+
+Closing Hecue pauses direct sync. Reopening both ends resumes it using saved device certificates. To stop, choose **Disconnect and forget** on both computers. Already received messages remain. Forgetting a device does not erase its copy.
+
+If connection fails, check that both apps can access the LAN and the network permits connections between devices. Guest Wi-Fi, a VPN, a changed address or a firewall may prevent pairing. Try showing a new code on the other computer. If already paired, forget on both ends first. Direct mode selects a private IPv4 interface and uses a dynamic TCP port. Each paired archive can hold up to 100,000 combined message IDs and deletion markers for direct sync.
+
+## Sync with a shared directory or private relay
+
+When computers are on different networks or online at different times, choose a **shared directory** on a private drive or a **relay** on an always-on computer. Use a dedicated archive per trust boundary. Direct pairing includes messages received through other transports. A direct receipt does not imply a drive upload.
 
 ## 1. Prepare the clients
 
 1. Upgrade every device to **v0.2.0 or later** before deleting history. Older clients may stop at a deletion marker or upload old messages again.
-2. On the source device, run `hecue setup --device "Laptop"`, preview a transcript and import it. Setup neither starts sync nor installs hooks. On the other device, run `hecue init --device "Desktop"` to label future messages.
+2. On the source device, run `hecue setup --device "Laptop"`, preview a transcript and import it. A new archive has no active sync or capture rules. On the other device, run `hecue init --device "Desktop"` to label future messages.
 3. Check the archive with `hecue status`. **Sync covers all projects** in that archive. Use a separate `--home` directory or `HECUE_HOME` for each group of devices and stick to one exchange per archive.
 4. Run `hecue keygen` once. Save the key in a password manager and set `HECUE_KEY` to the same value on each client. It encodes 32 random bytes as unpadded base64url. Keep it out of the exchange, project files, shell history and relay. Losing it makes encrypted copies unreadable.
 
@@ -80,11 +95,11 @@ Replace `ID` with a conversation ID from search. Check the counts, then repeat t
 
 Pruning selects whole conversations across all projects whose newest local message is older than the specified number of 24-hour days (1–36500). **Sync every device before enabling retention.** A device missing recent messages may consider a conversation inactive. Check its clock too.
 
-Automatic retention is off by default. Enabling it applies the preview immediately. Hecue checks again when setup starts, hourly while setup runs, before each sync attempt and after a successful exchange. There is no background scheduler. The rule stays local. Its deletions propagate when you sync. Disabling it leaves previous deletions in effect.
+Automatic retention is off by default. Enabling it applies the preview immediately. Hecue checks again at desktop or setup startup, hourly while open, during direct sync, before each folder or relay sync attempt and after a successful exchange. There is no background scheduler. The rule stays local. Its deletions propagate when you sync. Disabling it leaves previous deletions in effect.
 
 Sync the deleting device, wait for any drive transfer, then sync each peer. Hecue keeps an encrypted marker for every deleted message ID. Updated clients block that ID on reimport or replay. New messages and imports with different IDs can still appear. Shared folders remove obsolete objects after marker verification. Source transcripts, backups and drive version history remain. See [Security and data handling](../SECURITY.md).
 
-## Protocol and limits
+## Folder and relay protocol limits
 
 - Each pass lists `hecue-v1/*.hecue`, pulls unknown objects and publishes missing locally originated messages and all missing deletion markers. Received messages stay local. A failed pass can apply partial changes. Retry after fixing the cause.
 - HKDF-SHA256 derives separate keys for HMAC-SHA256 object names and AES-256-GCM encryption. An envelope encodes a random 12-byte nonce, 16-byte tag and encrypted event JSON as base64url. The protocol version and object name are authenticated. If authentication fails, check the key and restore damaged objects from a trusted backup.
