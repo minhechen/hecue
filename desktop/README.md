@@ -16,7 +16,9 @@ Read the signing status on the release page. Gatekeeper or SmartScreen may warn 
 2. Choose **Connect a computer**. Select **Same network** on a trusted LAN or **Different networks** to choose a bridge, then display a code.
 3. On the other computer, choose **Scan or enter a code**. Scan the QR, choose a screenshot or type the code. Select the same bridge if prompted. Confirm on both computers only if all six digits match. Search for the conversation on the second computer.
 
-Across networks, we recommend **Your own bridge**. Paste the hostname of [your Hecue Worker](../bridge/README.md#host-a-bridge) on both computers. If offered, **Free Hecue bridge** lets you skip address entry and uses a shared quota. Hecue never changes bridges automatically.
+Across networks, keep both computers online. We recommend **Your own bridge** so you control the quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
+
+In the official 0.3.1 app, you can also choose **Free Hecue bridge** on both computers without entering an address. Sync may pause if the shared daily quota runs out. Hecue never switches bridges automatically.
 
 Pairing shares both archives and deletions. Keep both apps running for live sync. Internet pairing lets the bridge see IP addresses, connection times and traffic sizes. Conversation contents are encrypted end to end.
 

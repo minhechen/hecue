@@ -13,7 +13,7 @@ export function createConnections({
   const controls = new Map();
   let captureBusy = false;
   let current, view, changing = false, disconnected = false, revision = 0, poll;
-  let scanVersion = 0, scanTimer, invitation;
+  let scanVersion = 0, scanTimer, invitation, connectingViaBridge = false;
 
   function render() {
     const info = status();
@@ -149,6 +149,13 @@ export function createConnections({
     $('#code-expiry').textContent = t('expires') + ' ' + Math.floor(seconds/60) + ':' + String(seconds%60).padStart(2,'0');
   }
   function showPair(data) {
+    // Until the first handshake succeeds, preserve this window's invitation
+    // and selected provider so a network error doesn't force a second scan.
+    if (connectingViaBridge && data.state !== 'connecting') {
+      if (['worker','bridge','notFound'].includes(data.error)) view = 'internet';
+      else invitation = null;
+      connectingViaBridge = false;
+    }
     current = data;
     disconnected = false;
     const checking = ['verify','waiting'].includes(data.state);
@@ -243,12 +250,9 @@ export function createConnections({
     try {
       const next = await request('pair/'+action,body);
       if (!pair.open) return;
-      // Keep the scanned invitation when correcting a mistyped hostname.
-      if (view === 'internet' && next.error === 'worker') {
-        showPair(next);
-        return;
-      }
-      invitation = view = null;
+      connectingViaBridge = body.mode === 'internet' && view === 'internet';
+      if (!connectingViaBridge) invitation = null;
+      view = null;
       codeInput.value = '';
       showPair(next);
       if (close) pair.close();
@@ -285,6 +289,7 @@ export function createConnections({
     ++revision;
     stopCamera();
     current = view = invitation = null;
+    connectingViaBridge = false;
     $('#worker').value = '';
     $('#pair-qr').removeAttribute('src');
     $('#host-code').textContent = $('#verify-code').textContent = codeInput.value = '';

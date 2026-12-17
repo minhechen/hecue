@@ -116,9 +116,10 @@ export function home(zh, version, replay) {
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
       <h2>${t('Pair your computers.', '连接两台电脑。')}</h2>
       <p>${t('Import a chat. Select “Connect a computer” on both screens. On the same trusted Wi-Fi, choose “Same network”.', '导入一段对话，两端都点「连接另一台电脑」。连着同一个可信 Wi-Fi 时，选「在同一局域网」。')}</p>
-      <p>${t('On different networks, we recommend your own bridge. When available, the free Hecue bridge needs no address and has a shared quota. Choose the same bridge on both computers.', '跨网同步推荐自建中转。若提供「Hecue 免费中转」，可免填地址，额度由大家共用。两端请选择相同的中转服务。')}</p>
+      <p>${t('On different networks, keep both computers online. We recommend “Your own bridge” for control over your quota. To skip address entry, choose “Free Hecue bridge” on both computers. It has a shared daily quota.', '跨网同步需要两台电脑同时在线。推荐「自建中转」，额度由你管理。也可以在两端都选「Hecue 免费中转」，免填地址，每日额度由大家共用。')}</p>
       <p>${t('Scan the code. Confirm matching digits on both screens to sync archives and deletions both ways. Enable “Start Hecue at login” for background sync. Online at different times? Use a synced folder.', '扫码并核对六位数字，两端确认后，全部档案和删除操作都会双向同步。开启登录自启后，关窗也能继续同步。两台电脑不同时在线，可以用网盘文件夹。')}</p>
-      <a class="line" href="${docs}">${t('Read the pairing guide','查看配对指南')}${icon('out')}</a>
+      <a class="line" href="${docs}">${t('Pairing guide','配对指南')}${icon('out')}</a> ·
+      <a class="line" href="${repo}/tree/main/bridge">${t('Host your own bridge','自建中转指南')}${icon('out')}</a>
     </div>
     <div class="downloads">
       <h3>Hecue Desktop · v${version}</h3>

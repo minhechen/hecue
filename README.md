@@ -26,7 +26,12 @@ Extract the ZIP and open Hecue on both computers. No separate runtime is needed.
 | Different networks, both online | **Different networks** → choose a bridge → show a code | **Scan or enter a code** → choose the same bridge |
 | Online at different times | **Use a synced folder** → create an exchange → copy the setup key | Copy the key privately → **Paste key and choose folder** |
 
-**Across networks**, we recommend [hosting your own bridge](bridge/README.md#host-a-bridge) so you control its settings and quota. Select **Your own bridge** and paste the same Workers hostname on both computers. When available, **Free Hecue bridge** lets you skip setup. It has a shared quota. Hecue never switches bridges automatically.
+**Across networks**, keep both computers online and choose the same bridge. Hecue never switches bridges automatically.
+
+- **Your own bridge** (recommended) gives you control over settings and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
+- **Free Hecue bridge** is built into the official 0.3.1 downloads. Select it on both computers to skip entering an address. Sync may pause if the shared daily quota runs out.
+
+If either network blocks `workers.dev`, a self-hosted Worker on that domain may also be unreachable. Use a trusted LAN or a synced folder instead.
 
 **For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Search for your first message on the other computer. Live pairing shares both archives, including future messages and deletions.
 

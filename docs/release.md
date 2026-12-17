@@ -5,7 +5,9 @@
 Open Hecue on both computers and import one chat. Choose **Connect a computer** and pick the route that matches your setup.
 
 - **Same network** works on a trusted LAN, including offline. Existing local pairings stay local.
-- **Different networks** reconnects after you switch Wi-Fi. We recommend [hosting your own bridge](https://github.com/minhechen/hecue/blob/v0.3.1/bridge/README.md#host-a-bridge). Choose **Your own bridge** and paste its Workers hostname on both computers. If offered, **Free Hecue bridge** requires no address and shares a quota across users. Hecue never switches bridges automatically.
+- **Different networks** syncs while both computers are online and reconnects after you switch Wi-Fi. Hecue never switches bridges automatically.
+  - **Your own bridge** (recommended) uses your own quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
+  - **Free Hecue bridge** is included in the official 0.3.1 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
 - **Use a synced folder** works even if the computers are online at different times. Choose a private folder already mirrored by your drive app. Copy the setup key privately to the second computer and join the same folder. Uploads cover local imports and captures. Deletions sync both ways.
 
 For live pairing, scan the QR or enter the code on the second computer. Select the same bridge if prompted. Check all six digits on both screens before accepting. Both archives and deletions sync while the apps run.

@@ -16,14 +16,16 @@ Choose **Same network** on one computer. Hecue creates a code for a private IPv4
 
 On the first computer, choose **Different networks**. Pick a bridge, review its address and choose **Show a code**. On the second computer, scan or enter that code and choose the same bridge before connecting.
 
-- **Your own bridge** is recommended. [Deploy a Hecue Worker](../bridge/README.md#host-a-bridge) and paste its `workers.dev` hostname on both computers. You control the configuration and use your own account’s quota.
-- **Free Hecue bridge** is optional in builds that offer it. Select it on both computers to connect without entering an address. Its quota is shared. If exhausted, sync can pause until capacity returns.
+- **Your own bridge** (recommended) gives you control over configuration and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the resulting `workers.dev` hostname on both computers.
+- **Free Hecue bridge** is included in the official 0.3.1 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
 
-Both computers connect outbound. No router changes are needed. The bridge forwards an end-to-end TLS stream while both apps run. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. A QR code cannot specify a server. Always [verify both screens](#verify-the-connection).
+Keep both computers online with Hecue running. Both connect outbound, so no router changes are needed. The bridge forwards an end-to-end TLS stream. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. A QR code cannot specify a server. Always [verify both screens](#verify-the-connection).
 
-For a custom domain, launch both clients with `HECUE_BRIDGE=wss://bridge.example.org`, replacing the example with your own bridge origin. Omit paths, credentials, queries and fragments.
+Custom builds can omit the free bridge by removing `hecueBridge` from the root `package.json`. For a custom domain, launch both clients with `HECUE_BRIDGE=wss://bridge.example.org`, replacing the example with your own bridge origin. This pins the bridge and hides the other choices. Omit paths, credentials, queries and fragments.
 
-After a network change, Hecue reconnects to the same bridge and syncs missing messages and deletions. A silent interruption can take about a minute to detect. Hecue never switches to a different bridge automatically. If the connection stays offline, check both computers can reach the selected bridge. To change bridges, disconnect on both computers and pair again. **Same network** and **Use a synced folder** work without a bridge.
+After a network change, Hecue reconnects to the same bridge and syncs missing messages and deletions. A silent interruption can take about a minute to detect. Hecue never switches to a different bridge automatically. If the connection stays offline, check both computers can reach the selected bridge. To change bridges, disconnect on both computers and pair again.
+
+If either computer cannot reach `workers.dev`, a self-hosted bridge on that domain may also be unavailable. Choose **Same network** on a trusted LAN or **Use a synced folder** with a drive you already use.
 
 ## Verify the connection
 

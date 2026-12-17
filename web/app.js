@@ -128,7 +128,7 @@ const labels = {
   via: ['Bridge', '中转服务'],
   onlineHint: ['Sync on the same or different networks', '局域网直连或跨网络同步'],
   onlineLinked: ['Sync resumes automatically when both computers are online and running Hecue.', '两台电脑同时联网并运行 Hecue 时会自动同步。'],
-  bridgeIssue: ['Can’t reach the bridge. Check your connection and try again.', '暂时无法连接中转服务，请检查网络后重试。'],
+  bridgeIssue: ['Can’t reach the bridge. Check access on both networks or use a trusted LAN or a synced folder.', '无法连接中转服务。请检查两端网络能否访问中转地址，也可以改用可信局域网或网盘文件夹。'],
   noBridge: ['Internet pairing is unavailable in this setup. Use a local code or a synced folder.', '当前版本未配置跨网中转服务，请使用局域网配对码或网盘同步文件夹。'],
   bridgeChanged: ['The saved bridge is no longer configured. Restore its address or disconnect on both computers and pair again.', '原中转服务的配置已更改。请恢复原地址，或在两台电脑上都断开连接后重新配对。'],
   wrongRoom: ['No match found. Check the code, use the same bridge and keep both computers online.', '没有找到另一台电脑。请核对配对码，确保两端使用同一个中转服务并保持在线。'],

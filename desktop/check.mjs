@@ -14,6 +14,9 @@ class LocalWebSocket {
     attempts++;
     const { origin, pathname } = new URL(url);
     if (origin !== freeBridge) throw new Error('Unexpected bridge');
+    // Fail the first join after returning to the renderer, as a real DNS
+    // failure would. Retrying must reuse the scanned invitation.
+    if (attempts === 2) return new WebSocket(testBridge + '/missing');
     return new WebSocket(testBridge + pathname);
   }
 }
@@ -111,6 +114,11 @@ export async function check(win, store, home, startup, reopen) {
         document.querySelector('#worker-field').hidden && document.querySelector('#pair-error').hidden`));
       mark('Internet consent');
       if (attempts !== 1 || peer.status().state !== 'hosting') throw new Error('Unexpected connection before consent');
+      await run("document.querySelector('#use-internet').click()");
+      mark('Internet retry');
+      await until(() => attempts === 2 && run(`!document.querySelector('#pair-internet').hidden &&
+        !document.querySelector('#pair-error').hidden && document.querySelector('#bridge-free').checked &&
+        !document.querySelector('#use-internet').disabled`));
       await run("document.querySelector('#use-internet').click()");
     }
     await until(() => peer.status().state === 'verify' && run("!document.querySelector('#confirm-pair').hidden"));
