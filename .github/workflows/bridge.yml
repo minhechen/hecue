@@ -1,0 +1,37 @@
+name: Public bridge check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'codex/release-*']
+    paths:
+      - '.github/workflows/bridge.yml'
+      - 'bridge/**'
+      - 'package.json'
+      - 'scripts/verify-bridge.mjs'
+      - 'src/direct.mjs'
+      - 'src/internet.mjs'
+      - 'src/pairing.mjs'
+
+permissions:
+  contents: read
+
+jobs:
+  round-trip:
+    if: github.repository == 'minhechen/hecue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify the public Worker over HTTPS
+        run: |
+          curl --fail --silent --show-error --max-time 15 --retry 2 https://hecue-bridge.hecue.workers.dev/health | jq -e '.ok == true'
+        shell: bash
+      - name: Pair two in-memory archives and sync synthetic messages over WSS
+        run: node --permission --allow-fs-read=. scripts/verify-bridge.mjs wss://hecue-bridge.hecue.workers.dev

@@ -2,14 +2,17 @@
 // Cloudflare template. No local Hecue archive, user messages or OS settings.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
+import manifest from '../package.json' with { type:'json' };
 import { openStore } from '../src/store.mjs';
 import { createPairing } from '../src/pairing.mjs';
 import { bridgeOrigin } from '../src/internet.mjs';
 
 const bridge = bridgeOrigin(process.argv[2]);
 assert.ok(bridge, 'Pass a wss:// bridge origin or ws://127.0.0.1:PORT.');
+const bundled = bridge === manifest.hecueBridge;
+const provider = bundled ? 'free' : 'fixed';
 const [one, two] = [openStore(':memory:'), openStore(':memory:')];
-const open = store => createPairing(store,{ bridge, retryMs:450 });
+const open = store => createPairing(store,{ bridge:bundled ? undefined : bridge, retryMs:450 });
 const a = open(one);
 let b = open(two);
 async function until(ready) {
@@ -26,9 +29,15 @@ try {
   const mode = 'internet';
   const started = performance.now();
   one.add([{ role:'user', text:'How can I find the fjord route?', session:'demo' }], { source:'codex', project:'Example' });
-  await a.action('host',{mode});
+  if (bundled) {
+    for (const device of [a,b]) {
+      assert.equal(device.status().bridge,null);
+      assert.equal(device.status().freeBridge,new URL(bridge).host);
+    }
+  }
+  await a.action('host',{mode,provider});
   await until(() => a.status().state === 'hosting');
-  await b.action('join',{mode,code:a.status().code});
+  await b.action('join',{mode,provider,code:a.status().code});
   await until(() => [a,b].every(d => d.status().state === 'verify'));
   const { verification } = a.status();
   assert.equal(verification,b.status().verification);
@@ -36,7 +45,8 @@ try {
   assert.equal(two.status().messages,0);
   await b.action('confirm',{verification});
   await until(() => a.status().lastSync && b.status().lastSync && two.sessions({q:'fjord'}).total);
-  console.log('First verified sync and search in ' + Math.round(performance.now()-started) + ' ms');
+  const duration = Math.round(performance.now()-started);
+  console.log('First verified sync and search in ' + duration + ' ms');
   b.close();
   await until(() => a.status().state === 'offline');
   const selector = { id:two.sessions({q:'fjord'}).sessions[0].id };
@@ -47,6 +57,10 @@ try {
   await a.action('forget',{});
   await b.action('forget',{});
   console.log('Verified offline changes, large message, deletion and disconnect.');
+  if (process.env.GITHUB_ACTIONS) {
+    console.log('::notice::Verified ' + provider + ' bridge. First sync and search in ' + duration +
+      ' ms. Reconnect, large message, deletion and disconnect passed.');
+  }
 } finally {
   a.close(); b.close();
   one.close(); two.close();
