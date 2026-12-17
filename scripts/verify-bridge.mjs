@@ -15,6 +15,7 @@ const [one, two] = [openStore(':memory:'), openStore(':memory:')];
 const open = store => createPairing(store,{ bridge:bundled ? undefined : bridge, retryMs:450 });
 const a = open(one);
 let b = open(two);
+let stage = 'host connection';
 async function until(ready) {
   const end = Date.now() + 30000;
   while (!ready()) {
@@ -37,21 +38,25 @@ try {
   }
   await a.action('host',{mode,provider});
   await until(() => a.status().state === 'hosting');
+  stage = 'join and verification';
   await b.action('join',{mode,provider,code:a.status().code});
   await until(() => [a,b].every(d => d.status().state === 'verify'));
   const { verification } = a.status();
   assert.equal(verification,b.status().verification);
+  stage = 'first sync';
   await a.action('confirm',{verification});
   assert.equal(two.status().messages,0);
   await b.action('confirm',{verification});
   await until(() => a.status().lastSync && b.status().lastSync && two.sessions({q:'fjord'}).total);
   const duration = Math.round(performance.now()-started);
   console.log('First verified sync and search in ' + duration + ' ms');
+  stage = 'disconnect';
   b.close();
   await until(() => a.status().state === 'offline');
   const selector = { id:two.sessions({q:'fjord'}).sessions[0].id };
   two.deleteSelection(selector,two.previewDeletion(selector).fingerprint);
   two.add([{role:'user',text:'Lighthouse ' + 'abc'.repeat(45000),session:'next'}],{source:'cursor',project:'Example'});
+  stage = 'reconnect and offline sync';
   b = open(two);
   await until(() => one.sessions({q:'Lighthouse'}).total && !one.sessions({q:'fjord'}).total && !two.status().sync.pending);
   await a.action('forget',{});
@@ -61,6 +66,9 @@ try {
     console.log('::notice::Verified ' + provider + ' bridge. First sync and search in ' + duration +
       ' ms. Reconnect, large message, deletion and disconnect passed.');
   }
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) console.error('::error::Worker verification failed during ' + stage);
+  throw error;
 } finally {
   a.close(); b.close();
   one.close(); two.close();

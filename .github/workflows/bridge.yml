@@ -31,7 +31,19 @@ jobs:
           package-manager-cache: false
       - name: Verify the public Worker over HTTPS
         run: |
-          curl --fail --silent --show-error --max-time 15 --retry 2 https://hecue-bridge.hecue.workers.dev/health | jq -e '.ok == true'
+          for delay in 0 5 15; do
+            sleep "$delay"
+            status=0
+            http=$(curl --silent --show-error --max-time 12 --output "$RUNNER_TEMP/health" \
+              --write-out '%{http_code}' https://hecue-bridge.hecue.workers.dev/health) || status=$?
+            if [[ "$status" = 0 && "$http" = 200 ]] && jq -e '.ok == true' "$RUNNER_TEMP/health"; then
+              echo "::notice::Worker health passed over HTTPS."
+              exit 0
+            fi
+            echo "::warning::Worker health failed (curl $status, HTTP $http)."
+          done
+          exit 1
         shell: bash
       - name: Pair two in-memory archives and sync synthetic messages over WSS
+        if: "!cancelled()"
         run: node --permission --allow-fs-read=. scripts/verify-bridge.mjs wss://hecue-bridge.hecue.workers.dev
