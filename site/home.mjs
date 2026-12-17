@@ -115,8 +115,9 @@ export function home(zh, version, replay) {
     <div>
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
       <h2>${t('Pair your computers.', '连接两台电脑。')}</h2>
-      <p>${t('Open Hecue on both computers. Import a chat, then select “Connect a computer”. Use the same Wi-Fi, a Hecue bridge or a folder your drive app already syncs.', '在两台电脑上打开 Hecue，导入一段对话，点「连接另一台电脑」。可以选择局域网直连、跨网中转，或已有的网盘同步文件夹。')}</p>
-      <p>${t('For live pairing, scan the code and confirm matching digits on both screens. Your archives and deletions sync both ways. Enable “Start Hecue at login” to keep syncing in the background.', '实时配对时，一端显示配对码，另一端扫码。核对六位数字一致并在两端确认后，全部档案及删除操作都会双向同步。开启登录自启后，关窗也能继续同步。')}</p>
+      <p>${t('Import a chat. Select “Connect a computer” on both screens. On the same trusted Wi-Fi, choose “Same network”.', '导入一段对话，两端都点「连接另一台电脑」。连着同一个可信 Wi-Fi 时，选「在同一局域网」。')}</p>
+      <p>${t('On different networks, we recommend your own bridge. When available, the free Hecue bridge needs no address and has a shared quota. Choose the same bridge on both computers.', '跨网同步推荐自建中转。若提供「Hecue 免费中转」，可免填地址，额度由大家共用。两端请选择相同的中转服务。')}</p>
+      <p>${t('Scan the code. Confirm matching digits on both screens to sync archives and deletions both ways. Enable “Start Hecue at login” for background sync. Online at different times? Use a synced folder.', '扫码并核对六位数字，两端确认后，全部档案和删除操作都会双向同步。开启登录自启后，关窗也能继续同步。两台电脑不同时在线，可以用网盘文件夹。')}</p>
       <a class="line" href="${docs}">${t('Read the pairing guide','查看配对指南')}${icon('out')}</a>
     </div>
     <div class="downloads">
@@ -143,7 +144,7 @@ export function home(zh, version, replay) {
   </section>
   <section class="wrap notes">
     <h2>${t('What stays on your computer?', '哪些信息保留在本地？')}</h2>
-    <p>${t('Search works offline. Local archives hold readable text. Pairing connects two computers over encrypted TLS. You can also sync encrypted messages through a private drive or relay. Auto-capture is optional for each tool and covers all its projects. If an assistant retrieves a conversation, its model provider may receive the excerpt.', '离线也能搜索。本地档案保存明文。配对后两台电脑通过 TLS 加密直连，也可以使用私有网盘或中继同步加密消息。自动收集按工具开启，涵盖该工具的所有项目。允许 AI 查询历史时，取回的片段可能会发给模型服务商。')}</p>
+    <p>${t('Search works offline. Local archives hold readable text. Live sync uses end-to-end TLS. Your chosen bridge sees IP addresses, timing and traffic sizes. Hecue never switches bridges automatically. Auto-capture is optional for each tool and covers all its projects. If an assistant retrieves a conversation, its model provider may receive the excerpt.', '离线也能搜索。本地档案保存明文。实时同步采用端到端 TLS 加密。你选择的中转服务可见 IP 地址、连接时间和流量大小。Hecue 不会自动切换中转服务。自动收集按工具开启，涵盖该工具的所有项目。允许 AI 查询历史时，取回的片段可能会发给模型服务商。')}</p>
     <a class="line" href="${repo}/blob/main/SECURITY.md">${t('Read the privacy limits','了解隐私边界')}${icon('out')}</a>
   </section>
 </main>

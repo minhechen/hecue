@@ -12,7 +12,7 @@
 
 Hecue makes the original messages searchable across **Codex, Claude Code and Cursor**. With capture and sync enabled, the question can arrive while Codex is still working. The reply follows separately. Search offline, copy a thread or let another assistant look it up through read-only MCP.
 
-**Local SQLite** · **Encrypted direct sync** · **No account** · **[MIT](LICENSE)**
+**Local SQLite** · **Encrypted sync** · **No Hecue account** · **[MIT](LICENSE)**
 
 ## Connect two computers without a terminal
 
@@ -23,10 +23,12 @@ Extract the ZIP and open Hecue on both computers. No separate runtime is needed.
 | Where are your computers? | On the first computer | On the second computer |
 | --- | --- | --- |
 | Same trusted Wi-Fi | **Same network** → show a code | **Scan or enter a code** |
-| Different networks, both online | **Different networks** → show a code | **Scan or enter a code** → review the bridge |
+| Different networks, both online | **Different networks** → choose a bridge → show a code | **Scan or enter a code** → choose the same bridge |
 | Online at different times | **Use a synced folder** → create an exchange → copy the setup key | Copy the key privately → **Paste key and choose folder** |
 
-**For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Search for your first message on the other computer. Live pairing shares both archives, including future messages and deletions. The Internet option needs a [Hecue bridge](bridge/README.md). Builds without a bundled service ask for a trusted Workers address on both computers.
+**Across networks**, we recommend [hosting your own bridge](bridge/README.md#host-a-bridge) so you control its settings and quota. Select **Your own bridge** and paste the same Workers hostname on both computers. When available, **Free Hecue bridge** lets you skip setup. It has a shared quota. Hecue never switches bridges automatically.
+
+**For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Search for your first message on the other computer. Live pairing shares both archives, including future messages and deletions.
 
 **For a synced folder**, choose the same private folder in a drive service you already use. Each computer uploads its own imports and captures. Deletions sync both ways. Keep the setup key private.
 
@@ -106,7 +108,7 @@ The assistant can retrieve the original text, see which tool and device it came 
           ↓ hooks   ↑ MCP                           ↓ hooks   ↑ MCP
            SQLite + FTS5                             SQLite + FTS5
                  ↕                                         ↕
-                 └──── direct TLS, folder or private relay ┘
+                 └─── LAN, bridge, folder or storage relay ┘
 ```
 
 ### 1. Import from the command line

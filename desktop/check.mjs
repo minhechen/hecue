@@ -5,10 +5,26 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../src/store.mjs';
 import { createPairing } from '../src/pairing.mjs';
 
+// Exercise the bundled bridge UI without ever dialing its displayed hostname.
+const testBridge = process.env.HECUE_TEST_BRIDGE;
+const freeBridge = 'wss://smoke.test.workers.dev';
+let attempts = 0;
+class LocalWebSocket {
+  constructor(url) {
+    attempts++;
+    const { origin, pathname } = new URL(url);
+    if (origin !== freeBridge) throw new Error('Unexpected bridge');
+    return new WebSocket(testBridge + pathname);
+  }
+}
+if (testBridge && !/^ws:\/\/127\.0\.0\.1:\d{1,5}$/.test(testBridge)) throw new Error('Local test bridge required');
+export const pairing = {
+  address:'127.0.0.1',
+  ...(testBridge ? { freeBridge, WebSocketClient:LocalWebSocket } : { bridge:null }),
+};
+
 // Never read or change the user's OS login settings during smoke tests.
 let enabled = false;
-export const pairing = { address:'127.0.0.1', bridge:process.env.HECUE_TEST_BRIDGE || null };
-if (pairing.bridge && !/^ws:\/\/127\.0\.0\.1:\d{1,5}$/.test(pairing.bridge)) throw new Error('Local test bridge required');
 export const login = {
   setLoginItemSettings({ openAtLogin }) { enabled = openAtLogin; },
   getLoginItemSettings() {
@@ -50,6 +66,18 @@ async function scanFixture(qr) {
   input.dispatchEvent(new Event('change'));
 }
 
+function selectFreeBridge(host) {
+  const $ = selector => document.querySelector(selector);
+  if ($('#bridge-choice').hidden || !$('#bridge-own').checked || $('#worker-field').hidden ||
+      $('#worker').value || $('#shared-option').hidden || $('#free-address').textContent !== host) {
+    throw new Error('Expected self-hosted bridge by default');
+  }
+  $('#use-internet').click();
+  if ($('#pair-error').hidden || document.activeElement !== $('#worker')) throw new Error('Missing address accepted');
+  $('#worker').value = 'https://invalid.example/path';
+  $('#use-internet').click();
+}
+
 export async function check(win, store, home, startup, reopen) {
   const mark = stage => writeFileSync(join(home, 'progress'), stage);
   const run = script => win.webContents.executeJavaScript(script);
@@ -69,13 +97,20 @@ export async function check(win, store, home, startup, reopen) {
   const other = openStore(':memory:');
   const peer = createPairing(other, pairing);
   try {
-    await peer.action('host', { mode:pairing.bridge ? 'internet' : 'direct' });
+    await peer.action('host', testBridge ? { mode:'internet', provider:'free' } : { mode:'direct' });
     await until(() => peer.status().state === 'hosting');
     await run('(' + scanFixture.toString() + ')(' + JSON.stringify(peer.status().qr) + ')');
-    if (pairing.bridge) {
-      mark('Internet consent');
+    if (testBridge) {
+      mark('Internet bridge selection');
       await until(() => run("!document.querySelector('#pair-internet').hidden"));
-      if (peer.status().state !== 'hosting') throw new Error('Unexpected connection before consent');
+      await run('(' + selectFreeBridge.toString() + ')(' + JSON.stringify(new URL(freeBridge).host) + ')');
+      await until(() => run(`!document.querySelector('#pair-internet').hidden &&
+        !document.querySelector('#pair-error').hidden && document.activeElement === document.querySelector('#worker')`));
+      await run("document.querySelector('#bridge-free').click()");
+      await until(() => run(`document.querySelector('#bridge-free').checked &&
+        document.querySelector('#worker-field').hidden && document.querySelector('#pair-error').hidden`));
+      mark('Internet consent');
+      if (attempts !== 1 || peer.status().state !== 'hosting') throw new Error('Unexpected connection before consent');
       await run("document.querySelector('#use-internet').click()");
     }
     await until(() => peer.status().state === 'verify' && run("!document.querySelector('#confirm-pair').hidden"));
@@ -87,6 +122,12 @@ export async function check(win, store, home, startup, reopen) {
     await run("document.querySelector('#confirm-pair').click()");
     await until(() => peer.status().state === 'connected' && peer.status().lastSync && store.status().lastSync);
     if (other.sessions({ q: 'desktop' }).total !== 1) throw new Error('Missing synced fixture');
+    if (testBridge) {
+      mark('Linked bridge');
+      await until(() => run("!document.querySelector('#pair-linked').hidden && !document.querySelector('#link-bridge').hidden"));
+      const host = await run("document.querySelector('#link-bridge bdi').textContent");
+      if (host !== new URL(freeBridge).host) throw new Error('Incorrect linked bridge');
+    }
     mark('background sync');
     if (!startup(true).enabled) throw new Error('Failed to enable mock login');
     win.destroy();

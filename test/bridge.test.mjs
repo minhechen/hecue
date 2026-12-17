@@ -22,6 +22,7 @@ test('the bridge validates requests and rate limits before allocating a room', a
   }
   assert.equal((await fetch(url + 'join',{ method:'POST',headers })).status,405);
   assert.equal((await fetch(url + 'join',{})).status,426);
+  assert.equal((await fetch(url + 'join',{headers:{...headers,Origin:'https://other.example'}})).status,403);
   assert.equal((await fetch(url.replace('https:','http:') + 'host')).status,403);
   assert.deepEqual(keys,[]);
   assert.equal((await fetch(url + 'host')).url,url + 'host');

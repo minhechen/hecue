@@ -11,6 +11,9 @@ export default {
     if (!match) return reject(404);
     if (url.protocol !== 'https:' && !['127.0.0.1','localhost','[::1]'].includes(url.hostname)) return reject(403);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return reject(426);
+    // Hecue opens sockets from Node, never from a web page. Avoid letting
+    // arbitrary sites silently consume a visitor's connection allowance.
+    if (request.headers.has('Origin')) return reject(403);
     const key = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (!(await env.CONNECT.limit({ key })).success) return reject(429);
     return env.ROOMS.getByName(match[1]).fetch(request);

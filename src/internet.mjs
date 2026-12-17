@@ -1,10 +1,9 @@
 import { Duplex } from 'node:stream';
 import { connect, createSecureContext, TLSSocket } from 'node:tls';
-import manifest from '../package.json' with { type:'json' };
 
 // Deployment is a choice of the operator, never of the person supplying a QR.
 // No request is made until the user chooses Internet pairing.
-export function bridgeOrigin(value = process.env.HECUE_BRIDGE ?? manifest.hecueBridge) {
+export function bridgeOrigin(value) {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -18,7 +17,7 @@ export function bridgeOrigin(value = process.env.HECUE_BRIDGE ?? manifest.hecueB
 // shape. Never use a QR-supplied server, arbitrary host, port or URL path.
 export function workerOrigin(value) {
   if (typeof value !== 'string' || value.length > 180) return null;
-  const match = /^(?:(?:wss|https):\/\/)?([a-z0-9][a-z0-9-]{0,62}\.[a-z0-9][a-z0-9-]{0,62}\.workers\.dev)\/?$/i.exec(value.trim());
+  const match = /^(?:(?:wss|https):\/\/)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev)\/?$/i.exec(value.trim());
   return match ? 'wss://' + match[1].toLowerCase() : null;
 }
 

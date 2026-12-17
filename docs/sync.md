@@ -14,11 +14,16 @@ Choose **Same network** on one computer. Hecue creates a code for a private IPv4
 
 ## Pair across networks
 
-Choose **Different networks** when both computers are online but on separate networks, or when you expect to switch Wi-Fi. Review the bridge name, then choose **Show a code**. For a build without a bundled bridge, paste your trusted [Hecue Worker's address](../bridge/README.md) on both computers. No port forwarding or inbound network access is required. No contact with the bridge occurs until you opt in.
+On the first computer, choose **Different networks**. Pick a bridge, review its address and choose **Show a code**. On the second computer, scan or enter that code and choose the same bridge before connecting.
 
-Both computers make outbound WebSocket connections. The bridge forwards a separate end-to-end TLS stream while both apps run. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. The Internet code starts with **W**. The other computer will ask you to review the bridge before connecting. Use the same service on both. A QR code cannot specify a server.
+- **Your own bridge** is recommended. [Deploy a Hecue Worker](../bridge/README.md#host-a-bridge) and paste its `workers.dev` hostname on both computers. You control the configuration and use your own account’s quota.
+- **Free Hecue bridge** is optional in builds that offer it. Select it on both computers to connect without entering an address. Its quota is shared. If exhausted, sync can pause until capacity returns.
 
-After pairing, changing networks does not change your device identity. Hecue waits for the other computer, reconnects and syncs missing messages and deletion markers. A silent network interruption can take around a minute to detect. If the connection stays offline, check both computers are online and can reach the same bridge. If you switch bridge providers, disconnect on both first. Use **Same network** or **Use a synced folder** if a bridge is unavailable.
+Both computers connect outbound. No router changes are needed. The bridge forwards an end-to-end TLS stream while both apps run. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. A QR code cannot specify a server. Always [verify both screens](#verify-the-connection).
+
+For a custom domain, launch both clients with `HECUE_BRIDGE=wss://bridge.example.org`, replacing the example with your own bridge origin. Omit paths, credentials, queries and fragments.
+
+After a network change, Hecue reconnects to the same bridge and syncs missing messages and deletions. A silent interruption can take about a minute to detect. Hecue never switches to a different bridge automatically. If the connection stays offline, check both computers can reach the selected bridge. To change bridges, disconnect on both computers and pair again. **Same network** and **Use a synced folder** work without a bridge.
 
 ## Verify the connection
 

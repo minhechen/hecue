@@ -136,7 +136,7 @@ export function createConnections({
   const errors = {
     invalid:'invalidCode',expired:'expired',network:'pairNetwork',unavailable:'pairNetwork',
     disconnected:'pairEnded',limit:'pairLimit',failed:'pairIssue',
-    bridge:'bridgeIssue',notFound:'wrongRoom',drive:'usingFolder',worker:'workerIssue',
+    bridge:'bridgeIssue',bridgeChanged:'bridgeChanged',notFound:'wrongRoom',drive:'usingFolder',worker:'workerIssue',
   };
   function progress(key) {
     const node = $('#pair-progress');
@@ -156,16 +156,18 @@ export function createConnections({
     const ready = linked(data);
     const step = ready ? view === 'forget' ? 'forget' : 'linked' :
       checking ? 'check' : hosting ? 'hosting' : data.state === 'connecting' ? '' : view || 'start';
-    const {bridge,drive,custom} = data.bridge !== undefined ? data : status().pair;
+    const {bridge,drive,custom,freeBridge} = data.bridge !== undefined ? data : status().pair;
     const online = !!bridge || custom;
     $('#internet-pair').hidden = !online || drive;
     $('#host-pair').hidden = $('#join-pair').hidden = drive;
     $('#pair-intro').textContent = t(drive ? 'usingFolder' : online ? 'onlineIntro' : 'pairIntro');
     $('#local-title').textContent = t(online ? 'localHost' : 'host');
     $('#local-hint').textContent = t(online ? 'localHostHint' : 'hostHint');
-    $('#internet-host-hint').textContent = t(custom ? 'privateHostHint' : 'internetHostHint');
-    $('#worker-field').hidden = !custom;
-    $('#bridge-name').parentElement.hidden = !bridge;
+    $('#internet-host-hint').textContent = t(freeBridge ? 'internetHostHint' : 'privateHostHint');
+    $('#bridge-choice').hidden = !custom;
+    $('#shared-option').hidden = !freeBridge;
+    $('#free-address').textContent = freeBridge || '';
+    $('#bridge-name').parentElement.hidden = custom || !bridge;
     $('#bridge-name').textContent = bridge || '';
     $('#use-internet').textContent = t(invitation ? 'joinNow' : 'host');
     if (step !== 'join') stopCamera();
@@ -182,6 +184,8 @@ export function createConnections({
     if (validQR && qr.getAttribute('src') !== data.qr) qr.src = data.qr;
     if (!validQR) qr.removeAttribute('src');
     $('#host-code').textContent = hosting ? data.code : '';
+    $('#host-bridge').hidden = !hosting || data.mode !== 'internet';
+    $('#host-bridge bdi').textContent = hosting ? bridge || '' : '';
     if (hosting) countdown(data);
     $('#verify-code').textContent = checking ? data.verification : '';
     $('#confirm-pair').hidden = data.state !== 'verify' || !/^\d{6}$/.test(data.verification);
@@ -189,6 +193,8 @@ export function createConnections({
       $('#peer-name').textContent = data.peer;
       $('#peer-state').textContent = t(data.state === 'offline' ? 'reconnect' : 'connected') + ' · ' + t(data.mode || 'direct');
       $('#link-hint').textContent = t(data.mode === 'internet' ? 'onlineLinked' : 'directHint');
+      $('#link-bridge').hidden = data.mode !== 'internet';
+      $('#link-bridge bdi').textContent = bridge || '—';
       $('.peer').dataset.state = data.state;
       $('#peer-time').textContent = fullTime(data.lastSync);
       $('#peer-sent').textContent = data.sent;
@@ -237,6 +243,11 @@ export function createConnections({
     try {
       const next = await request('pair/'+action,body);
       if (!pair.open) return;
+      // Keep the scanned invitation when correcting a mistyped hostname.
+      if (view === 'internet' && next.error === 'worker') {
+        showPair(next);
+        return;
+      }
       invitation = view = null;
       codeInput.value = '';
       showPair(next);
@@ -250,6 +261,7 @@ export function createConnections({
       changing = false;
       pair.setAttribute('aria-busy','false');
       for (const b of pair.querySelectorAll('input,button')) b.disabled = false;
+      if (view === 'internet' && current?.error === 'worker') $('#worker').focus();
       schedulePoll();
     }
   }
@@ -290,18 +302,25 @@ export function createConnections({
     ++revision;
     view = 'internet';
     invitation = code;
+    $('#bridge-own').checked = true;
+    $('#worker-field').hidden = false;
     showPair({state:'idle'});
-    $(status().pair.custom ? '#worker' : '#use-internet').focus();
+    $(status().pair.custom ? '#bridge-own' : '#use-internet').focus();
   }
+  $('#bridge-choice').onchange = () => {
+    $('#worker-field').hidden = !$('#bridge-own').checked;
+    reportError('#pair-error');
+  };
   $('#internet-pair').onclick = () => reviewInternet(null);
   $('#use-internet').onclick = () => {
-    const worker = $('#worker').value.trim();
-    if (status().pair.custom && !worker) {
+    const provider = status().pair.custom ? ($('#bridge-free').checked ? 'free' : 'own') : 'fixed';
+    const worker = provider === 'own' ? $('#worker').value.trim() : undefined;
+    if (provider === 'own' && !worker) {
       reportError('#pair-error',new Error(),'workerIssue');
       $('#worker').focus();
       return;
     }
-    changePair(invitation ? 'join' : 'host',{mode:'internet',code:invitation,worker});
+    changePair(invitation ? 'join' : 'host',{mode:'internet',code:invitation,provider,worker});
   };
   $('#join-pair').onclick = () => {
     clearTimeout(poll);

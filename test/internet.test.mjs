@@ -30,6 +30,7 @@ function network() {
   const connections = [], packets = [];
   class Client {
     constructor(url) {
+      this.origin = new URL(url).origin;
       this.room = url.split('/').at(-2);
       this.role = url.split('/').at(-1);
       this.readyState = 0;
@@ -39,7 +40,8 @@ function network() {
         if (this.readyState) return;
         this.readyState = 1;
         this.onopen();
-        const peer = connections.find(c => c.readyState === 1 && c.room === this.room && c.role !== this.role && !c.peer);
+        const peer = connections.find(c => c.readyState === 1 && c.origin === this.origin &&
+          c.room === this.room && c.role !== this.role && !c.peer);
         if (!peer) return;
         this.peer = peer;
         peer.peer = this;
@@ -76,13 +78,18 @@ async function until(ok, clients) {
 }
 
 function setup(t, overrides = {}) {
+  if (Object.hasOwn(overrides,'bridge') && overrides.bridge === undefined && process.env.HECUE_BRIDGE !== undefined) {
+    const previous = process.env.HECUE_BRIDGE;
+    delete process.env.HECUE_BRIDGE;
+    t.after(() => { process.env.HECUE_BRIDGE = previous; });
+  }
   const relay = network();
-  const db = [openStore(),openStore()];
+  const db = [openStore(':memory:'),openStore(':memory:')];
   const clients = [];
-  function start(i) {
+  function start(i, changes = {}) {
     clients[i]?.close();
     return clients[i] = createPairing(db[i], {
-      WebSocketClient:relay.Client, bridge:'wss://relay.example', retryMs:40, ...overrides,
+      WebSocketClient:relay.Client, bridge:'wss://relay.example', retryMs:40, ...overrides, ...changes,
     });
   }
   t.after(() => { clients.forEach(c => c.close()); db.forEach(d => d.close()); });
@@ -92,11 +99,11 @@ function setup(t, overrides = {}) {
 const mode = 'internet';
 const row = { session:'remote', role:'user', text:'private-rainforest-sample', nativeId:'one' };
 const opts = { source:'codex', project:'Book' };
-async function invite(a,b) {
-  await a.action('host',{ mode });
+async function invite(a,b, options = {}) {
+  await a.action('host',{ mode, ...options });
   await until(() => a.status().code, [a]);
   const { code } = a.status();
-  await b.action('join',{ code, mode });
+  await b.action('join',{ code, mode, ...options });
   await until(() => [a,b].every(c => c.status().state === 'verify'), [a,b]);
   const { verification } = a.status();
   assert.match(verification,/^\d{6}$/);
@@ -193,7 +200,8 @@ test('repeated drops reconnect, while a different relay or a different certifica
   b.close();
   a.close();
   const moved = createPairing(left,{ bridge:'wss://unexpected.example',WebSocketClient:Client });
-  assert.equal(moved.status().error,'bridge');
+  assert.equal(moved.status().error,'bridgeChanged');
+  assert.equal(moved.status().bridge,'relay.example');
   assert.equal(connections.at(-1).readyState,3);
   moved.close();
 
@@ -233,18 +241,75 @@ test('desktop folder enrollment and computer pairing exclude each other even acr
   assert.equal(left.replaceSetting(drive,'null','enabled',pair),false);
 });
 
+const freeBridge = 'wss://shared.example.workers.dev';
+const choice = {bridge:undefined,freeBridge};
+
+test('a bundled service waits for explicit selection and cannot override an operator', async t => {
+  const {a,b,connections,start} = setup(t,choice);
+  assert.equal(a.status().custom,true);
+  assert.equal(a.status().freeBridge,'shared.example.workers.dev');
+  assert.equal(a.status().bridge,null);
+  for (const options of [{}, {worker:freeBridge}, {provider:'own',worker:'HTTPS://SHARED.example.workers.dev/'},
+    {provider:'fixed'}, {provider:'other'}, {provider:'free',worker:'my.test.workers.dev'}]) {
+    assert.ok((await a.action('host',{mode,...options})).error);
+    assert.ok((await b.action('join',{mode,code:internetCode(),...options})).error);
+  }
+  for (const changes of [{freeBridge:null}, {freeBridge:'wss://example.org'}, {bridge:null}, {bridge:'wss://fixed.example'}]) {
+    const client = start(0,changes);
+    assert.equal(client.status().freeBridge,null);
+    assert.equal((await client.action('host',{mode,provider:'free'})).error,'bridge');
+  }
+  assert.equal(connections.length,0);
+});
+
+test('shared pairing pins its origin and never follows a changed or removed service', async t => {
+  const {a,b,clients,db,connections,start} = setup(t,choice);
+  const answer = await invite(a,b,{provider:'free'});
+  db[0].add([row],opts);
+  await a.action('confirm',answer);
+  assert.equal(db[1].status().messages,0);
+  await b.action('confirm',answer);
+  await until(() => clients.every(c => c.status().lastSync) && db[1].status().messages === 1, clients);
+  for (const store of db) assert.equal(JSON.parse(store.setting('directPairV1')).provider,'free');
+  a.close(); b.close();
+  start(0); start(1);
+  await until(() => clients.every(c => c.status().state === 'connected'),clients);
+  assert.ok(connections.every(c => c.origin === freeBridge));
+  clients.forEach(c => c.close());
+  const count = connections.length;
+  for (const changes of [{freeBridge:null}, {freeBridge:'wss://new.test.workers.dev'}, {bridge:'wss://other.example'}]) {
+    const state = start(0,changes).status();
+    assert.equal(state.error,'bridgeChanged');
+    assert.equal(state.bridge,'shared.example.workers.dev');
+  }
+  assert.equal(connections.length,count);
+});
+
+test('a private invitation cannot silently connect through the shared service', async t => {
+  const {a,b,connections,clients} = setup(t,choice);
+  await a.action('host',{mode,worker:'my.test.workers.dev'});
+  await until(() => a.status().code,clients);
+  await b.action('join',{mode,code:a.status().code,provider:'free'});
+  await until(() => connections[1]?.readyState === 1,clients);
+  assert.equal(a.status().state,'hosting');
+  assert.equal(b.status().state,'connecting');
+  connections[0].close();
+  await until(() => a.status().error === 'bridge',clients);
+  assert.equal(connections.length,2);
+  assert.ok(connections.every(c => !c.peer));
+});
+
 test('private bridge addresses can only name a Workers deployment and persist after mutual consent', async t => {
   const worker = 'hecue-bridge.my-account.workers.dev';
   for (const input of [worker,'https://' + worker + '/', 'wss://' + worker]) {
     assert.equal(workerOrigin(input), 'wss://' + worker);
   }
   for (const bad of ['ws://' + worker, worker + ':9000', 'user@' + worker, '127.0.0.1',worker + '/x',
-    'https://example.org',worker + '.example.org',worker+'?x=1','a.b.workers.dev#bad',null]) {
+    'https://example.org',worker + '.example.org',worker+'?x=1','a.b.workers.dev#bad','bad-.b.workers.dev',
+    'a.-bad.workers.dev','a.b-.workers.dev','a'.repeat(64)+'.b.workers.dev',null]) {
     assert.equal(workerOrigin(bad),null);
   }
-  if (process.env.HECUE_BRIDGE !== undefined) return;
-  const {a,b,connections,clients,db,start} = setup(t,{bridge:undefined});
-  if (!a.status().custom) return; // A bundled origin disables user overrides.
+  const {a,b,connections,clients,db,start} = setup(t,choice);
   assert.equal((await a.action('host',{mode,worker:'https://127.0.0.1'})).error,'worker');
   assert.equal(connections.length,0);
   await a.action('host',{mode,worker});
@@ -258,7 +323,10 @@ test('private bridge addresses can only name a Workers deployment and persist af
   await until(() => a.status().lastSync && b.status().lastSync,clients);
   a.close();
   b.close();
-  start(0); start(1);
+  start(0,{freeBridge:null}); start(1,{freeBridge:'wss://new.test.workers.dev'});
   await until(() => clients.every(c => c.status().state === 'connected'),clients);
   assert.equal(clients[0].status().bridge,worker);
+  connections.at(-1).close();
+  await until(() => connections.length >= 6 && clients.every(c => c.status().state === 'connected'),clients);
+  assert.ok(connections.every(c => c.origin === 'wss://' + worker));
 });

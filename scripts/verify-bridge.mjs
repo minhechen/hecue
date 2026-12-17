@@ -1,4 +1,5 @@
-// Deliberately opt-in. No local Hecue archive, user messages or OS settings.
+// Run explicitly from the complete Hecue project, outside the standalone
+// Cloudflare template. No local Hecue archive, user messages or OS settings.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../src/store.mjs';

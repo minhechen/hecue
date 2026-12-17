@@ -23,6 +23,7 @@ const guides = new Set([
   'https://github.com/minhechen/hecue',
   'https://github.com/minhechen/hecue/blob/main/docs/capture.md',
   'https://github.com/minhechen/hecue/blob/main/docs/sync.md',
+  'https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge',
 ]);
 let main, demo, server, store, timer, tray, drive;
 let requested = false;

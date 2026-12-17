@@ -13,8 +13,10 @@ Read the signing status on the release page. Gatekeeper or SmartScreen may warn 
 ## First use
 
 1. Open Hecue on both computers. On the first, preview a recent conversation and approve the import.
-2. Choose **Connect a computer**. On a trusted local network, display a pairing code. When internet pairing is available, choose **Different networks** to connect through the encrypted bridge.
-3. On the other computer, choose **Scan or enter a code**. Scan the QR, choose a screenshot or type the code. Confirm on both computers only if the verification digits match. Search for the conversation on the second computer.
+2. Choose **Connect a computer**. Select **Same network** on a trusted LAN or **Different networks** to choose a bridge, then display a code.
+3. On the other computer, choose **Scan or enter a code**. Scan the QR, choose a screenshot or type the code. Select the same bridge if prompted. Confirm on both computers only if all six digits match. Search for the conversation on the second computer.
+
+Across networks, we recommend **Your own bridge**. Paste the hostname of [your Hecue Worker](../bridge/README.md#host-a-bridge) on both computers. If offered, **Free Hecue bridge** lets you skip address entry and uses a shared quota. Hecue never changes bridges automatically.
 
 Pairing shares both archives and deletions. Keep both apps running for live sync. Internet pairing lets the bridge see IP addresses, connection times and traffic sizes. Conversation contents are encrypted end to end.
 
@@ -33,7 +35,7 @@ Enable **Start Hecue at login** on each computer under **Sync** or **Paired comp
 
 The desktop app uses the same archive as the CLI at `~/.hecue/history.sqlite` (or under `HECUE_HOME` if set). Keep that directory private. It can contain conversation text and the identity used to reconnect to the paired device. Login startup is unavailable with a custom `HECUE_HOME`.
 
-Each launch serves the dashboard on a random port on `127.0.0.1`. The renderer runs in a sandbox with a memory-only browser session. It can request video for QR scanning. The app denies microphone access. Documentation and project links open fixed GitHub pages in your system browser.
+Each launch serves the dashboard on a random port on `127.0.0.1`. The renderer runs in a sandbox with a memory-only browser session. It can request video for QR scanning. The app denies microphone access. The app opens approved GitHub guides and the Cloudflare deployment link in your system browser.
 
 ## Build and test
 

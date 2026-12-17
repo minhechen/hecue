@@ -170,17 +170,35 @@
     </div>
     <div id="pair-internet" hidden>
       <p data-text="onlineHelp"></p>
-      <p class="hint" data-text="onlinePrivacy"></p>
       <div class="pair-device"><span data-icon="globe"></span><span data-text="via"></span><strong id="bridge-name" dir="ltr"></strong></div>
-      <label id="worker-field" class="field" hidden>
-        <span data-text="workerLabel"></span>
-        <input id="worker" dir="ltr" placeholder="hecue-bridge.example.workers.dev" maxlength="180" autocomplete="off" spellcheck="false">
-        <small class="hint" data-text="workerHelp"></small>
-      </label>
+      <fieldset id="bridge-choice" hidden>
+        <legend data-text="via"></legend>
+        <div class="bridge-option">
+          <label>
+            <input type="radio" id="bridge-own" name="bridge" value="own" autocomplete="off" checked>
+            <strong data-text="ownBridge"></strong><span class="bridge-tag" data-text="recommended"></span>
+            <small class="hint" data-text="ownHelp"></small>
+          </label>
+          <div id="worker-field">
+            <input id="worker" data-label="workerLabel" dir="ltr" placeholder="hecue-bridge.example.workers.dev" maxlength="180" autocomplete="off" spellcheck="false">
+            <a class="guide" id="deploy-bridge" href="https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge" target="_blank" rel="noreferrer" data-text="deployBridge"></a>
+          </div>
+        </div>
+        <div id="shared-option" class="bridge-option" hidden>
+          <label>
+            <input type="radio" id="bridge-free" name="bridge" value="free" autocomplete="off">
+            <strong data-text="freeBridge"></strong>
+            <small class="hint" data-text="freeHelp"></small>
+            <small class="hint" id="free-address" dir="ltr"></small>
+          </label>
+        </div>
+      </fieldset>
+      <p class="hint" data-text="onlinePrivacy"></p>
       <button class="primary" id="use-internet" data-text="host"></button>
     </div>
     <div id="pair-hosting" hidden>
       <p data-text="hostGuide"></p>
+      <div class="flow-row hint" id="host-bridge" hidden><span data-text="via"></span><bdi dir="ltr"></bdi></div>
       <img id="pair-qr" data-label="pairQR" alt="" width="192" height="192">
       <div class="pair-code">
         <code id="host-code" dir="ltr"></code>
@@ -216,6 +234,7 @@
         <small id="peer-state"></small>
       </div>
       <p class="hint" id="link-hint" data-text="directHint"></p>
+      <div class="flow-row hint" id="link-bridge" hidden><span data-text="via"></span><bdi dir="ltr"></bdi></div>
       <div class="flow-row hint"><span data-text="lastRound"></span><span id="peer-time"></span></div>
       <div class="flow-row hint"><span data-text="sent"></span><span id="peer-sent"></span></div>
       <div class="flow-row hint"><span data-text="received"></span><span id="peer-received"></span></div>

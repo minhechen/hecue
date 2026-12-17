@@ -1,5 +1,6 @@
 import { connect, createServer } from 'node:tls';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
+import manifest from '../package.json' with { type:'json' };
 import { createIdentity } from './pair-identity.mjs';
 import { internetCode, localAddress, makeCode, privateAddress, qrImage, readCode, readInternetCode } from './pair-code.mjs';
 import { bridgeOrigin, joinBridge, workerOrigin } from './internet.mjs';
@@ -59,10 +60,14 @@ function frames(socket, allowed, handle, fail) {
 }
 
 export function createPairing(store, {
-  address, lifetime = inviteLifetime, retryMs = 3500, heartbeatMs = 15000, bridge, WebSocketClient,
+  address, lifetime = inviteLifetime, retryMs = 3500, heartbeatMs, bridge = process.env.HECUE_BRIDGE,
+  freeBridge = manifest.hecueBridge, WebSocketClient,
 } = {}) {
+  // A process override pins the operator's origin, including a deliberate
+  // null to disable Internet pairing. A bundled service is only an option.
+  const custom = bridge === undefined;
   const configured = bridgeOrigin(bridge);
-  const custom = bridge === undefined && process.env.HECUE_BRIDGE === undefined && !configured;
+  const shared = custom && workerOrigin(freeBridge);
   let origin = configured;
   const drive = () => ![undefined,'null'].includes(store.setting(driveKey));
   // Only an explicit local test fixture may request a loopback invitation.
@@ -99,9 +104,11 @@ export function createPairing(store, {
   function status(image = true) {
     reconcile();
     const hosting = state === 'hosting';
+    const selected = saved?.room ? bridgeOrigin(saved.origin) : origin;
     return {
       state, error, role:session?.role || null, peer:saved?.peer || null, ...stats,
-      bridge:origin ? new URL(origin).host : null, custom, mode:session?.room ? 'internet' : 'direct', drive:drive(),
+      bridge:selected ? new URL(selected).host : null, custom, mode:session?.room ? 'internet' : 'direct', drive:drive(),
+      freeBridge:shared ? new URL(shared).host : null,
       ...(hosting ? { code:session.code, ...(image ? { qr:session.qr } : {}) } : {}),
       ...(session?.expiresAt && !saved ? { expiresAt:new Date(session.expiresAt).toISOString() } : {}),
       ...(['verify','waiting'].includes(state) ? { verification:current.verification } : {}),
@@ -136,7 +143,14 @@ export function createPairing(store, {
     state = 'offline';
     if (session?.role === 'host' && server?.listening) return;
     clearTimeout(retry);
-    const delay = session?.room ? Math.min(60000, retryMs * 2 ** Math.min(failures++, 5)) : retryMs;
+    // Keep brief network changes quick. During a prolonged shared outage,
+    // stagger retries so a fleet of clients doesn't exhaust the next quota.
+    let delay = retryMs;
+    if (session?.room) {
+      const free = session.provider === 'free';
+      delay = Math.min(free ? 300000 : 60000, retryMs * 2 ** Math.min(failures++, 8));
+      if (free && failures > 2) delay *= 0.75 + Math.random() * 0.25;
+    }
     retry = setTimeout(resume, delay).unref();
   }
   function checkExpiry() {
@@ -254,7 +268,7 @@ export function createPairing(store, {
           // Reconnection uses a fresh, private rendezvous derived inside the
           // verified TLS session. The original QR cannot locate this pair again.
           const endpoint = session.room
-            ? { origin, room:socket.exportKeyingMaterial(32, 'EXPORTER-Hecue-resume-v1', Buffer.alloc(0)).toString('hex') }
+            ? { origin, provider:session.provider, room:socket.exportKeyingMaterial(32, 'EXPORTER-Hecue-resume-v1', Buffer.alloc(0)).toString('hex') }
             : { address, port };
           persist({ ...endpoint, identity, role, fingerprint, peer:msg.device });
         }
@@ -268,11 +282,13 @@ export function createPairing(store, {
         // activity separately so a silently broken route cannot look healthy.
         let lastRead = Date.now();
         socket.on('data', () => { lastRead = Date.now(); });
-        socket.setTimeout(3 * heartbeatMs);
+        const interval = heartbeatMs ?? (session.provider === 'free' ? 30000 : 15000);
+        const grace = interval * (session.provider === 'free' ? 2 : 3);
+        socket.setTimeout(grace);
         link.heartbeat = setInterval(() => {
-          if (Date.now() - lastRead >= 3 * heartbeatMs) return fail();
+          if (Date.now() - lastRead >= grace) return fail();
           try { send({ type:'ping' }); } catch (err) { fail(err); }
-        }, heartbeatMs).unref();
+        }, interval).unref();
         link.direct = startDirect(store,send, result => {
           stats = result;
           store.set('directReceipt', JSON.stringify({fingerprint,lastSync:result.lastSync}));
@@ -292,7 +308,7 @@ export function createPairing(store, {
   function rendezvous() {
     if (!origin || !validHash(session.room) || (saved && saved.origin !== origin)) {
       if (!saved) abort('bridge');
-      else error = 'bridge';
+      else error = 'bridgeChanged';
       return;
     }
     const epoch = generation;
@@ -334,10 +350,19 @@ export function createPairing(store, {
     } catch { ended(); }
   }
 
-  function startInternet(role, code, worker) {
-    if (custom && !workerOrigin(worker)) return abort('worker');
-    begin({ role, code, room:hash('hecue/invite/v1/' + code) });
-    if (custom) origin = workerOrigin(worker);
+  function startInternet(role, code, { provider = custom ? 'own' : 'fixed', worker }) {
+    let endpoint;
+    if (custom && provider === 'own') {
+      endpoint = workerOrigin(worker);
+      if (!endpoint || endpoint === shared) return abort('worker');
+    } else if (custom && provider === 'free' && !worker) {
+      endpoint = shared;
+    } else if (!custom && provider === 'fixed' && !worker) {
+      endpoint = configured;
+    }
+    if (!endpoint) return abort('bridge');
+    begin({ role, code, provider, room:hash('hecue/invite/v1/' + code) });
+    origin = endpoint;
     rendezvous();
   }
 
@@ -407,7 +432,7 @@ export function createPairing(store, {
     session = saved;
     state = 'offline';
     if (saved.room) {
-      if (custom) origin = workerOrigin(saved.origin);
+      if (custom) origin = saved.provider === 'free' ? shared : workerOrigin(saved.origin);
       return rendezvous();
     }
     if (!(loopback ? saved.address === address : privateAddress(saved.address)) ||
@@ -437,11 +462,11 @@ export function createPairing(store, {
       } else {
         check(state === 'idle' || state === 'error');
         if (path === 'host' && body.mode === 'internet') {
-          startInternet('host',internetCode(),body.worker);
+          startInternet('host',internetCode(),body);
         } else if (path === 'join' && body.mode === 'internet') {
           const code = readInternetCode(body.code);
           if (!code) return abort('invalid');
-          startInternet('join',code,body.worker);
+          startInternet('join',code,body);
         } else if (body.mode && body.mode !== 'direct') {
           return abort('invalid');
         } else if (path === 'host') {
