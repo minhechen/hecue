@@ -146,7 +146,7 @@ export async function check(win, store, home, startup, reopen) {
     mark('background sync');
     if (!startup(true).enabled) throw new Error('Failed to enable mock login');
     win.destroy();
-    other.add([{ session: 'test', text: 'Background message', role: 'user', nativeId: 'mock' }],
+    other.add([{ session: 'test', text: 'Background message · 灯塔', role: 'user', nativeId: 'mock' }],
       { source: 'codex', project: 'Smoke' });
     await until(() => store.sessions({ q: 'background' }).total === 1);
     mark('reopen');

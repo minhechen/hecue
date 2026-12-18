@@ -24,22 +24,36 @@ export function hookFile(source, home, env = {}) {
 }
 
 export function entryFor(source, exe, platform = process.platform) {
+  check(sources.includes(source));
   check(!/[\x00-\x1f\x7f]/.test(exe) && !exe.includes('/AppTranslocation/'),'move');
-  let quoted;
+  const arg = '--hecue-restore=' + source;
+  let command;
   if (platform === 'win32') {
     check(!/["%!`$&|<>^]/.test(exe),'move');
     // Windows Electron otherwise redirects inherited pipes to the parent
     // console. Set this only for the command shell that invokes the hook.
-    quoted = source === 'codex'
-      ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '"'
-      : "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; Start-Process -NoNewWindow -Wait -FilePath '" +
-        exe.replaceAll("'","''") + "' -ArgumentList";
+    // PowerShell treats GUI programs as asynchronous. Pipe the event
+    // directly to the child and return one UTF-8 JSON line, without
+    // converting messages through the console's legacy code page or
+    // waiting for unrelated Chromium subprocesses.
+    command = source === 'codex'
+      ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '" ' + arg
+      : [
+        "$env:ELECTRON_NO_ATTACH_CONSOLE='1'",
+        '$p=[Diagnostics.Process]::new()', '$s=$p.StartInfo',
+        "$s.FileName='" + exe.replaceAll("'","''") + "'", "$s.Arguments='" + arg + "'",
+        '$s.UseShellExecute=$false', '$s.CreateNoWindow=$true',
+        '$s.RedirectStandardInput=$true', '$s.RedirectStandardOutput=$true',
+        '$s.StandardOutputEncoding=[Text.Encoding]::UTF8', '[void]$p.Start()',
+        '[Console]::OpenStandardInput().CopyTo($p.StandardInput.BaseStream)',
+        '$p.StandardInput.BaseStream.Close()',
+        '$bytes=[Text.Encoding]::UTF8.GetBytes($p.StandardOutput.ReadLine())',
+        '[Console]::OpenStandardOutput().Write($bytes,0,$bytes.Length)', '$p.Dispose()',
+      ].join('; ');
   } else {
-    quoted = "'" + exe.replaceAll("'", "'\\''") + "'";
+    command = "'" + exe.replaceAll("'", "'\\''") + "' " + arg;
   }
-  const powershell = platform === 'win32' && source !== 'codex';
-  const arg = '--hecue-restore=' + source;
-  const {config} = restoreConfig(source,quoted + ' ' + (powershell ? "'" + arg + "'" : arg));
+  const {config} = restoreConfig(source,command);
   const [entry] = Object.values(config.hooks)[0];
   if (platform === 'win32' && source === 'claude') entry.hooks[0].shell = 'powershell';
   return entry;

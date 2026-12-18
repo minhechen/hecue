@@ -48,7 +48,7 @@ try {
     });
     let value;
     try { value = JSON.parse(hook.stdout); } catch {}
-    if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message')) {
+    if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message · 灯塔')) {
       const failure = hook.error?.code || (hook.status !== 0 ? 'exit ' + hook.status :
         !hook.stdout ? 'no output' : !value ? 'invalid JSON' : value.smoke || 'no context');
       if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure);

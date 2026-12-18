@@ -118,17 +118,27 @@ test('both people must verify before any data travels, then messages, deletions 
   assert.equal(host.status().state,'idle');
 });
 
-test('expired and cancelled invitations lose all authority',async t => {
-  const { a,b,stores }=pair(t, {lifetime:1500});
+test('cancelling a verified invitation revokes it on both devices',async t => {
+  const { a,b,stores }=pair(t);
   const answer=await initiate(a,b);
   await a.action('cancel',{});
   await assert.rejects(a.action('confirm',answer));
   await until(()=>b.status().state==='error');
+  assert.equal(stores[1].setting('directPairV1'),undefined);
+  await assert.rejects(b.action('confirm',answer));
   assert.equal(stores[0].setting('directPairV1'),undefined);
   assert.equal((await a.action('join',{code:'invalid'})).error,'invalid');
-  await a.action('host',{});
+});
+
+test('an expired invitation cannot authorize a connection',async t => {
+  // Expiration should never race the TLS handshake in the cancellation test.
+  const { a,stores }=pair(t,{lifetime:1500});
+  const invite = await a.action('host',{});
+  assert.equal(invite.state,'hosting');
   await until(()=>a.status().error==='expired');
   assert.equal(a.status().code,undefined);
+  await assert.rejects(a.action('confirm',{verification:'000000'}));
+  assert.equal(stores[0].setting('directPairV1'),undefined);
 });
 
 test('forgetting a peer in a second local window revokes the first window too', async t => {
