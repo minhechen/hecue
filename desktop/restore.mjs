@@ -32,13 +32,11 @@ export function entryFor(source, exe, platform = process.platform) {
     check(!/["%!`$&|<>^]/.test(exe),'move');
     // Windows Electron otherwise redirects inherited pipes to the parent
     // console. Set this only for the command shell that invokes the hook.
-    // PowerShell starts GUI apps asynchronously. Run the same command
-    // under cmd.exe, whose console process waits for the app. Pass the
-    // quoted path through verbatim and keep UTF-8 on the outer pipe.
-    const native = 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '" ' + arg;
-    command = source === 'codex' ? native :
-      "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " +
-      "& ([Environment]::SystemDirectory + '\\cmd.exe') --% /d /s /c " + '"' + native + '"';
+    // PowerShell starts GUI apps asynchronously. Inherit the hook
+    // handles but wait only for Hecue, not its crash reporting process.
+    command = source === 'codex' ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '" ' + arg :
+      "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; $app=Start-Process -PassThru -NoNewWindow -FilePath '" +
+      exe.replaceAll("'","''") + "' -ArgumentList '" + arg + "'; $app.WaitForExit()";
   } else {
     command = "'" + exe.replaceAll("'", "'\\''") + "' " + arg;
   }

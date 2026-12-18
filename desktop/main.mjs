@@ -3,7 +3,7 @@ import {
 } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStore, openRestoreReader } from '../src/store.mjs';
@@ -217,11 +217,23 @@ async function restoreOnStart() {
   }
   finally { reader?.close(); }
   if (smoke && !output) output = {smoke:stage};
-  process.stdout.write(JSON.stringify(output || {}) + '\n',() => app.exit(0));
+  const line = Buffer.from(JSON.stringify(output || {}) + '\n');
+  if (process.platform === 'win32') {
+    // PowerShell can supply non-overlapped handles for both directions.
+    // Flush the complete UTF-8 response before this GUI process exits.
+    for (let offset = 0; offset < line.length;) {
+      const written = writeSync(1,line,offset,line.length-offset);
+      if (!written) break;
+      offset += written;
+    }
+    app.exit(0);
+  } else {
+    process.stdout.write(line,() => app.exit(0));
+  }
 }
 
 if (restoreFlag) {
-  restoreOnStart().catch(() => app.exit(0));
+  restoreOnStart().catch(() => app.exit(smoke ? 2 : 0));
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

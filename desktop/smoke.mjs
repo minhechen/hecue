@@ -46,10 +46,13 @@ try {
     const powershell = entry.shell === 'powershell';
     const shell = !win ? '/bin/sh' : powershell ? join(system,'WindowsPowerShell','v1.0','powershell.exe') : join(system,'cmd.exe');
     const args = !win ? ['-c',cmd] : powershell ? ['-NoProfile','-NonInteractive','-Command',cmd] : ['/d','/s','/c','"'+cmd+'"'];
-    const hook = spawnSync(shell,args,{
+    const options = {
       env:{...env,HECUE_HOME:join(cwd,'.hecue')},cwd,windowsHide:true,windowsVerbatimArguments:win && !powershell,
       stdio:'pipe', input:JSON.stringify(event), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
-    });
+    };
+    const launches = () => readdirSync(home).filter(name => name.startsWith('hecue-isolated-')).length;
+    const before = launches();
+    const hook = spawnSync(shell,args,options);
     let value;
     try { value = JSON.parse(hook.stdout); } catch {}
     if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message · 灯塔')) {
@@ -58,7 +61,21 @@ try {
         (value.hookSpecificOutput ? 'incorrect text' : 'no context'));
       const detail = hook.stderr?.match(/FullyQualifiedErrorId\s*:\s*([a-zA-Z0-9.]+)/)?.[1] ||
         (hook.stderr ? 'stderr present' : 'no stderr');
-      if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure + ' · ' + detail);
+      if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure + ' · ' + detail + ' · launches ' + (launches()-before));
+      if (powershell && process.env.GITHUB_ACTIONS) {
+        // Separate shell startup and standard stream problems from a
+        // missing rule. Report only counts, never the input or output.
+        const input = ['--hecue-restore=claude','--hecue-smoke'];
+        const direct = spawnSync(executable,input,{...options,env:{...options.env,ELECTRON_NO_ATTACH_CONSOLE:'1'}});
+        const probe = script => spawnSync(shell,[...args.slice(0,-1),script],options);
+        const ps = probe("[Console]::Write('test'); [Console]::Write([Console]::In.ReadToEnd())");
+        const piped = probe("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $env:ELECTRON_NO_ATTACH_CONSOLE='1'; & '" +
+          executable.replaceAll("'","''") + "' " + input.join(' ') + " | Out-String");
+        const start = probe("$ErrorActionPreference='Stop'; [Console]::Error.Write('a'); " + cmd + "; [Console]::Error.Write('b')");
+        const summary = r => [r.error?.code ?? r.status,r.stdout?.length,r.stderr?.length,
+          r.stdout?.includes('灯塔') ? 'utf8' : r.stdout?.includes('Background') ? 'ascii' : 'none'].join('/');
+        console.error('::notice::Hook checks direct, console, pipeline, process · ' + [direct,ps,piped,start].map(summary).join(' · '));
+      }
       throw new Error('Desktop restore hook failed');
     }
   }
