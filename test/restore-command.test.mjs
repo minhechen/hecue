@@ -106,3 +106,18 @@ test('restore fails quietly on invalid labels and untrusted stdin without exposi
     assert.doesNotMatch(result.stderr,/private|local note|remote note|unrelated note|项目/);
   }
 });
+
+test('the desktop pipe reader accepts UTF-8 events and enforces the same input bound', t => {
+  const {home} = profile(t);
+  const path = new URL('../src/restore-command.mjs',import.meta.url).href;
+  const call = input => spawnSync(process.execPath, ['--input-type=module','-e',
+    'import {readHookFd} from '+JSON.stringify(path)+';console.log(JSON.stringify(readHookFd(0)))'], {
+    cwd:home,encoding:'utf8',input,windowsHide:true,timeout:5000,
+  });
+  const event = {...startup,cwd:'一个目录'};
+  const ok = call(JSON.stringify(event));
+  assert.equal(ok.status,0,ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout),event);
+  const large = call(' '.repeat(1024*1024) + '{}');
+  assert.match(large.stderr,/Too much input/);
+});

@@ -50,7 +50,7 @@ try {
     try { value = JSON.parse(hook.stdout); } catch {}
     if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message')) {
       const failure = hook.error?.code || (hook.status !== 0 ? 'exit ' + hook.status :
-        !hook.stdout ? 'no output' : !value ? 'invalid JSON' : 'no context');
+        !hook.stdout ? 'no output' : !value ? 'invalid JSON' : value.smoke || 'no context');
       if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure);
       throw new Error('Desktop restore hook failed');
     }

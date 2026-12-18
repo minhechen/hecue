@@ -7,7 +7,7 @@ import { mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStore, openRestoreReader } from '../src/store.mjs';
-import { readHook } from '../src/restore-command.mjs';
+import { readHook, readHookFd } from '../src/restore-command.mjs';
 import { attachRestore, sessionResponse } from './restore.mjs';
 import { createDashboard } from '../src/server.mjs';
 import { attachStartup, loginSettings } from './login.mjs';
@@ -199,15 +199,24 @@ function fail() {
 async function restoreOnStart() {
   if (mac) app.setActivationPolicy('prohibited');
   let reader, output;
+  let stage = 'input';
   try {
-    const payload = await readHook();
+    const payload = process.platform === 'win32' ? readHookFd(0) : await readHook();
+    stage = 'profile';
     if (!process.env.HECUE_HOME || smoke) {
       const root = smoke ? process.env.HECUE_HOME : join(home,'.hecue');
+      stage = 'open';
       reader = openRestoreReader(join(root,'history.sqlite'));
+      stage = 'selection';
       output = sessionResponse(reader,restoreFlag.slice('--hecue-restore='.length),payload);
     }
-  } catch { /* Never echo invalid input, errors or local paths into a chat. */ }
+  } catch (error) {
+    // Report only the phase and machine-readable code to the isolated
+    // smoke harness. A normal hook never prints input or diagnostics.
+    if (smoke && /^[A-Z_]{1,50}$/.test(error.code)) stage += '-' + error.code;
+  }
   finally { reader?.close(); }
+  if (smoke && !output) output = {smoke:stage};
   process.stdout.write(JSON.stringify(output || {}) + '\n',() => app.exit(0));
 }
 
