@@ -41,60 +41,35 @@ try {
   const event = {hook_event_name:'SessionStart',source:'startup',session_id:'new-chat',cwd};
   // Run the commands actually written into the disposable settings, with
   // the smoke switch to keep all app state inside this temporary profile.
-  for (const client of ['codex','claude']) {
+  for (const client of ['codex','claude','cursor']) {
     const file = join(cwd,'.'+client,client === 'claude' ? 'settings.json' : 'hooks.json');
-    const entry = JSON.parse(readFileSync(file,'utf8')).hooks.SessionStart[0].hooks[0];
-    const cmd = entry.command.replace('--hecue-restore=' + client,'--hecue-restore=' + client + ' --hecue-smoke');
+    const {hooks} = JSON.parse(readFileSync(file,'utf8'));
+    const cursor = client === 'cursor';
+    const entry = cursor ? hooks.sessionStart[0] : hooks.SessionStart[0].hooks[0];
+    const payload = cursor ? {hook_event_name:'sessionStart',conversation_id:'fresh',workspace_roots:[cwd]} : event;
+    const cmd = entry.command + ' --hecue-smoke';
     const win = platform === 'win32';
     const system = win && join(env.SystemRoot,'System32');
-    const powershell = entry.shell === 'powershell';
+    const powershell = win && client !== 'codex';
     const shell = !win ? '/bin/sh' : powershell ? join(system,'WindowsPowerShell','v1.0','powershell.exe') : join(system,'cmd.exe');
     const args = !win ? ['-c',cmd] : powershell ? ['-NoProfile','-NonInteractive','-Command',cmd] : ['/d','/s','/c','"'+cmd+'"'];
     const options = {
       env:{...env,HECUE_HOME:join(cwd,'.hecue')},cwd,windowsHide:true,windowsVerbatimArguments:win && !powershell,
-      stdio:'pipe', input:JSON.stringify(event), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
+      stdio:'pipe', input:JSON.stringify(payload), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
     };
     const launches = () => readdirSync(home).filter(name => name.startsWith('hecue-isolated-')).length;
     const before = launches();
     const hook = spawnSync(shell,args,options);
     let value;
     try { value = JSON.parse(hook.stdout); } catch {}
-    if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message · 灯塔')) {
+    const text = cursor ? value?.additional_context : value?.hookSpecificOutput?.additionalContext;
+    if (hook.status !== 0 || !text?.includes('Background message · 灯塔')) {
       const failure = hook.error?.code || (hook.status !== 0 ? 'exit ' + hook.status :
         !hook.stdout ? 'no output' : !value ? 'invalid JSON' : value.smoke ||
-        (value.hookSpecificOutput ? 'incorrect text' : 'no context'));
+        (text ? 'incorrect text' : 'no context'));
       const detail = hook.stderr?.match(/FullyQualifiedErrorId\s*:\s*([a-zA-Z0-9.]+)/)?.[1] ||
         (hook.stderr ? 'stderr present' : 'no stderr');
       if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure + ' · ' + detail + ' · launches ' + (launches()-before));
-      if (powershell && process.env.GITHUB_ACTIONS) {
-        // Separate shell startup and standard stream problems from a
-        // missing rule. Report only counts, never the input or output.
-        const input = ['--hecue-restore=claude','--hecue-smoke'];
-        const direct = spawnSync(executable,input,{...options,env:{...options.env,ELECTRON_NO_ATTACH_CONSOLE:'1'}});
-        const probe = (script,opts=options) => {
-          const count = launches();
-          const r = spawnSync(shell,[...args.slice(0,-1),script],opts);
-          r.started = launches()-count;
-          return r;
-        };
-        const ps = probe("[Console]::Write('test'); [Console]::Write([Console]::In.ReadToEnd())");
-        const piped = probe("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $env:ELECTRON_NO_ATTACH_CONSOLE='1'; & '" +
-          executable.replaceAll("'","''") + "' " + input.join(' ') + " | Out-String");
-        const trace = "$ErrorActionPreference='Stop'; [Console]::Error.Write('a'); " + cmd.replace('$app.WaitForExit()',
-          "[Console]::Error.Write('b'); $app.WaitForExit(); [Console]::Error.Write('c'); exit $app.ExitCode");
-        const start = probe(trace,{...options,timeout:15000});
-        const node = probe("& '" + process.execPath.replaceAll("'","''") + "' --version");
-        const cmdfile = join(cwd,'fixture.cmd');
-        const {writeFileSync} = await import('node:fs');
-        writeFileSync(cmdfile,'@echo off\r\nset "ELECTRON_NO_ATTACH_CONSOLE=1"\r\n"'+executable+'" '+input.join(' ')+'\r\n');
-        const batch = probe("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & '" + cmdfile.replaceAll("'","''") + "'");
-        const read = probe("$event=[Console]::In.ReadToEnd(); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $env:ELECTRON_NO_ATTACH_CONSOLE='1'; $event | & '" +
-          executable.replaceAll("'","''") + "' " + input.join(' ') + " | Out-String");
-        const summary = r => [r.error?.code ?? r.status,r.stdout?.length,r.stderr?.length,r.started ?? 0,
-          r.stdout?.includes('灯塔') ? 'utf8' : r.stdout?.includes('Background') ? 'ascii' : 'none'].join('/');
-        console.error('::notice::Hook checks direct, console, pipeline, process, node, batch, read · ' +
-          [direct,ps,piped,start,node,batch,read].map(summary).join(' · '));
-      }
       throw new Error('Desktop restore hook failed');
     }
   }

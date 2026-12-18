@@ -139,6 +139,8 @@ try {
   } else {
     // Git Bash may shadow the Windows ZIP-capable libarchive tar with GNU tar.
     step = 'Windows ZIP';
+    const launcher = readFileSync(join(import.meta.dirname,'hecue-restore.cmd'),'utf8');
+    writeFileSync(join(dir,'hecue-restore.cmd'),launcher.replace(/\r?\n/g,'\r\n'));
     const tar = native ? join(process.env.SystemRoot, 'System32', 'tar.exe') : '/usr/bin/tar';
     execFileSync(tar, ['-a', '-cf', archive, '-C', out, 'Hecue-win32-x64']);
   }

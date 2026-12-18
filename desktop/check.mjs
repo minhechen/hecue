@@ -170,7 +170,7 @@ export async function check(win, store, home, startup, reopen) {
       throw new Error('Stale restore preview');
     }
     // The follow-up invocation must use this exact archive and a real rule.
-    for (const source of ['codex','claude']) {
+    for (const source of ['codex','claude','cursor']) {
       mkdirSync(join(home,'.'+source), {recursive:true});
       enableRestore(store,{source,project:'Smoke',remoteOnly:true,folder:home,
         exe:process.execPath,file:join(home,'.'+source,source === 'claude' ? 'settings.json' : 'hooks.json')});

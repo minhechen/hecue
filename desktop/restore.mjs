@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, isAbsolute, dirname } from 'node:path';
+import { join, isAbsolute, dirname, win32 } from 'node:path';
 import { restoreConfig, restoreHook } from '../src/restore-hook.mjs';
 import { sources } from '../src/store.mjs';
 
@@ -32,11 +32,12 @@ export function entryFor(source, exe, platform = process.platform) {
     check(!/["%!`$&|<>^]/.test(exe),'move');
     // Windows Electron otherwise redirects inherited pipes to the parent
     // console. Set this only for the command shell that invokes the hook.
-    // PowerShell starts GUI apps asynchronously. Inherit the hook
-    // handles but wait only for Hecue, not its crash reporting process.
+    // The .cmd launcher waits for the GUI app and passes its pipes
+    // through without interpreting the JSON event as shell input.
+    const launcher = win32.join(win32.dirname(exe),'hecue-restore.cmd');
     command = source === 'codex' ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '" ' + arg :
-      "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; $app=Start-Process -PassThru -NoNewWindow -FilePath '" +
-      exe.replaceAll("'","''") + "' -ArgumentList '" + arg + "'; $app.WaitForExit()";
+      "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & '" +
+      launcher.replaceAll("'","''") + "' " + source;
   } else {
     command = "'" + exe.replaceAll("'", "'\\''") + "' " + arg;
   }
@@ -73,7 +74,7 @@ function configure(file, source, entry, previous) {
   if (entry) {
     // An edited command belongs to the user. Never replace it or append a
     // second startup hook which could disclose the same history twice.
-    check(!next.some(item => JSON.stringify(item).includes('--hecue-restore=')),'conflict');
+    check(!next.some(item => /--hecue-restore=|hecue-restore\.cmd/i.test(JSON.stringify(item))),'conflict');
     next.push(entry);
   } else if (next.length === list.length) return;
   if (isDeepStrictEqual(list,next)) return;

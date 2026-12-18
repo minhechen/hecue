@@ -124,13 +124,12 @@ test('configuration paths and executable arguments handle both platforms without
   assert.throws(() => hookFile('other',home));
   const posix = entryFor('codex',"/Example App/It's Hecue",'darwin');
   assert.equal(posix.hooks[0].command,"'/Example App/It'\\''s Hecue' --hecue-restore=codex");
-  const win = "C:\\Example App\\It's Hecue.exe";
+  const win = "C:\\Example App\\It's here\\Hecue.exe";
   assert.equal(entryFor('codex',win,'win32').hooks[0].command,'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + win + '" --hecue-restore=codex');
   assert.equal(entryFor('claude',win,'win32').hooks[0].shell,'powershell');
   const ps = entryFor('cursor',win,'win32').command;
-  assert.ok(ps.includes("-FilePath 'C:\\Example App\\It''s Hecue.exe'"));
-  assert.ok(ps.includes("-ArgumentList '--hecue-restore=cursor'"));
-  assert.ok(ps.includes('$app.WaitForExit()'));
+  assert.ok(ps.endsWith("& 'C:\\Example App\\It''s here\\hecue-restore.cmd' cursor"));
+  assert.ok(ps.includes('UTF8Encoding'));
   for (const bad of ['a\nb','a%PATH%','a"b','a$b','a|b','a!b']) {
     assert.throws(() => entryFor('cursor',bad,'win32'),{issue:'move'});
   }
