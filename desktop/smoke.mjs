@@ -36,7 +36,7 @@ try {
   for (const client of ['codex','claude']) {
     const file = join(cwd,'.'+client,client === 'claude' ? 'settings.json' : 'hooks.json');
     const entry = JSON.parse(readFileSync(file,'utf8')).hooks.SessionStart[0].hooks[0];
-    const cmd = entry.command + ' --hecue-smoke';
+    const cmd = entry.command.replace('--hecue-restore=' + client,'--hecue-restore=' + client + ' --hecue-smoke');
     const win = platform === 'win32';
     const system = win && join(env.SystemRoot,'System32');
     const powershell = entry.shell === 'powershell';

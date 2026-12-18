@@ -32,11 +32,14 @@ export function entryFor(source, exe, platform = process.platform) {
     // console. Set this only for the command shell that invokes the hook.
     quoted = source === 'codex'
       ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '"'
-      : "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; & '" + exe.replaceAll("'","''") + "'";
+      : "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; Start-Process -NoNewWindow -Wait -FilePath '" +
+        exe.replaceAll("'","''") + "' -ArgumentList";
   } else {
     quoted = "'" + exe.replaceAll("'", "'\\''") + "'";
   }
-  const {config} = restoreConfig(source,quoted + ' --hecue-restore=' + source);
+  const powershell = platform === 'win32' && source !== 'codex';
+  const arg = '--hecue-restore=' + source;
+  const {config} = restoreConfig(source,quoted + ' ' + (powershell ? "'" + arg + "'" : arg));
   const [entry] = Object.values(config.hooks)[0];
   if (platform === 'win32' && source === 'claude') entry.hooks[0].shell = 'powershell';
   return entry;
