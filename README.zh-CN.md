@@ -16,9 +16,9 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话同步到你的另一台电�
 
 ## 两台电脑免命令同步
 
-[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-win-x64.zip)
+[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-win-x64.zip)
 
-打开应用前请先核对[签名状态与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.2)。系统可能拦截未签名的应用。
+打开应用前请先核对[签名状态与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.3)。系统可能拦截未签名的应用。
 
 两台电脑分别解压并打开 Hecue。第一台电脑选择一段对话，填写项目名称（例如 `Orbit`），预览并导入后点「连接另一台电脑」。第二台电脑可以直接在欢迎页扫码。
 
@@ -31,7 +31,7 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话同步到你的另一台电�
 **跨网同步**需要两台电脑同时在线，并选择同一个中转服务。Hecue 不会自动切换中转服务。
 
 - **自建中转（推荐）** 可独立管理配置和额度。[查看模板](https://github.com/minhechen/hecue/tree/main/bridge)，[部署到 Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge)，然后在两台电脑上填入同一个 Workers 域名。
-- **Hecue 免费中转** 已内置在 0.3.2 官方版中。两端都选它即可免填地址。每日额度由大家共用，用完后同步可能暂停。
+- **Hecue 免费中转** 已内置在 0.3.3 官方版中。两端都选它即可免填地址。每日额度由大家共用，用完后同步可能暂停。
 
 如果任一端的网络无法访问 `workers.dev`，同一域名下的自建中转也可能连不上。可以改用同一局域网直连，或通过已有的网盘同步。
 
@@ -56,7 +56,7 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话同步到你的另一台电�
 装好 Node.js 24 和 Git 后，运行下面的命令。已下载源码的用户可直接在项目目录运行 `npm run setup`。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.2 setup
+npx --yes github:minhechen/hecue#v0.3.3 setup
 ```
 
 1. 浏览器会打开本地页面，列出 Codex、Claude Code、Cursor 的近期文件。此时只检查文件信息。
@@ -86,7 +86,7 @@ npx --yes github:minhechen/hecue#v0.3.2 setup
 准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.2 demo-sync
+npx --yes github:minhechen/hecue#v0.3.3 demo-sync
 ```
 
 1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。

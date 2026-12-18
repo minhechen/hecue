@@ -1,6 +1,6 @@
 # Security and data handling
 
-Hecue v0.3.2 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry. Choosing Internet pairing or a synced folder involves an external service. It has not had an independent security audit.
+Hecue v0.3.3 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry. Choosing Internet pairing or a synced folder involves an external service. It has not had an independent security audit.
 
 ## Desktop and direct pairing
 

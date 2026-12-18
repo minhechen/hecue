@@ -43,6 +43,12 @@ export function entryFor(source, exe, platform = process.platform) {
   }
   const {config} = restoreConfig(source,command);
   const [entry] = Object.values(config.hooks)[0];
+  // The client timeout covers starting PowerShell and its console launcher
+  // too. Allow for a cold shell without extending the SQLite lock wait.
+  if (platform === 'win32' && source !== 'codex') {
+    const hook = source === 'cursor' ? entry : entry.hooks[0];
+    hook.timeout = 15;
+  }
   if (platform === 'win32' && source === 'claude') entry.hooks[0].shell = 'powershell';
   return entry;
 }

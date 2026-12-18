@@ -16,9 +16,9 @@ Hecue syncs conversations across **Codex, Claude Code and Cursor**. Search your 
 
 ## Connect two computers without a terminal
 
-[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-win-x64.zip)
+[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.3/Hecue-0.3.3-win-x64.zip)
 
-Check the [signing status and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.2) before opening the app. Your OS may block unsigned builds.
+Check the [signing status and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.3) before opening the app. Your OS may block unsigned builds.
 
 Extract the ZIP and open Hecue on both computers. On the first, choose a conversation, set a project name like `Orbit`, preview it and import it. Choose **Connect a computer**. The second computer can scan a code directly from the welcome screen.
 
@@ -31,7 +31,7 @@ Extract the ZIP and open Hecue on both computers. On the first, choose a convers
 **Across networks**, keep both computers online and choose the same bridge. Hecue never switches bridges automatically.
 
 - **Your own bridge** (recommended) gives you control over settings and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
-- **Free Hecue bridge** is built into the official 0.3.2 downloads. Select it on both computers to skip entering an address. Sync may pause if the shared daily quota runs out.
+- **Free Hecue bridge** is built into the official 0.3.3 downloads. Select it on both computers to skip entering an address. Sync may pause if the shared daily quota runs out.
 
 If either network blocks `workers.dev`, a self-hosted Worker on that domain may also be unreachable. Use a trusted LAN or a synced folder instead.
 
@@ -56,7 +56,7 @@ Auto-restore is off by default. Each new chat can receive up to six messages fro
 With Node.js 24 and Git installed, run one command. From a checkout, use `npm run setup`.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.2 setup
+npx --yes github:minhechen/hecue#v0.3.3 setup
 ```
 
 1. Hecue opens a private local page and lists recent transcript files from Codex, Claude Code and Cursor. It only checks file metadata at this stage.
@@ -86,7 +86,7 @@ Click **Copy context** to bring the thread into your next chat. **Share search**
 With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.2 demo-sync
+npx --yes github:minhechen/hecue#v0.3.3 demo-sync
 ```
 
 1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.

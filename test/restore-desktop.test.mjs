@@ -127,6 +127,10 @@ test('configuration paths and executable arguments handle both platforms without
   const win = "C:\\Example App\\It's here\\Hecue.exe";
   assert.equal(entryFor('codex',win,'win32').hooks[0].command,'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + win + '" --hecue-restore=codex');
   assert.equal(entryFor('claude',win,'win32').hooks[0].shell,'powershell');
+  assert.equal(entryFor('claude',win,'win32').hooks[0].timeout,15);
+  assert.equal(entryFor('cursor',win,'win32').timeout,15);
+  assert.equal(entryFor('codex',win,'win32').hooks[0].timeout,5);
+  assert.equal(posix.hooks[0].timeout,5);
   const ps = entryFor('cursor',win,'win32').command;
   assert.ok(ps.endsWith("& 'C:\\Example App\\It''s here\\hecue-restore.cmd' cursor"));
   assert.ok(ps.includes('UTF8Encoding'));

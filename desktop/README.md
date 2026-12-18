@@ -19,7 +19,7 @@ Read the signing status on the release page. Gatekeeper or SmartScreen may warn 
 
 Across networks, keep both computers online. We recommend **Your own bridge** so you control the quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
 
-In the official 0.3.2 app, you can also choose **Free Hecue bridge** on both computers without entering an address. Sync may pause if the shared daily quota runs out. Hecue never switches bridges automatically.
+In the official 0.3.3 app, you can also choose **Free Hecue bridge** on both computers without entering an address. Sync may pause if the shared daily quota runs out. Hecue never switches bridges automatically.
 
 Pairing shares both archives and deletions. Keep both apps running for live sync. Internet pairing lets the bridge see IP addresses, connection times and traffic sizes. Conversation contents are encrypted end to end.
 

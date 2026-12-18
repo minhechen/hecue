@@ -55,11 +55,16 @@ try {
     const args = !win ? ['-c',cmd] : powershell ? ['-NoProfile','-NonInteractive','-Command',cmd] : ['/d','/s','/c','"'+cmd+'"'];
     const options = {
       env:{...env,HECUE_HOME:join(cwd,'.hecue')},cwd,windowsHide:true,windowsVerbatimArguments:win && !powershell,
-      stdio:'pipe', input:JSON.stringify(payload), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
+      stdio:'pipe', input:JSON.stringify(payload), encoding:'utf8', timeout:entry.timeout*1000, killSignal:'SIGKILL',
     };
     const launches = () => readdirSync(home).filter(name => name.startsWith('hecue-isolated-')).length;
     const before = launches();
+    const start = performance.now();
     const hook = spawnSync(shell,args,options);
+    const duration = Math.round(performance.now()-start);
+    if (process.env.GITHUB_ACTIONS && duration > 4000) {
+      console.log('::notice::Desktop startup · ' + client + ' · ' + duration + ' ms');
+    }
     let value;
     try { value = JSON.parse(hook.stdout); } catch {}
     const text = cursor ? value?.additional_context : value?.hookSpecificOutput?.additionalContext;

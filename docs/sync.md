@@ -17,7 +17,7 @@ Choose **Same network** on one computer. Hecue creates a code for a private IPv4
 On the first computer, choose **Different networks**. Pick a bridge, review its address and choose **Show a code**. On the second computer, scan or enter that code and choose the same bridge before connecting.
 
 - **Your own bridge** (recommended) gives you control over configuration and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the resulting `workers.dev` hostname on both computers.
-- **Free Hecue bridge** is included in the official 0.3.2 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
+- **Free Hecue bridge** is included in the official 0.3.3 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
 
 Keep both computers online with Hecue running. Both connect outbound, so no router changes are needed. The bridge forwards an end-to-end TLS stream. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. A QR code cannot specify a server. Always [verify both screens](#verify-the-connection).
 
