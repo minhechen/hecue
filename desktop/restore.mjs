@@ -28,7 +28,11 @@ export function entryFor(source, exe, platform = process.platform) {
   let quoted;
   if (platform === 'win32') {
     check(!/["%!`$&|<>^]/.test(exe),'move');
-    quoted = source === 'codex' ? '"' + exe + '"' : "& '" + exe.replaceAll("'","''") + "'";
+    // Windows Electron otherwise redirects inherited pipes to the parent
+    // console. Set this only for the command shell that invokes the hook.
+    quoted = source === 'codex'
+      ? 'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + exe + '"'
+      : "$env:ELECTRON_NO_ATTACH_CONSOLE='1'; & '" + exe.replaceAll("'","''") + "'";
   } else {
     quoted = "'" + exe.replaceAll("'", "'\\''") + "'";
   }

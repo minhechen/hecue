@@ -31,14 +31,29 @@ try {
   if (result.status !== 0) throw new Error('Desktop did not close cleanly after smoke');
   const cwd = join(home,dir);
   const event = {hook_event_name:'SessionStart',source:'startup',session_id:'new-chat',cwd};
-  const hook = spawnSync(executable, ['--hecue-smoke','--hecue-restore=claude','--user-data-dir=' + home], {
-    env:{...env,HECUE_HOME:join(cwd,'.hecue')}, cwd, windowsHide:true, stdio:'pipe',
-    input:JSON.stringify(event), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
-  });
-  if (hook.status !== 0 || !hook.stdout ||
-      !JSON.parse(hook.stdout)?.hookSpecificOutput?.additionalContext?.includes('Background message')) {
-    if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook');
-    throw new Error('Desktop restore hook failed');
+  // Run the commands actually written into the disposable settings, with
+  // the smoke switch to keep all app state inside this temporary profile.
+  for (const client of ['codex','claude']) {
+    const file = join(cwd,'.'+client,client === 'claude' ? 'settings.json' : 'hooks.json');
+    const entry = JSON.parse(readFileSync(file,'utf8')).hooks.SessionStart[0].hooks[0];
+    const cmd = entry.command + ' --hecue-smoke';
+    const win = platform === 'win32';
+    const system = win && join(env.SystemRoot,'System32');
+    const powershell = entry.shell === 'powershell';
+    const shell = !win ? '/bin/sh' : powershell ? join(system,'WindowsPowerShell','v1.0','powershell.exe') : join(system,'cmd.exe');
+    const args = !win ? ['-c',cmd] : powershell ? ['-NoProfile','-NonInteractive','-Command',cmd] : ['/d','/s','/c','"'+cmd+'"'];
+    const hook = spawnSync(shell,args,{
+      env:{...env,HECUE_HOME:join(cwd,'.hecue')},cwd,windowsHide:true,windowsVerbatimArguments:win && !powershell,
+      stdio:'pipe', input:JSON.stringify(event), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
+    });
+    let value;
+    try { value = JSON.parse(hook.stdout); } catch {}
+    if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message')) {
+      const failure = hook.error?.code || (hook.status !== 0 ? 'exit ' + hook.status :
+        !hook.stdout ? 'no output' : !value ? 'invalid JSON' : 'no context');
+      if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure);
+      throw new Error('Desktop restore hook failed');
+    }
   }
   console.log('Passed desktop import, QR pairing, mock login, background TLS sync, arrival, preview and a new session hook.',
     env.HECUE_TEST_BRIDGE ? 'Via local WebSocket bridge.' : 'Via local TCP.');

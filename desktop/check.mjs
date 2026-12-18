@@ -170,9 +170,11 @@ export async function check(win, store, home, startup, reopen) {
       throw new Error('Stale restore preview');
     }
     // The follow-up invocation must use this exact archive and a real rule.
-    mkdirSync(join(home,'.claude'), {recursive:true});
-    enableRestore(store,{source:'claude',project:'Smoke',remoteOnly:true,folder:home,
-      exe:process.execPath,file:join(home,'.claude','settings.json')});
+    for (const source of ['codex','claude']) {
+      mkdirSync(join(home,'.'+source), {recursive:true});
+      enableRestore(store,{source,project:'Smoke',remoteOnly:true,folder:home,
+        exe:process.execPath,file:join(home,'.'+source,source === 'claude' ? 'settings.json' : 'hooks.json')});
+    }
     if (startup(false).enabled !== false) throw new Error('Failed to disable mock login');
     mark('passed');
   } finally {
