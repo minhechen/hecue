@@ -51,6 +51,7 @@
       </div>
       <div id="filter-list"></div>
       <div class="sidebar-bottom">
+        <button id="open-restore" aria-haspopup="dialog" hidden><span data-icon="restore"></span><span data-text="autoRestore"></span></button>
         <button id="open-privacy" aria-haspopup="dialog" hidden><span data-icon="shield"></span><span data-text="privacy"></span></button>
         <button id="help"><span data-icon="keyboard"></span><span data-text="shortcuts"></span><kbd>?</kbd></button>
         <div class="stats">
@@ -63,11 +64,17 @@
       <div class="setup-content">
         <button class="quiet" id="leave-setup" hidden><span data-icon="back"></span><span data-text="back"></span></button>
         <h1 id="setup-title" tabindex="-1" data-text="start"></h1>
+        <p id="setup-intro" class="hint" data-text="setupIntro" hidden></p>
         <div class="setup-options" hidden>
           <button class="connect-action" aria-haspopup="dialog">
             <span data-icon="computers"></span>
             <strong class="pair-name" data-text="pair"></strong>
             <small class="hint" id="pair-hint" data-text="pairHint"></small>
+          </button>
+          <button id="quick-join" aria-haspopup="dialog" hidden>
+            <span data-icon="scan"></span>
+            <strong data-text="join"></strong>
+            <small class="hint" data-text="receiveHint"></small>
           </button>
           <button class="capture-action" aria-haspopup="dialog">
             <span data-icon="capture"></span>
@@ -115,6 +122,19 @@
         <span id="total" aria-live="polite"></span>
         <button id="reset" data-text="clear" hidden></button>
       </div>
+      <div id="sync-live" hidden>
+        <button id="live-details" aria-haspopup="dialog">
+          <i class="status-dot"></i>
+          <strong id="live-state" role="status"></strong>
+          <span data-icon="next"></span>
+          <small id="live-details-hint"></small>
+        </button>
+        <button id="latest-received" hidden>
+          <span data-icon="received"></span>
+          <span id="latest-label" data-text="viewReceived"></span>
+          <bdi class="crumb"></bdi>
+        </button>
+      </div>
       <div id="match" role="radiogroup" data-label="match" hidden>
         <label>
           <input type="radio" name="match" id="match-message" value="message" autocomplete="off" checked>
@@ -148,17 +168,22 @@
       <h2 id="pair-title" data-text="pair" aria-live="polite"></h2>
       <button id="close-pair" class="icon-button" data-icon="close" data-label="close" autofocus></button>
     </div>
+    <ol id="pair-steps" hidden>
+      <li data-text="codeStep"></li>
+      <li data-text="verifyStep"></li>
+      <li data-text="sync"></li>
+    </ol>
     <div class="pair-device"><span data-icon="device"></span><span data-text="thisDevice"></span><strong id="local-name"></strong></div>
     <div id="pair-start" hidden>
       <p id="pair-intro" data-text="pairIntro"></p>
-      <button class="action-row" id="internet-pair" hidden>
-        <span data-icon="globe"></span>
-        <strong data-text="internetHost"></strong><small class="hint" id="internet-host-hint" data-text="internetHostHint"></small>
-        <span data-icon="next"></span>
-      </button>
       <button class="action-row" id="host-pair">
         <span data-icon="qr"></span>
         <strong id="local-title" data-text="host"></strong><small class="hint" id="local-hint" data-text="hostHint"></small>
+        <span data-icon="next"></span>
+      </button>
+      <button class="action-row" id="internet-pair" hidden>
+        <span data-icon="globe"></span>
+        <strong data-text="internetHost"></strong><small class="hint" id="internet-host-hint" data-text="internetHostHint"></small>
         <span data-icon="next"></span>
       </button>
       <button class="action-row" id="join-pair">
@@ -238,6 +263,9 @@
       <div class="flow-row hint"><span data-text="lastRound"></span><span id="peer-time"></span></div>
       <div class="flow-row hint"><span data-text="sent"></span><span id="peer-sent"></span></div>
       <div class="flow-row hint"><span data-text="received"></span><span id="peer-received"></span></div>
+      <button id="pair-received" class="secondary" data-text="viewReceived" hidden></button>
+      <p id="pair-empty" class="hint" data-text="emptyPair" hidden></p>
+      <button id="pair-restore" class="quiet" aria-haspopup="dialog" data-text="afterPair"></button>
       <button id="finish-pair" class="primary" data-text="done"></button>
       <button id="forget-pair" class="quiet" data-text="disconnect"></button>
     </div>
@@ -270,6 +298,42 @@
       <p class="hint" id="copy-feedback" role="status"></p>
     </details>
     <a class="guide" href="https://github.com/minhechen/hecue/blob/main/docs/sync.md" target="_blank" rel="noreferrer" data-text="syncGuide"></a>
+  </dialog>
+  <dialog id="restore-panel" class="panel" aria-labelledby="restore-title">
+    <div class="dialog-head">
+      <h2 id="restore-title" data-text="autoRestore"></h2>
+      <button class="icon-button dismiss" data-icon="close" data-label="close" autofocus></button>
+    </div>
+    <p data-text="restoreIntro"></p>
+    <div id="restore-rules"></div>
+    <p id="restore-empty" class="hint" data-text="restoreEmpty" hidden></p>
+    <div id="restore-options">
+      <div class="restore-fields">
+        <label><span data-text="restoreLabel"></span><select id="restore-project"></select></label>
+        <label><span data-text="restoreClient"></span><select id="restore-tool">
+          <option value="codex">Codex</option><option value="claude">Claude Code</option><option value="cursor">Cursor</option>
+        </select></label>
+      </div>
+      <div class="flow-row">
+        <label><input type="checkbox" id="restore-remote" checked> <span data-text="remoteScope"></span></label>
+        <button class="secondary" id="preview-restore" data-text="restorePreview"></button>
+      </div>
+      <p class="hint" data-text="restoreCursor" id="restore-cursor" hidden></p>
+      <p id="restore-info" role="status"></p>
+      <div id="restore-result" hidden>
+        <pre id="restore-text" tabindex="0"></pre>
+        <button class="quiet" id="copy-restore" data-icon="copy"><span data-text="copy"></span></button>
+        <p class="hint" data-text="restoreRisk"></p>
+        <button class="primary" id="enable-restore" data-text="restoreEnable" hidden></button>
+        <details id="restore-cli">
+          <summary data-text="restoreCli"></summary>
+          <p class="hint" data-text="restoreMerge"></p><code id="restore-path"></code>
+          <pre id="restore-config" tabindex="0"></pre>
+        </details>
+      </div>
+    </div>
+    <p id="restore-status" role="status"></p>
+    <a class="guide" href="https://github.com/minhechen/hecue/blob/main/docs/restore.md" target="_blank" rel="noreferrer" data-text="restoreGuide"></a>
   </dialog>
   <dialog id="privacy-dialog" class="panel" aria-labelledby="privacy-title">
     <div class="dialog-head">

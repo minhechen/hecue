@@ -13,14 +13,28 @@ Read the signing status on the release page. Gatekeeper or SmartScreen may warn 
 ## First use
 
 1. Open Hecue on both computers. On the first, preview a recent conversation and approve the import.
-2. Choose **Connect a computer**. Select **Same network** on a trusted LAN or **Different networks** to choose a bridge, then display a code.
-3. On the other computer, choose **Scan or enter a code**. Scan the QR, choose a screenshot or type the code. Select the same bridge if prompted. Confirm on both computers only if all six digits match. Search for the conversation on the second computer.
+2. On the first computer, choose **Connect a computer**. Select **Same network** on a trusted LAN or **Different networks** to choose a bridge, then display a code.
+3. From the other computer’s welcome screen, choose **Scan or enter a code**. Scan the QR, choose a screenshot or type the code. Select the same bridge if prompted. Confirm on both computers only if all six digits match.
+4. Watch the sync status on the receiving computer. It shows the last sync, pending changes or sent and received counts. Click **New message** or **View last received message** to open the conversation at that line.
 
 Across networks, keep both computers online. We recommend **Your own bridge** so you control the quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
 
-In the official 0.3.1 app, you can also choose **Free Hecue bridge** on both computers without entering an address. Sync may pause if the shared daily quota runs out. Hecue never switches bridges automatically.
+In the official 0.3.2 app, you can also choose **Free Hecue bridge** on both computers without entering an address. Sync may pause if the shared daily quota runs out. Hecue never switches bridges automatically.
 
 Pairing shares both archives and deletions. Keep both apps running for live sync. Internet pairing lets the bridge see IP addresses, connection times and traffic sizes. Conversation contents are encrypted end to end.
+
+### Start a new chat with the latest discussion
+
+For example, after a Codex conversation reaches your second computer, you can use it as background in a new Claude Code chat.
+
+1. Open the destination client once to create its settings directory. Keep Hecue in a permanent location.
+2. In Hecue Desktop, open **Auto-restore**, choose the project label and destination client, keep **Received only** checked and select **Preview**.
+3. Click **Choose folder and enable**. Select your exact working directory. Check the folder and client settings file before approving the startup hook.
+4. Restart the client, approve the hook if prompted and open a new chat in that folder. Subdirectories and multi-root workspaces do not match. Cursor can receive the excerpt after the first prompt.
+
+Auto-restore is optional. Each new chat can receive up to six messages from the latest matching conversation in the past seven days, including messages that arrive after your preview. The model provider may receive this text. A shared label can cover several repositories. Use a dedicated label for private work.
+
+Choose **Auto-restore → Disable** before moving or uninstalling Hecue. A custom `HECUE_HOME` requires manual hook setup. See [Auto-restore setup, permissions and troubleshooting](../docs/restore.md).
 
 ### Sync when the computers are online at different times
 

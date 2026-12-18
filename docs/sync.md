@@ -17,7 +17,7 @@ Choose **Same network** on one computer. Hecue creates a code for a private IPv4
 On the first computer, choose **Different networks**. Pick a bridge, review its address and choose **Show a code**. On the second computer, scan or enter that code and choose the same bridge before connecting.
 
 - **Your own bridge** (recommended) gives you control over configuration and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the resulting `workers.dev` hostname on both computers.
-- **Free Hecue bridge** is included in the official 0.3.1 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
+- **Free Hecue bridge** is included in the official 0.3.2 downloads. Select it on both computers to connect without entering an address. Sync may pause if the shared daily quota runs out.
 
 Keep both computers online with Hecue running. Both connect outbound, so no router changes are needed. The bridge forwards an end-to-end TLS stream. It sees IP addresses, connection times, room identifiers and traffic sizes. It has no offline queue. A QR code cannot specify a server. Always [verify both screens](#verify-the-connection).
 
@@ -31,7 +31,7 @@ If either computer cannot reach `workers.dev`, a self-hosted bridge on that doma
 
 1. On the second computer select **Scan or enter a code**. Scan the QR, choose a cropped screenshot or type the 12 characters. The code expires after five minutes.
 2. Compare all six digits on **both** screens. Cancel if any differ or if you didn’t initiate the request. Confirm on each screen only if both computers should have full read and deletion rights for both archives.
-3. Open **Paired computer** to check the last successful exchange. Search for the message on the second computer. Both local and Internet pairing support one peer and up to 100,000 combined messages and deletion markers. The browser UI from `hecue setup` also supports these modes.
+3. Check the connection and last exchange above the conversation list. Select the latest received message to jump to it. You can now [set up auto-restore for new chats](restore.md) on this computer. Both local and Internet pairing support one peer and up to 100,000 combined messages and deletion markers. The browser UI from `hecue setup` also supports these modes.
 4. To stop, choose **Disconnect and forget** on both computers. Already received messages stay on each computer.
 
 ## Use a synced folder on desktop

@@ -1,3 +1,33 @@
+// A receipt can outlive a connection. Never infer a live peer from the
+// archive's last successful exchange or reuse counts from an earlier link.
+export function liveExchange({ management, pair, sync }) {
+  if (!management || !pair || !sync) return null;
+  const waiting = sync.pending + sync.deletedPending;
+  const pending = waiting > 0;
+  if (pair.state === 'connected' || pair.state === 'offline') {
+    const offline = pair.state === 'offline';
+    const syncing = !pair.lastSync || pending;
+    return {
+      state:offline ? 'offline' : syncing ? 'syncing' : 'ok',
+      message:offline ? offlineMessage(pair) : syncing ? 'syncing' : 'connected',
+      mode:pair.mode, peer:pair.peer, lastSync:pair.lastSync, waiting,
+      sent:pair.sent, received:pair.received,
+    };
+  }
+  if (!pair.drive) return null;
+  const current = sync.mode === 'folder';
+  const state = !current ? 'never' : sync.state === 'ok' && pending ? 'pending' : sync.state;
+  return {
+    state, message:state === 'pending' ? 'changesPending' : state,
+    mode:'folder', lastSync:current ? sync.lastSuccess : null, waiting,
+    sent:current ? sync.sent : 0, received:current ? sync.received : 0,
+  };
+}
+
+function offlineMessage(pair) {
+  return pair.error === 'bridgeChanged' ? 'bridgeChangedTitle' : 'reconnect';
+}
+
 // This module loads only on the private local dashboard. Nothing read by the
 // scanner leaves the browser except a validated code for the local join API.
 export function createConnections({
@@ -21,13 +51,17 @@ export function createConnections({
     const canCapture = info.management && !!info.capture;
     $('#quick-actions').hidden = !$('#setup').hidden || !(canPair || canCapture);
     $('.setup-options').hidden = !(canPair || canCapture);
+    const welcome = canPair && !info.messages && !info.pair.drive && !linked(info.pair) && !inProgress(info.pair);
+    $('#quick-join').hidden = $('#setup-intro').hidden = !welcome;
     for (const button of document.querySelectorAll('.connect-action')) button.hidden = !canPair;
     for (const button of document.querySelectorAll('.capture-action')) button.hidden = !canCapture;
     if (canCapture) {
       const {rules} = info.capture;
       const dot = $('.capture-action .status-dot');
       dot.hidden = !rules.length;
-      dot.parentElement.dataset.state = rules.some(rule => rule.error) ? 'error' : 'ok';
+      const issue = rules.some(rule => rule.error);
+      dot.parentElement.dataset.state = issue ? 'error' : 'ok';
+      label(dot.parentElement,rules.length ? t(issue ? 'captureIssue' : 'captureOn') + ' · ' + rules.map(rule => sources[rule.source]).join(', ') : t('captureOff'));
       $('#capture-hint').textContent = rules.map(rule => sources[rule.source]).join(' · ') || t('captureHint');
       if (capture.open && !captureBusy) updateRules(rules);
     } else if (capture.open) capture.close();
@@ -35,11 +69,13 @@ export function createConnections({
       const data = pair.open && current ? current : info.pair;
       const key = linked(data) ? 'linked' : inProgress(data) ? 'pairing' : 'pair';
       for (const name of document.querySelectorAll('.pair-name')) name.textContent = t(key);
-      $('#pair-hint').textContent = linked(data) ? [data.peer,t(data.state === 'offline' ? 'reconnect' : 'connected')].join(' · ') :
+      $('#pair-hint').textContent = linked(data) ? [data.peer,t(data.state === 'offline' ? offlineMessage(data) : 'connected')].join(' · ') :
         t(info.pair.drive ? 'folder' : info.pair.bridge || info.pair.custom ? 'onlineHint' : 'pairHint');
       const action = $('#quick-actions .connect-action');
       action.dataset.state = data.state;
       label(action,[t(key),data.peer].filter(Boolean).join(' · '));
+      $('#pair-received').hidden = !linked(data) || !info.latestReceived || !$('#preview').hidden;
+      $('#pair-empty').hidden = data.state !== 'connected' || !data.lastSync || !!info.messages;
     } else if (pair.open) pair.close();
   }
 
@@ -165,6 +201,14 @@ export function createConnections({
       checking ? 'check' : hosting ? 'hosting' : data.state === 'connecting' ? '' : view || 'start';
     const {bridge,drive,custom,freeBridge} = data.bridge !== undefined ? data : status().pair;
     const online = !!bridge || custom;
+    const steps = $('#pair-steps');
+    steps.hidden = drive || step === 'forget';
+    const stage = ready ? 2 : checking ? 1 : 0;
+    [...steps.children].forEach((item,index) => {
+      item.dataset.complete = String(index < stage);
+      if (index === stage) item.setAttribute('aria-current','step');
+      else item.removeAttribute('aria-current');
+    });
     $('#internet-pair').hidden = !online || drive;
     $('#host-pair').hidden = $('#join-pair').hidden = drive;
     $('#pair-intro').textContent = t(drive ? 'usingFolder' : online ? 'onlineIntro' : 'pairIntro');
@@ -198,8 +242,9 @@ export function createConnections({
     $('#confirm-pair').hidden = data.state !== 'verify' || !/^\d{6}$/.test(data.verification);
     if (ready) {
       $('#peer-name').textContent = data.peer;
-      $('#peer-state').textContent = t(data.state === 'offline' ? 'reconnect' : 'connected') + ' · ' + t(data.mode || 'direct');
-      $('#link-hint').textContent = t(data.mode === 'internet' ? 'onlineLinked' : 'directHint');
+      const state = data.state === 'offline' ? offlineMessage(data) : data.lastSync ? 'connected' : 'syncing';
+      $('#peer-state').textContent = t(state) + ' · ' + t(data.mode || 'direct');
+      $('#link-hint').textContent = data.error === 'bridgeChanged' ? '' : t(data.mode === 'internet' ? 'onlineLinked' : 'directHint');
       $('#link-bridge').hidden = data.mode !== 'internet';
       $('#link-bridge bdi').textContent = bridge || '—';
       $('.peer').dataset.state = data.state;
@@ -269,12 +314,13 @@ export function createConnections({
       schedulePoll();
     }
   }
-  function openPair() {
+  function openPair(join = false) {
     if (!status().management || changing) return;
     if ($('#sync-dialog').open) $('#sync-dialog').close();
     pair.showModal();
     view = null;
     showPair(status().pair);
+    if (join && !linked(current) && !inProgress(current) && !current.drive) return openJoin();
     readPair();
   }
   function closePair() {
@@ -295,7 +341,8 @@ export function createConnections({
     $('#host-code').textContent = $('#verify-code').textContent = codeInput.value = '';
     onSynced();
   };
-  for (const button of document.querySelectorAll('.connect-action')) button.onclick = openPair;
+  for (const button of document.querySelectorAll('.connect-action')) button.onclick = () => openPair();
+  $('#quick-join').onclick = () => openPair(true);
   $('#close-pair').onclick = $('#finish-pair').onclick = closePair;
   $('#host-pair').onclick = () => changePair('host');
   function reviewInternet(code) {
@@ -327,13 +374,14 @@ export function createConnections({
     }
     changePair(invitation ? 'join' : 'host',{mode:'internet',code:invitation,provider,worker});
   };
-  $('#join-pair').onclick = () => {
+  function openJoin() {
     clearTimeout(poll);
     ++revision;
     view = 'join';
     showPair({state:'idle'});
     codeInput.focus();
-  };
+  }
+  $('#join-pair').onclick = openJoin;
   $('#cancel-pair').onclick = () => {
     if (inProgress(current)) return changePair('cancel');
     invitation = view = null;
@@ -474,7 +522,7 @@ export function createConnections({
       scanImage(file);
     }
   };
-  return {render};
+  return {render, exchange:() => liveExchange(status())};
 }
 
 let decoder;

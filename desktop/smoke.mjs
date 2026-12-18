@@ -29,7 +29,18 @@ try {
     throw new Error('Desktop smoke failed at ' + stage);
   }
   if (result.status !== 0) throw new Error('Desktop did not close cleanly after smoke');
-  console.log('Passed desktop import, search, QR image pairing, mock login settings and background TLS sync after closing the window.',
+  const cwd = join(home,dir);
+  const event = {hook_event_name:'SessionStart',source:'startup',session_id:'new-chat',cwd};
+  const hook = spawnSync(executable, ['--hecue-smoke','--hecue-restore=claude','--user-data-dir=' + home], {
+    env:{...env,HECUE_HOME:join(cwd,'.hecue')}, cwd, windowsHide:true, stdio:'pipe',
+    input:JSON.stringify(event), encoding:'utf8', timeout:5000, killSignal:'SIGKILL',
+  });
+  if (hook.status !== 0 || !hook.stdout ||
+      !JSON.parse(hook.stdout)?.hookSpecificOutput?.additionalContext?.includes('Background message')) {
+    if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook');
+    throw new Error('Desktop restore hook failed');
+  }
+  console.log('Passed desktop import, QR pairing, mock login, background TLS sync, arrival, preview and a new session hook.',
     env.HECUE_TEST_BRIDGE ? 'Via local WebSocket bridge.' : 'Via local TCP.');
 } finally {
   rmSync(home, { recursive: true, force: true, maxRetries: 5 });

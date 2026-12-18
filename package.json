@@ -1,6 +1,6 @@
 {
   "name": "hecue",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "hecueBridge": "wss://hecue-bridge.hecue.workers.dev",
   "description": "Search Codex, Claude Code and Cursor chats locally, sync encrypted history across devices and give your agents read-only MCP recall.",
   "type": "module",

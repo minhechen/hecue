@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createDashboard } from '../src/server.mjs';
-import { openStore } from '../src/store.mjs';
+import { eventFor, openStore } from '../src/store.mjs';
 
 const token = 'isolated-setup-fixture'.padEnd(43, 'x');
 const auth = { 'X-Hecue-Token': token };
@@ -44,13 +44,30 @@ test('read-only dashboards cannot be upgraded by sending setup headers', async t
   const { store, get, post } = await dashboard(t, true);
   store.add([row('one', 'keep me')], options);
   assert.equal((await get('status')).management, false);
+  assert.equal((await get('status')).latestReceived, undefined);
   await get('setup', 404);
   await get('pair',404);
   for (const route of ['setup/preview', 'setup/import', 'privacy/preview', 'privacy/delete', 'privacy/retention',
-    'pair/host','pair/join','pair/confirm','capture/enable','capture/disable']) {
+    'pair/host','pair/join','pair/confirm','capture/enable','capture/disable','restore/preview']) {
     await post(route, {}, 405);
   }
   assert.equal(store.status().messages, 1);
+});
+
+test('preview requires local authorization and cannot install a rule or mix projects',async t => {
+  const {store,post,headers} = await dashboard(t);
+  store.add([row('one','orbit chat')],options);
+  store.add([row('two','private details')],{...options,project:'private'});
+  const input = {source:'claude',project,remoteOnly:false};
+  const route = 'restore/preview';
+  await post(route,input,403,{...headers,'X-Hecue-Token':''});
+  await post(route,input,403,{...headers,Origin:'https://example.org'});
+  const {context,hook} = await post(route,input);
+  assert.match(context.text,/orbit chat/);
+  assert.doesNotMatch(context.text,/private details/);
+  assert.equal(hook.file,'.claude/settings.local.json');
+  assert.equal((await post(route,{...input,remoteOnly:true})).context,null);
+  assert.ok(!store.setting('desktopRestoreV1'));
 });
 
 test('two fresh dashboards pair and display a new prompt before the reply, leaving old transcripts private', async t => {
@@ -87,14 +104,41 @@ test('two fresh dashboards pair and display a new prompt before the reply, leavi
   assert.equal(hits.total,1);
   t.diagnostic('Enable capture, pair, append and search on second device took ' + Math.round(performance.now()-start) + ' ms');
   assert.equal(hits.sessions[0].project,'Trip');
+  const {context} = await b.post('restore/preview',{source:'claude',project:'Trip',remoteOnly:true});
+  assert.match(context.text,/export a map offline/);
+  assert.doesNotMatch(context.text,/Private older text/);
   assert.equal((await b.get('sessions?q=older')).total,0);
   assert.equal((await b.get('status')).messages,1);
+  const latest = (await b.get('status')).latestReceived;
+  assert.equal(latest.sessionId,hits.sessions[0].id);
+  assert.equal(latest.id,hits.sessions[0].matchId);
+  assert.equal((await a.get('status')).latestReceived,null);
   assert.equal((await b.get('status')).capture.rules.length,0);
   assert.equal((await a.get('status')).capture.rules[0].captured,1);
   assert.equal((await a.post('capture/disable',{ source:'codex' })).rules.length,0);
   for (const client of [a,b]) {
     assert.doesNotMatch(JSON.stringify(await client.get('status')),/PRIVATE KEY|CERTIFICATE|\.jsonl/);
     assert.equal((await client.post('pair/forget',{})).state,'idle');
+  }
+});
+
+test('the last received shortcut follows arrival order and contains no transcript', async t => {
+  const { store, get, post } = await dashboard(t);
+  // A second computer can have the same display name, or a clock behind ours.
+  store.set('device',options.device);
+  const first = eventFor(row('recent','private first'), options);
+  const second = eventFor(row('older','private second','2010-01-01T00:00:00Z'), options);
+  store.insert(first);
+  store.insert(second);
+  store.add([row('local','later local import')], options);
+  const { id,sessionId,device } = second;
+  assert.deepEqual((await get('status')).latestReceived, { id,sessionId,device,project });
+  assert.equal((await get('status',200,{})).latestReceived,undefined);
+  assert.equal((await get('sessions/'+sessionId)).messages[0].syncState,'received');
+  for (const item of [second,first]) {
+    const { previewId } = await post('privacy/preview',{id:item.sessionId});
+    await post('privacy/delete',{previewId});
+    assert.equal((await get('status')).latestReceived?.id, item === second ? first.id : undefined);
   }
 });
 

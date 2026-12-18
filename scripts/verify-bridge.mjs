@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import manifest from '../package.json' with { type:'json' };
 import { openStore } from '../src/store.mjs';
+import { restoreHook } from '../src/restore-hook.mjs';
 import { createPairing } from '../src/pairing.mjs';
 import { bridgeOrigin } from '../src/internet.mjs';
 
@@ -50,11 +51,18 @@ try {
   await until(() => a.status().lastSync && b.status().lastSync && two.sessions({q:'fjord'}).total);
   const duration = Math.round(performance.now()-started);
   console.log('First verified sync and search in ' + duration + ' ms');
+  stage = 'new session on second computer';
+  const resume = project => restoreHook(two,'claude',{
+    hook_event_name:'SessionStart',source:'startup',session_id:'new-chat',
+  },{project,remoteOnly:true});
+  assert.match(resume('Example').hookSpecificOutput.additionalContext,/fjord/);
+  assert.equal(resume('Other'),null);
   stage = 'disconnect';
   b.close();
   await until(() => a.status().state === 'offline');
   const selector = { id:two.sessions({q:'fjord'}).sessions[0].id };
   two.deleteSelection(selector,two.previewDeletion(selector).fingerprint);
+  assert.equal(resume('Example'),null);
   two.add([{role:'user',text:'Lighthouse ' + 'abc'.repeat(45000),session:'next'}],{source:'cursor',project:'Example'});
   stage = 'reconnect and offline sync';
   b = open(two);
@@ -64,7 +72,7 @@ try {
   console.log('Verified offline changes, large message, deletion and disconnect.');
   if (process.env.GITHUB_ACTIONS) {
     console.log('::notice::Verified ' + provider + ' bridge. First sync and search in ' + duration +
-      ' ms. Reconnect, large message, deletion and disconnect passed.');
+      ' ms. New chat context, project isolation, reconnect, large message, deletion and disconnect passed.');
   }
 } catch (error) {
   if (process.env.GITHUB_ACTIONS) console.error('::error::Worker verification failed during ' + stage);

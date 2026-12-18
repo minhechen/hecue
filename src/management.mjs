@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { createSetup } from './setup.mjs';
 import { createPairing } from './pairing.mjs';
 import { createAutoCapture } from './auto-capture.mjs';
+import { restoreContext } from './restore.mjs';
+import { restoreCommand } from './restore-command.mjs';
 
 function fail(code) {
   throw Object.assign(new Error(code), { code });
@@ -36,6 +38,11 @@ export function createManagement(store, options) {
     if (!body || Array.isArray(body) || typeof body !== 'object') fail('INVALID');
     if (path.startsWith('/api/pair/')) return pairing.action(path.slice('/api/pair/'.length), body);
     switch (path) {
+      case '/api/restore/preview': {
+        const {source,project,remoteOnly} = body;
+        const hook = restoreCommand(source,project,remoteOnly);
+        return { hook, context:restoreContext(store,{project,remoteOnly}) };
+      }
       case '/api/capture/enable': return capture.enable(body);
       case '/api/capture/disable': return capture.disable(body);
       case '/api/setup/preview': return setup.preview(body);
@@ -53,7 +60,7 @@ export function createManagement(store, options) {
   }
   return {
     discover: setup.discover, post,
-    status: () => ({ pair:pairing.status(false), capture:capture.status() }),
+    status: () => ({ pair:pairing.status(false), capture:capture.status(), latestReceived:store.latestReceived() }),
     pair: () => pairing.status(),
     close() { pairing.close(); capture.close(); plans.clear(); },
   };

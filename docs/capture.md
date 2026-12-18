@@ -1,6 +1,6 @@
 # Capture conversations
 
-Open Hecue Desktop v0.3.1 or run `hecue setup`. Choose **Import** to review an existing transcript or **Auto-capture** to save future messages. Use the project-specific [hooks](#capture-new-messages-automatically) below if only one project should be captured.
+Open Hecue Desktop v0.3.2 or run `hecue setup`. Choose **Import** to review an existing transcript or **Auto-capture** to save future messages. Use the project-specific [hooks](#capture-new-messages-automatically) below if only one project should be captured. To bring recent messages into a new chat, enable [Auto-restore](restore.md) separately.
 
 ## Turn on Auto-capture
 
@@ -134,16 +134,6 @@ Keep the same namespace and input root when reimporting a collection, including 
 
 ## Optional start a session with recent context
 
-For Codex or Claude Code you can add a `SessionStart` entry alongside the existing events under `hooks`. It reads up to four recent titles and excerpts from this one project. The command itself makes no network request. **Your AI client can include these excerpts in the next model request.** Use this only where you accept that behavior, especially for synced data.
+Use [Auto-restore](restore.md) to give a new Codex, Claude Code or Cursor chat the latest eligible conversation from a chosen project. Desktop lets you preview the excerpts, choose a workspace and optionally limit restoration to received messages. The client may send these excerpts to its model provider. For retrieval on demand, use [MCP](mcp.md).
 
-```json
-{
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "hecue recall --project Orbit" }] }
-    ]
-  }
-}
-```
-
-Run `hecue recall --project Orbit` in a terminal to preview the JSON first. For manual retrieval in any supported client, use [MCP](mcp.md).
+Existing `hecue recall --project Orbit` hooks keep their original output, with titles and excerpts from up to four recent conversations. Remove the old `recall` entry before enabling Auto-restore in the same workspace to avoid sending both sets of excerpts. Leave your prompt and response capture hooks in place.

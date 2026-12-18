@@ -83,6 +83,56 @@ function configureSearch(db) {
   }
 }
 
+function contextQueries(db) {
+  const readSetting = db.prepare('SELECT value FROM settings WHERE name=?');
+  const setting = key => readSetting.get(key)?.value;
+  // Pick the newest eligible session and read its tail in one snapshot.
+  // A session can contain both received and local messages, so apply the
+  // filters to every turn, not just to the one used to choose the session.
+  function recentThread({ project, since, until, remoteOnly, excludeSession, skip, limit }) {
+    const args = { ':project':project, ':since':since, ':until':until, ':limit':limit };
+    const filters = ['project=:project', 'at BETWEEN :since AND :until', "role IN ('user','assistant')"];
+    if (remoteOnly) filters.push('local=0');
+    if (excludeSession) {
+      // A transcript without native session metadata can use its filename.
+      const ids = sources.flatMap(source => [excludeSession, excludeSession + '.jsonl', excludeSession + '.md']
+        .map(name => digest(source, project, name)));
+      filters.push('sessionId NOT IN (' + ids.map((id,i) => {
+        args[':id' + i] = id;
+        return ':id' + i;
+      }).join(',') + ')');
+    }
+    for (const [i, marker] of skip.entries()) {
+      args[':skip' + i] = marker;
+      filters.push('instr(text,:skip' + i + ')=0');
+    }
+    const where = filters.join(' AND ');
+    const newest = 'ORDER BY at DESC,position DESC,id DESC';
+    // A very short latest thread must not cause a walk of every other chat
+    // in the project just to discover there are fewer turns than the limit.
+    return db.prepare(`SELECT sessionId,source,device,role,at,substr(text,1,2048) text
+      FROM messages INDEXED BY bySession WHERE ${where} AND sessionId=(
+        SELECT sessionId FROM messages WHERE ${where} ${newest} LIMIT 1
+      ) ${newest} LIMIT :limit`).all(args);
+  }
+
+  return { setting, recentThread, close: () => db.close() };
+}
+
+// A startup hook should never initialize an archive, build indexes or wait
+// behind a long-running writer. The desktop app owns the writable connection.
+export function openRestoreReader(path) {
+  if (typeof path !== 'string' || !path || path === ':memory:') throw new Error('Expected an existing archive.');
+  const db = new DatabaseSync(path, { readOnly:true });
+  try {
+    db.exec('PRAGMA busy_timeout=500; PRAGMA query_only=ON; PRAGMA trusted_schema=OFF');
+    return contextQueries(db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
 export function openStore(path = ':memory:') {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(path);
@@ -93,12 +143,16 @@ export function openStore(path = ':memory:') {
     'device TEXT NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, at TEXT NOT NULL, position INTEGER NOT NULL,' +
     'local INTEGER NOT NULL) STRICT');
   db.exec('CREATE INDEX IF NOT EXISTS bySession ON messages(sessionId,at,position,id)');
+  db.exec('CREATE INDEX IF NOT EXISTS byProjectTime ON messages(project,at,position,id)');
+  // The implicit rowid in this sparse index tracks insertion order regardless
+  // of device clock skew. A purely local archive has no entries to scan.
+  db.exec('CREATE INDEX IF NOT EXISTS received ON messages(local) WHERE local=0');
   const indexed = configureSearch(db);
   db.exec('CREATE TRIGGER IF NOT EXISTS sessionBoundary BEFORE INSERT ON messages ' +
     'WHEN (SELECT project<>new.project OR source<>new.source FROM messages WHERE sessionId=new.sessionId LIMIT 1) ' +
     "BEGIN SELECT RAISE(ABORT,'Conflicting session label'); END");
   const put = db.prepare('INSERT INTO messages (' + fields + ',local) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING');
-  const setting = key => db.prepare('SELECT value FROM settings WHERE name=?').get(key)?.value;
+  const { setting, recentThread, close } = contextQueries(db);
   const set = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, value);
   function replaceSetting(key, expected, value, excludeKey = null) {
     // A desktop folder and a live peer must not enroll concurrently. Check
@@ -247,12 +301,18 @@ export function openStore(path = ':memory:') {
     return { session, messages };
   }
 
+  const lastReceived = db.prepare('SELECT id,sessionId,device,project FROM messages WHERE local=0 ORDER BY rowid DESC LIMIT 1');
+  function latestReceived() {
+    const row = lastReceived.get();
+    return row ? { ...row } : null;
+  }
+
   const byId = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=? AND local=1');
   const shared = db.prepare('SELECT ' + fields + ' FROM messages WHERE id=?');
   const revision = db.prepare('SELECT total_changes() AS local, data_version AS remote FROM pragma_data_version');
   const marker = db.prepare("SELECT 'erase' type,id,messageId FROM erasures WHERE id=?");
   return {
-    insert, add, status, sessions, conversation, setting, set, replaceSetting, ...archive,
+    insert, add, status, sessions, conversation, latestReceived, recentThread, setting, set, replaceSetting, ...archive,
     // Keep the sync working set small even when the archive contains long code samples.
     outboundIds: () => db.prepare('SELECT id FROM messages WHERE local=1 UNION ALL SELECT id FROM erasures').all(),
     readEvent: id => byId.get(id) ?? marker.get(id),
@@ -263,6 +323,6 @@ export function openStore(path = ':memory:') {
     outbound: () => [...db.prepare('SELECT ' + fields + ' FROM messages WHERE local=1').all(),
       ...db.prepare("SELECT 'erase' type,id,messageId FROM erasures").all()],
     known: () => new Set(db.prepare('SELECT id FROM messages UNION ALL SELECT id FROM erasures').all().map(r => r.id)),
-    close: () => db.close()
+    close
   };
 }

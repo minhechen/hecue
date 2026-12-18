@@ -65,6 +65,21 @@ try {
   console.log('\n2. The Codex reply and a Cursor follow-up sync both ways.');
   console.log('Laptop · MCP search_history("offline")');
   console.log(results.join('\n'));
+
+  // Exercise the same startup protocol a client uses. No AI account,
+  // existing hooks, network requests or model output are involved.
+  const event = JSON.stringify({hook_event_name:'SessionStart',source:'startup',session_id:'fresh'});
+  const startup = project => JSON.parse(run('Desktop',[
+    'restore','claude','--project',project,'--remote-only',
+  ],event));
+  const context = startup('Orbit').hookSpecificOutput.additionalContext;
+  assert.ok(context.includes(prompt));
+  assert.match(context,/Store an offline index on each device\./);
+  assert.doesNotMatch(context,/Chinese text/);
+  assert.deepEqual(startup('Atlas'),{});
+  console.log('\n3. Simulated Claude Code startup on Desktop · received only');
+  console.log('Orbit · Codex prompt and reply included. Local Cursor follow-up excluded.');
+  console.log('Atlas · No context returned.');
 } finally {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }

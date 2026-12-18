@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { openStore } from '../src/store.mjs';
 import { createPairing } from '../src/pairing.mjs';
+import { enableRestore } from './restore.mjs';
 
 // Exercise the bundled bridge UI without ever dialing its displayed hostname.
 const testBridge = process.env.HECUE_TEST_BRIDGE;
@@ -89,6 +90,12 @@ export async function check(win, store, home, startup, reopen) {
   mark('startup preload');
   await until(() => run("document.querySelectorAll('.start-at-login:enabled:not(:checked)').length === 2"));
   await until(() => run("document.querySelectorAll('.open-drive').length === 2 && !document.querySelector('#drive-dialog').open"));
+  mark('first run pairing');
+  await until(() => run("!document.querySelector('#quick-join').disabled && document.querySelector('#quick-join').checkVisibility()"));
+  await run("document.querySelector('#quick-join').click()");
+  await until(() => run("document.querySelector('#pair-dialog').open && document.querySelector('#pair-steps').checkVisibility() && document.querySelector('#choose-image').checkVisibility()"));
+  await run("document.querySelector('#close-pair').click()");
+  await until(() => run("!document.querySelector('#pair-dialog').open"));
   mark('preview');
   await run("document.querySelector('#preview-file').click()");
   await until(() => run("!document.querySelector('#import-file').hidden"));
@@ -145,6 +152,27 @@ export async function check(win, store, home, startup, reopen) {
     mark('reopen');
     win = await reopen();
     await until(() => run("document.querySelectorAll('.start-at-login:enabled:checked').length === 2"));
+    mark('new arrival');
+    await until(() => run("document.querySelector('#sync-live').checkVisibility() && document.querySelector('#latest-received').checkVisibility()"));
+    await run("document.querySelector('#latest-received').click()");
+    await until(() => run("document.querySelector('.thread article.arrival')?.textContent.includes('Background message')"));
+    mark('restore preview');
+    await run("document.querySelector('#open-restore').click()");
+    await until(() => run("document.querySelector('#restore-panel').open"));
+    if (!await run("document.querySelector('#restore-project').value === 'Smoke'")) throw new Error('Wrong restore project');
+    await run(`document.querySelector('#restore-tool').value = 'claude';
+      document.querySelector('#preview-restore').click()`);
+    await until(() => run(`document.querySelector('#restore-remote').checked &&
+      document.querySelector('#restore-text').textContent.includes('Background message') &&
+      document.querySelector('#restore-config').textContent.includes('hecue restore claude')`));
+    await run("document.querySelector('#restore-remote').click()");
+    if (!await run("document.querySelector('#restore-result').hidden && !document.querySelector('#restore-text').textContent")) {
+      throw new Error('Stale restore preview');
+    }
+    // The follow-up invocation must use this exact archive and a real rule.
+    mkdirSync(join(home,'.claude'), {recursive:true});
+    enableRestore(store,{source:'claude',project:'Smoke',remoteOnly:true,folder:home,
+      exe:process.execPath,file:join(home,'.claude','settings.json')});
     if (startup(false).enabled !== false) throw new Error('Failed to disable mock login');
     mark('passed');
   } finally {

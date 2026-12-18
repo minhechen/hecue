@@ -6,12 +6,16 @@ import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { openStore } from '../src/store.mjs';
+import { openStore, openRestoreReader } from '../src/store.mjs';
+import { readHook } from '../src/restore-command.mjs';
+import { attachRestore, sessionResponse } from './restore.mjs';
 import { createDashboard } from '../src/server.mjs';
 import { attachStartup, loginSettings } from './login.mjs';
 import { attachDrive, createDrive } from './drive.mjs';
 
 const smoke = process.argv.includes('--hecue-smoke');
+const restoreFlag = process.argv.find(arg => arg.startsWith('--hecue-restore='));
+const canInstall = app.isPackaged && !smoke && !process.env.HECUE_HOME;
 const mac = process.platform === 'darwin';
 const home = smoke ? mkdtempSync(join(tmpdir(), 'hecue-isolated-')) : homedir();
 if (smoke) {
@@ -23,6 +27,7 @@ const guides = new Set([
   'https://github.com/minhechen/hecue',
   'https://github.com/minhechen/hecue/blob/main/docs/capture.md',
   'https://github.com/minhechen/hecue/blob/main/docs/sync.md',
+  'https://github.com/minhechen/hecue/blob/main/docs/restore.md',
   'https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge',
 ]);
 let main, demo, server, store, timer, tray, drive;
@@ -84,6 +89,7 @@ function windowFor(origin, samples = false, startup) {
   const contents = win.webContents;
   if (startup) attachStartup(win, page, startup);
   if (!samples) attachDrive(win, page, drive, { dialog, clipboard });
+  if (!samples && canInstall) attachRestore(win,page,store,home,dialog);
   contents.on('will-navigate', event => event.preventDefault());
   contents.on('will-redirect', event => event.preventDefault());
   contents.on('will-attach-webview', event => event.preventDefault());
@@ -125,6 +131,9 @@ async function start() {
   drive = createDrive(store, smoke ? null : safeStorage);
   session.fromPartition('dashboard', { cache: false }).registerPreloadScript({
     type: 'frame', filePath: join(import.meta.dirname, 'drive-ui.cjs'),
+  });
+  if (canInstall) session.fromPartition('dashboard').registerPreloadScript({
+    type:'frame',filePath:join(import.meta.dirname,'restore-ui.cjs'),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(mac ? [{ role: 'appMenu' }] : []),
@@ -185,7 +194,26 @@ function fail() {
   app.exit(1);
 }
 
-if (!app.requestSingleInstanceLock()) {
+// Run independently of an open dashboard. No renderer, network, incoming
+// paths, arbitrary CLI commands or database writes are needed here.
+async function restoreOnStart() {
+  if (mac) app.setActivationPolicy('prohibited');
+  let reader, output;
+  try {
+    const payload = await readHook();
+    if (!process.env.HECUE_HOME || smoke) {
+      const root = smoke ? process.env.HECUE_HOME : join(home,'.hecue');
+      reader = openRestoreReader(join(root,'history.sqlite'));
+      output = sessionResponse(reader,restoreFlag.slice('--hecue-restore='.length),payload);
+    }
+  } catch { /* Never echo invalid input, errors or local paths into a chat. */ }
+  finally { reader?.close(); }
+  process.stdout.write(JSON.stringify(output || {}) + '\n',() => app.exit(0));
+}
+
+if (restoreFlag) {
+  restoreOnStart().catch(() => app.exit(0));
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => reveal());

@@ -28,6 +28,8 @@ test('demo-sync runs a two-way exchange and MCP search in disposable homes', t =
   assert.match(stdout, /Laptop · MCP search_history\("offline"\)/);
   assert.match(stdout, /Desktop · Cursor · Can offline search handle Chinese text\?/);
   assert.match(stdout, /Laptop · Codex · Store an offline index on each device\./);
+  assert.match(stdout, /Orbit · Codex prompt and reply included/);
+  assert.match(stdout, /Atlas · No context returned/);
   assert.match(stdout, /Both devices agree\. Temporary data removed\./);
 
   for (const args of [['--home', env.HECUE_HOME], ['--watch'], ['exchange']]) {

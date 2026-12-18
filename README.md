@@ -8,17 +8,19 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-**You asked Codex on your laptop. Now you’re at your desktop with Claude Code open.** What did you ask, and what did it say?
+**Design offline search with Codex on your laptop. Open Claude Code on your desktop and ask “What did we decide for two-character queries?”**
 
-Hecue makes the original messages searchable across **Codex, Claude Code and Cursor**. With capture and sync enabled, the question can arrive while Codex is still working. The reply follows separately. Search offline, copy a thread or let another assistant look it up through read-only MCP.
+Hecue syncs conversations across **Codex, Claude Code and Cursor**. Search your history offline or enable [Auto-restore](docs/restore.md) to give a new chat recent project context. Your files, running tasks and native chat lists stay where they are.
 
 **Local SQLite** · **Encrypted sync** · **No Hecue account** · **[MIT](LICENSE)**
 
 ## Connect two computers without a terminal
 
-[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-win-x64.zip)
+[**Mac · Apple silicon**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-arm64.zip) · [**Mac · Intel**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-win-x64.zip)
 
-Extract the ZIP and open Hecue on both computers. No separate runtime is needed. On the first computer, preview and import one conversation. Choose **Connect a computer** on both.
+Check the [signing status and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.2) before opening the app. Your OS may block unsigned builds.
+
+Extract the ZIP and open Hecue on both computers. On the first, choose a conversation, set a project name like `Orbit`, preview it and import it. Choose **Connect a computer**. The second computer can scan a code directly from the welcome screen.
 
 | Where are your computers? | On the first computer | On the second computer |
 | --- | --- | --- |
@@ -29,24 +31,32 @@ Extract the ZIP and open Hecue on both computers. No separate runtime is needed.
 **Across networks**, keep both computers online and choose the same bridge. Hecue never switches bridges automatically.
 
 - **Your own bridge** (recommended) gives you control over settings and quota. [Review the template](https://github.com/minhechen/hecue/tree/main/bridge), [deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge) and paste the same Workers hostname on both computers.
-- **Free Hecue bridge** is built into the official 0.3.1 downloads. Select it on both computers to skip entering an address. Sync may pause if the shared daily quota runs out.
+- **Free Hecue bridge** is built into the official 0.3.2 downloads. Select it on both computers to skip entering an address. Sync may pause if the shared daily quota runs out.
 
 If either network blocks `workers.dev`, a self-hosted Worker on that domain may also be unreachable. Use a trusted LAN or a synced folder instead.
 
-**For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Search for your first message on the other computer. Live pairing shares both archives, including future messages and deletions.
+**For live pairing**, scan the QR, choose a screenshot or type the 12 characters. Confirm on both screens only if all six digits match. Live pairing shares both archives, including future messages and deletions.
 
 **For a synced folder**, choose the same private folder in a drive service you already use. Each computer uploads its own imports and captures. Deletions sync both ways. Keep the setup key private.
 
-Check **Sync → Start Hecue at login** on each computer to keep syncing in the background after you close the window. This is optional. [Pairing guide](docs/sync.md) · [Signing status and checksums](https://github.com/minhechen/hecue/releases/tag/v0.3.1) · [Build from source](desktop/README.md)
+**Check delivery on the second computer.** The status bar shows the last sync and pending changes or sent and received counts. Click **New message** or **View last received message** to jump to the exact line. With [Auto-capture](docs/capture.md) enabled, a question can arrive while Codex is still working. The answer follows separately.
 
-Turn on **Auto-capture** for each tool you want to follow. It watches new messages across that tool’s projects under your chosen label. Earlier conversations still require manual import. [Supported files and limits](docs/capture.md)
+Check **Sync → Start Hecue at login** on each computer to keep syncing in the background after you close the window. This is optional. [Pairing guide](docs/sync.md) · [Build from source](desktop/README.md)
+
+## Give a new chat the last few messages
+
+1. On the receiving computer, open **Auto-restore** in Hecue Desktop. Choose `Orbit` and **Claude Code**. Select **Received only** to skip local messages, then **Preview**.
+2. Click **Choose folder and enable**. Pick the exact folder where you start Claude Code. Review and approve the startup hook in your local client settings.
+3. Restart Claude Code, approve the hook if prompted and start a **new chat** in that folder. Ask your follow-up. The same setup works with supported versions of Codex and Cursor.
+
+Auto-restore is off by default. Each new chat can receive up to six messages from the newest matching conversation in the last seven days. Your model provider may receive those excerpts. **Auto-capture** groups new messages from all projects in an enabled tool under one label. For a single repository, import reviewed chats under a separate label. [Try a harmless example, check client limits or disable a rule](docs/restore.md).
 
 ## Use the browser and CLI instead
 
 With Node.js 24 and Git installed, run one command. From a checkout, use `npm run setup`.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.1 setup
+npx --yes github:minhechen/hecue#v0.3.2 setup
 ```
 
 1. Hecue opens a private local page and lists recent transcript files from Codex, Claude Code and Cursor. It only checks file metadata at this stage.
@@ -76,11 +86,12 @@ Click **Copy context** to bring the thread into your next chat. **Share search**
 With Node.js 24 and Git installed, run a real encrypted round trip using two temporary stores and synthetic messages.
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.1 demo-sync
+npx --yes github:minhechen/hecue#v0.3.2 demo-sync
 ```
 
 1. A simulated laptop records a Codex prompt. The desktop finds **“How should we search offline?”** via MCP before the script adds an answer.
-2. Codex replies and the desktop records a follow-up from Cursor. The example checks that both machines return the same results, then removes the temporary data.
+2. Codex replies and the desktop records a follow-up from Cursor. The example checks that both machines return the same search results.
+3. A simulated Claude Code startup in `Orbit` gets the Codex prompt and reply. **Received only** excludes the local Cursor message. Another project, `Atlas`, gets nothing. The script then removes its temporary data.
 
 [Inspect the script](examples/two-devices.mjs) or [see its output](https://minhechen.github.io/hecue/#sync). The browser viewer demonstrates search. The command runs the sync and MCP code.
 
@@ -164,7 +175,7 @@ Register `hecue mcp --project Orbit` in your client. Try `--demo` first to limit
 | `recent_context` | See what changed most recently |
 | `get_conversation` | Read the selected conversation in chronological pages |
 
-For automatic context at startup, an optional [SessionStart hook](docs/capture.md#optional-start-a-session-with-recent-context) supplies the latest excerpts from one project. The default setup keeps retrieval on demand.
+MCP lets the assistant look up older decisions on demand. [Auto-restore](docs/restore.md) works independently and supplies recent excerpts when you start a new chat.
 
 ## Check sync and manage history
 

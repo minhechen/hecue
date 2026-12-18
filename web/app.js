@@ -1,6 +1,21 @@
 'use strict';
 
 const labels = {
+  autoRestore: ['Auto-restore', '自动恢复上下文'],
+  afterPair: ['Set up auto-restore for new chats', '设置新对话自动恢复'],
+  restoreIntro: ['Start a new chat with up to six messages from the latest eligible conversation in the past seven days.', '新会话启动时，从过去 7 天最近的一段匹配对话中带入最多 6 条消息。'],
+  restoreLabel: ['Project label', '项目标签'],
+  restoreClient: ['Open new chats in', '接收上下文的工具'],
+  remoteScope: ['Received only', '仅使用其他设备同步过来的消息'],
+  restorePreview: ['Preview', '预览'],
+  restoreEmpty: ['Import or sync a chat with a project label first.', '请先导入或同步带有项目标签的对话。'],
+  restoreMissing: ['No matching messages yet. Sync first or include local messages.', '还没有匹配的消息。请先完成同步，或取消勾选以包含本机消息。'],
+  restoreRisk: ['Future chats in the chosen folder can send new excerpts to the model provider. All chats with this label qualify, even across repositories. Use a unique label for private projects.', '所选目录下的新对话可能把最新片段发送给模型服务商。不同仓库共用同一标签时都可能入选，请为私密项目使用独立标签。'],
+  restoreEnable: ['Choose folder and enable', '选择目录并启用'],
+  restoreCursor: ['Cursor may receive the excerpt after the first prompt.', 'Cursor 可能在首条提问之后才收到上下文。'],
+  restoreCli: ['Advanced · CLI setup', '高级选项 · 命令行配置'],
+  restoreMerge: ['Requires hecue on PATH. Merge the hook into this project file. Keep your existing settings.', '需先安装 hecue 命令。请把钩子合并到以下项目配置中，保留已有设置。'],
+  restoreGuide: ['Setup and privacy guide', '查看配置与隐私指南'],
   filters: ['Filters', '筛选'],
   all: ['All conversations', '全部对话'],
   source: ['Sources', '来源'],
@@ -62,6 +77,8 @@ const labels = {
   reopen: ['Reopen the full link printed by hecue setup in your terminal.', '请重新打开终端中 hecue setup 显示的完整链接。'],
   addChat: ['Import', '导入'],
   start: ['Bring your chats together', '把分散的对话汇集到一起'],
+  setupIntro: ['On the first computer, import a chat below and choose “Connect a computer”. On the second, scan the code.', '在第一台电脑上从下方导入一段对话，点击「连接另一台电脑」。第二台电脑可直接扫码。'],
+  receiveHint: ['Already have a code? No import needed.', '已有配对码？无需先导入对话。'],
   startHint: ['Choose a recent file. Manual import reads its contents only when you select Preview file.', '选择本机的近期文件。手动导入时，点击预览后才会读取文件内容。'],
   localTools: ['Import a conversation', '导入一段对话'],
   rescan: ['Scan again', '重新检测'],
@@ -102,6 +119,10 @@ const labels = {
   purgePending: ['The relay received the deletions but still holds encrypted copies. See HECUE_PURGE_TOKEN in the sync guide.', '删除记录已同步至中继，但加密副本仍保留。请查看同步指南中的 HECUE_PURGE_TOKEN。'],
   lastAttempt: ['Last attempt', '上次尝试'],
   lastRound: ['Last successful sync', '最近成功同步'],
+  changesPending: ['Changes pending', '待同步变更'],
+  viewReceived: ['View last received message', '查看最近收到的消息'],
+  arrival: ['New message', '新收到的消息'],
+  emptyPair: ['Both computers are connected. Import a chat on either one, or enable Auto-capture for future messages.', '两台电脑已连接。在任一端导入一段对话，或打开「自动收集」来同步新消息。'],
   origins: ['Message origins', '消息来源设备'],
   originHint: ['Shows the latest message from each device. Uploads confirm storage only. Other devices must sync to receive changes.', '时间为每台设备的最新消息时间。上传成功表示已写入同步存储，其他设备还需同步才能收到更新。'],
   directOrigin: ['Times show the latest message from each device. Open Hecue on both computers for the next sync.', '时间为每台设备的最新消息时间。两台电脑同时打开 Hecue 后会自动同步。'],
@@ -130,11 +151,14 @@ const labels = {
   onlineLinked: ['Sync resumes automatically when both computers are online and running Hecue.', '两台电脑同时联网并运行 Hecue 时会自动同步。'],
   bridgeIssue: ['Can’t reach the bridge. Check access on both networks or use a trusted LAN or a synced folder.', '无法连接中转服务。请检查两端网络能否访问中转地址，也可以改用可信局域网或网盘文件夹。'],
   noBridge: ['Internet pairing is unavailable in this setup. Use a local code or a synced folder.', '当前版本未配置跨网中转服务，请使用局域网配对码或网盘同步文件夹。'],
+  bridgeChangedTitle: ['Bridge settings changed', '中转配置已更改'],
   bridgeChanged: ['The saved bridge is no longer configured. Restore its address or disconnect on both computers and pair again.', '原中转服务的配置已更改。请恢复原地址，或在两台电脑上都断开连接后重新配对。'],
   wrongRoom: ['No match found. Check the code, use the same bridge and keep both computers online.', '没有找到另一台电脑。请核对配对码，确保两端使用同一个中转服务并保持在线。'],
   usingFolder: ['A synced folder is active. Stop folder sync in Hecue Desktop before pairing directly.', '已启用网盘文件夹同步。要改用双机配对，请先在 Hecue 桌面端停用文件夹同步。'],
   done: ['Done', '完成'],
   pair: ['Connect a computer', '连接另一台电脑'],
+  codeStep: ['Pairing code', '配对码'],
+  verifyStep: ['Verify', '核对数字'],
   pairHint: ['Sync over your local network', '在同一局域网内同步对话'],
   pairing: ['Finish connecting', '继续配对'],
   linked: ['Paired computer', '已配对的电脑'],
@@ -144,7 +168,7 @@ const labels = {
   join: ['Scan or enter a code', '扫描或输入配对码'],
   joinHint: ['Use the code on the other screen.', '使用另一台电脑上显示的配对码。'],
   pairTrust: ['Only pair your own computers. Keep the code private. You’ll confirm both screens before syncing.', '仅配对自己的电脑，妥善保管配对码。两台电脑均确认后才会开始同步。'],
-  hostGuide: ['On the other computer, choose “Connect a computer” and then “Scan or enter a code”.', '在另一台电脑上依次点击“连接另一台电脑”和“扫描或输入配对码”。'],
+  hostGuide: ['On the second computer, choose “Scan or enter a code” on the welcome screen or under “Connect a computer”.', '在另一台电脑的欢迎页或「连接另一台电脑」中，点击「扫描或输入配对码」。'],
   pairQR: ['Private pairing QR code', '专属配对二维码'],
   copyCode: ['Copy private code', '复制配对码'],
   codeCopied: ['Code copied. Keep it private.', '配对码已复制，请勿分享。'],
@@ -182,6 +206,7 @@ const labels = {
   capturePrivacy: ['Messages are readable on this computer and included in sync. Turning a tool off keeps messages already saved.', '消息以明文存入本机，并纳入同步。关闭后会保留已收集的消息。'],
   captureMore: ['Hecue checks default folders while running and catches up when reopened. Cursor Markdown exports still need a manual import.', 'Hecue 运行时检查默认目录，重新打开时会补收新消息。Cursor 导出的 Markdown 文件仍需手动导入。'],
   captureOn: ['Auto-capture on', '自动收集已开启'],
+  captureIssue: ['Check auto-capture', '请检查自动收集'],
   captureOff: ['Auto-capture off', '自动收集已关闭'],
   lastScan: ['Last checked', '上次检查'],
   lastCapture: ['Last saved', '上次收集'],
@@ -254,6 +279,7 @@ const paths = {
   plus:'M12 5v14M5 12h14',
   sync:'M3 8h17l-5-5m6 13H4l5 5',
   globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-5 5-5 15 0 20 5-5 5-15 0-20Z',
+  restore:'M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6m3-4v5l3 2',
   shield:'M12 2 3.5 5v6q0 7.5 8.5 11Q20.5 18.5 20.5 11V5L12 2ZM8 12l2.5 2.5L16 9',
   trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   pending:'M12 19V5m-6 6 6-6 6 6',
@@ -434,6 +460,7 @@ function renderFilters() {
   $('#demo').hidden = !demo;
   $('#limited').hidden = !statusInfo.needsToken;
   $('#open-privacy').hidden = !statusInfo.management;
+  $('#open-restore').hidden = !statusInfo.management;
   renderSetup();
   renderSync();
   renderConnections();
@@ -477,6 +504,7 @@ function renderConnections() {
       onSynced:() => refresh(false,false,true),
     });
     connections.render();
+    renderSync();
   }).catch(() => {
     loadingConnections = null;
     notice(t('unavailable'));
@@ -1072,21 +1100,97 @@ const syncErrors = {
   key:'keyError',token:'tokenError',network:'networkError',auth:'tokenError',
   limit:'limitError',storage:'storageError',upgrade:'upgradeError',
 };
+let lastReceipt, previousCount, newReceipt;
+function renderLive(live) {
+  const card = $('#sync-live');
+  const target = $('#latest-received');
+  const { latestReceived:item, messages } = statusInfo;
+  card.hidden = !live;
+  target.hidden = !live || !item || !!errorReading;
+  if (target.hidden) {
+    $('#latest-received bdi').textContent = '';
+    label(target,'');
+  }
+  if (!live) {
+    lastReceipt = item?.id;
+    previousCount = statusInfo.management ? messages : undefined;
+    newReceipt = undefined;
+    return;
+  }
+  const state = errorReading ? 'offline' : live.state;
+  card.dataset.state = state;
+  const headline = [t(errorReading ? 'offline' : live.message),live.peer || t(live.mode)].join(' · ');
+  if ($('#live-state').textContent !== headline) $('#live-state').textContent = headline;
+  const when = live.lastSync ? t('lastSync') + ' ' + date(live.lastSync) : t('never');
+  const counts = live.waiting ? t('changesPending') + ' ' + live.waiting : '↑ ' + live.sent + '   ↓ ' + live.received;
+  $('#live-details-hint').textContent = [when,counts].join('  ·  ');
+  label($('#live-details'),[t('syncTitle'),headline,when,t('sent') + ' ' + live.sent,
+    t('received') + ' ' + live.received,t('changesPending') + ' ' + live.waiting].join(' · '));
+  // Deleting the newest message can move the shortcut backwards. Only
+  // highlight an arrival when the archive actually grew since the last poll.
+  if (lastReceipt !== item?.id) {
+    newReceipt = messages > previousCount ? item?.id : undefined;
+    lastReceipt = item?.id;
+  }
+  previousCount = messages;
+  if (target.hidden) return;
+  const fresh = newReceipt === item.id;
+  target.classList.toggle('fresh',fresh);
+  $('#latest-label').textContent = t(fresh ? 'arrival' : 'viewReceived');
+  $('#latest-received bdi').textContent = item.device;
+  label(target,t('viewReceived') + ' · ' + item.device);
+}
+
+async function openReceived() {
+  const item = statusInfo?.latestReceived;
+  if (!statusInfo?.management || !item || busy || preview) return;
+  if ($('#pair-dialog').open) $('#pair-dialog').close();
+  if (!setup.hidden) leaveSetup();
+  if (filtered()) {
+    search.value = '';
+    $('#match-message').checked = true;
+    for (const key of Object.keys(filters)) filters[key] = '';
+    await refresh();
+    if (filtered() || errorReading) return;
+  }
+  await select(item.sessionId,true,true);
+  if (transcript?.session.id !== item.sessionId) return;
+  const index = transcript.messages.findIndex(m => m.id === item.id && m.syncState === 'received');
+  if (index < 0) {
+    notice(t('noDetail'));
+    return refresh(false,false,true);
+  }
+  const article = $('.thread').querySelectorAll('article')[index];
+  article.classList.add('arrival');
+  article.tabIndex = -1;
+  article.focus({preventScroll:true});
+  article.scrollIntoView({block:'center'});
+  if (newReceipt === item.id) {
+    newReceipt = undefined;
+    renderLive(connections.exchange());
+  }
+}
+$('#pair-received').onclick = $('#latest-received').onclick = openReceived;
+$('#live-details').onclick = () => $('#open-sync').click();
+
 function renderSync() {
-  const {sync,demo,needsToken,device} = statusInfo;
+  const {sync,demo,needsToken,device,capture} = statusInfo;
   const opener = $('#open-sync');
   opener.hidden = demo || needsToken || !sync;
+  const live = opener.hidden ? null : connections?.exchange();
+  renderLive(live);
   if (opener.hidden) {
     if (syncDialog.open) syncDialog.close();
     return;
   }
-  const state = errorReading ? 'offline' : sync.state;
+  const state = errorReading ? 'offline' : live?.state || sync.state;
+  const message = errorReading ? 'offline' : live?.message || state;
   const waiting = sync.pending + sync.deletedPending;
   const attention = waiting || sync.purgePending;
   opener.dataset.state = state === 'ok' && attention ? 'pending' : state;
   $('#pending-count').hidden = !waiting;
   $('#pending-count').textContent = waiting > 99 ? '99+' : String(waiting);
-  const summary = [t('syncTitle'),t(state),t('pending') + ' ' + sync.pending];
+  const summary = [t('syncTitle'),t(message),t('pending') + ' ' + sync.pending];
   if (sync.deletedPending) summary.push(t('deletedPending') + ' ' + sync.deletedPending);
   if (sync.purgePending) summary.push(t('purgePending'));
   label(opener,summary.join(' · '));
@@ -1094,22 +1198,30 @@ function renderSync() {
   const report = $('#sync-report');
   const heading = el('div','flow-row');
   heading.dataset.state = opener.dataset.state;
-  heading.append(el('i','status-dot'),el('strong',null,t(state)));
-  if (sync.mode) heading.append(el('small','hint',t(sync.mode)));
+  heading.append(el('i','status-dot'),el('strong',null,t(message)));
+  const mode = live?.mode || sync.mode;
+  if (mode) heading.append(el('small','hint',t(mode)));
   report.replaceChildren(heading);
-  if (state === 'offline') report.append(el('p','issue',t('connection')));
+  if (errorReading) report.append(el('p','issue',t('connection')));
+  else if (state === 'offline') report.append(el('p','issue',t(statusInfo.pair?.error === 'bridgeChanged' ? 'bridgeChanged' :
+    mode === 'internet' ? 'onlineLinked' : 'directHint')));
   if (state === 'error') report.append(el('p','issue',t(syncErrors[sync.error] || 'retrySync')));
   if (sync.purgePending) report.append(el('p','issue',sync.purgePending + ' · ' + t('purgePending')));
   const metrics = el('div','metrics');
   for (const key of ['sent','received','pending','deletedPending']) {
     const cell = el('div');
-    cell.append(el('strong',null,sync[key]),el('small',null,t(key)));
+    cell.append(el('strong',null,live?.[key] ?? sync[key]),el('small',null,t(key)));
     metrics.append(cell);
   }
   report.append(metrics);
-  for (const [key,value] of [['lastAttempt',sync.lastAttempt],['lastRound',sync.lastSuccess],['thisDevice',device]]) {
+  const details = live ? [['lastRound',live.lastSync]] : [['lastAttempt',sync.lastAttempt],['lastRound',sync.lastSuccess]];
+  details.push(['thisDevice',device]);
+  if (live?.peer) details.push(['linked',live.peer]);
+  if (capture) details.push(['autoCapture',capture.rules.map(item =>
+    sources[item.source] + (item.error ? ' · ' + t('captureIssue') : '')).join(', ') || t('captureOff')]);
+  for (const [key,value] of details) {
     const row = el('div','flow-row hint');
-    row.append(el('span',null,t(key)),el('span',null,key === 'thisDevice' ? value : fullTime(value)));
+    row.append(el('span',null,t(key)),el('span',null,key.startsWith('last') ? fullTime(value) : value));
     report.append(row);
   }
   if (sync.devices.length) {
@@ -1123,7 +1235,7 @@ function renderSync() {
       row.append(icon('device'),name,amounts);
       report.append(row);
     }
-    report.append(el('p','hint',t(['direct','internet'].includes(sync.mode) ? 'directOrigin' : 'originHint')));
+    report.append(el('p','hint',t(['direct','internet'].includes(mode) ? 'directOrigin' : 'originHint')));
   }
 }
 $('#open-sync').onclick = () => {
@@ -1238,6 +1350,21 @@ async function applyCleanup(disable = false) {
     lockPrivacy(false);
   }
 }
+async function openRestore() {
+  if (!statusInfo?.management) return;
+  if (document.body.classList.contains('drawer')) drawer(false);
+  try {
+    const {showRestore} = await import('/resume.js');
+    const current = await read('status');
+    showRestore({$, t, request, notice, projects:current.projects,
+      preferred:filters.project || current.latestReceived?.project || transcript?.session.project});
+  } catch { notice(t('unavailable')); }
+}
+$('#open-restore').onclick = openRestore;
+$('#pair-restore').onclick = () => {
+  $('#finish-pair').click();
+  if (!$('#pair-dialog').open) openRestore();
+};
 $('#open-privacy').onclick = () => openPrivacy();
 $('#review-cleanup').onclick = () => reviewCleanup();
 $('#confirm-cleanup').onclick = () => applyCleanup();

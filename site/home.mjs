@@ -25,7 +25,7 @@ export function home(zh, version, replay) {
     ${icon(platform === 'win-x64' ? 'screen' : 'laptop')}<span><strong>${name}</strong><small>${detail}</small></span>${icon('download')}</a>`;
   const demo = root + 'demo/?lang=' + lang;
   const title = t('Hecue — Search Codex, Claude Code and Cursor history across devices', 'Hecue — 跨设备搜索 Codex、Claude Code 和 Cursor 的对话记录');
-  const description = t('Find the original AI coding conversation on another computer. Search locally, sync encrypted messages and let your assistant look up one project through read-only MCP.', '在另一台电脑找回 AI 编程对话原文。支持本地离线搜索、跨设备加密同步，AI 还可以通过只读 MCP 按项目查询历史。');
+  const description = t('Sync Codex, Claude Code and Cursor chats across computers. Search offline or opt in to restore recent project context in a new chat. No Hecue account or terminal.', '跨电脑加密同步 Codex、Claude Code 和 Cursor 的对话。支持离线搜索，可授权新对话自动恢复项目最近的讨论。无需注册 Hecue 账号或打开终端。');
   const brand = `<a class="brand" href="${root}${t('','zh/')}"><img width="36" height="36" src="${root}icon.svg" alt="">Hecue</a>`;
   function command(which) {
     return `<div class="command"><code>npx --yes github:minhechen/hecue#v${version} ${which}</code>
@@ -63,6 +63,7 @@ export function home(zh, version, replay) {
 <body>
 <header><nav class="wrap">${brand}
   <a class="wide" href="#sync">${t('How it works','同步原理')}</a>
+  <a class="wide" href="#restore">${t('Auto-restore','自动恢复')}</a>
   <a class="wide" href="#start">${t('Quick start','快速开始')}</a>
   <a class="wide" href="${docs}">${t('Docs','文档')}${icon('out')}</a>
   <a class="switch" href="${t('zh/','../')}" lang="${t('zh-CN','en')}">${t('中文','EN')}</a>${star}
@@ -72,7 +73,7 @@ export function home(zh, version, replay) {
     <div>
       <div class="eyebrow"><i></i>${t('Open source · AI chat history','开源工具 · AI 对话历史')}</div>
       <h1>${t('Ask in Codex.','在 Codex 提问，')}<br><em>${t('Find it in Cursor.','用 Cursor 找回。')}</em></h1>
-      <p>${t('Search your Codex, Claude Code and Cursor conversations across computers. Find the exact answer, with the project and device it came from.', '换台电脑，也能搜到 Codex、Claude Code 和 Cursor 里的对话原文。每条记录都保留了来源工具、项目和设备。')}</p>
+      <p>${t('Sync Codex, Claude Code and Cursor conversations across computers. Search the original messages or let a new chat start with the latest discussion from your project.', '在另一台电脑上搜到 Codex、Claude Code 和 Cursor 的对话原文。开启自动恢复后，新对话还能带上这个项目最近的讨论。')}</p>
       <div class="buttons"><a class="btn solid" href="#start">${icon('download')}${t('Get Hecue','下载桌面版')}</a>
       <a class="btn" href="${demo}&amp;q=trigram">${t('Try the live demo','打开在线演示')}${icon('arrow')}</a></div>
       <small>${t('Mac and Windows · No account or terminal needed.','支持 Mac 和 Windows，无需注册或打开终端。')}</small>
@@ -101,6 +102,24 @@ export function home(zh, version, replay) {
       <div class="legend"><a href="${repo}/blob/main/examples/two-devices.mjs">${t('Recorded CLI output · sample data','命令行实测输出 · 虚构数据')}${icon('out')}</a><button type="button" data-next>${t('Next step','下一步')}${icon('arrow')}</button></div>
     </div>
   </div></section>
+  <section class="wrap split" id="restore">
+    <div>
+      <div class="eyebrow">${icon('laptop')}${t('Auto-restore · Optional','自动恢复上下文 · 按需开启')}</div>
+      <h2>${t('Ask the follow-up in Claude Code.', '换台电脑，接着问。')}</h2>
+      <p>${t('You designed offline search with Codex on a laptop. After sync, open a new Claude Code chat on your desktop and ask “How did we plan to handle two-character queries?”', '在笔记本上和 Codex 讨论过离线搜索。同步后，换到台式机新建 Claude Code 对话，接着问「刚才说好怎么处理两个字的搜索？」')}</p>
+      <a class="line" href="${demo}&amp;source=codex&amp;project=Orbit&amp;q=trigram">${t('Read the sample Codex chat','查看这段 Codex 示例原文')}${icon('arrow')}</a>
+    </div>
+    <div class="downloads">
+      <h3>${t('On the receiving computer','在接收端设置')}</h3>
+      <ol>
+        <li>${t('In Hecue Desktop, open Auto-restore. Pick a project label and a client, then preview the excerpt.', '在 Hecue 桌面版打开「自动恢复上下文」。选择项目标签和目标工具，预览片段。')}</li>
+        <li>${t('Choose the exact workspace folder and approve the startup hook in the client settings.', '选择工作目录，核对并允许 Hecue 在工具设置中添加启动钩子。')}</li>
+        <li>${t('Restart the client, approve the hook if prompted and start a new chat in that folder.', '重启工具，按提示审核钩子，在选定的目录里新建对话。')}</li>
+      </ol>
+      <small>${t('Off by default. A new chat can receive up to six messages from one conversation in the last seven days. Its model provider may receive them. Your files and running tasks stay in place.', '默认关闭。每次新建对话时，最多带入近 7 天内同一段对话中的 6 条消息，模型服务商可能收到这些片段。文件和运行中的任务都留在原处。')}</small>
+      <a class="line" href="${repo}/blob/main/docs/restore.md">${t('Setup, limits and removal','配置、限制和关闭方法')}${icon('out')}</a>
+    </div>
+  </section>
   <section class="wrap examples">
     <div class="eyebrow">${t('Search the sample archive','搜索示例档案')}</div>
     <h2>${t('Remember one word? Start there.', '只记得一个词？从这里找。')}</h2>
@@ -115,9 +134,9 @@ export function home(zh, version, replay) {
     <div>
       <div class="eyebrow">${t('Quick start','快速开始')}</div>
       <h2>${t('Pair your computers.', '连接两台电脑。')}</h2>
-      <p>${t('Import a chat. Select “Connect a computer” on both screens. On the same trusted Wi-Fi, choose “Same network”.', '导入一段对话，两端都点「连接另一台电脑」。连着同一个可信 Wi-Fi 时，选「在同一局域网」。')}</p>
+      <p>${t('Import a chat on the first computer. Choose “Connect a computer” and then “Same network” on trusted Wi-Fi. Scan the code from the welcome screen on the second computer.', '在第一台电脑导入一段对话，点「连接另一台电脑」。同一个可信 Wi-Fi 下选「在同一局域网」。在第二台电脑的欢迎页直接扫码。')}</p>
       <p>${t('On different networks, keep both computers online. We recommend “Your own bridge” for control over your quota. To skip address entry, choose “Free Hecue bridge” on both computers. It has a shared daily quota.', '跨网同步需要两台电脑同时在线。推荐「自建中转」，额度由你管理。也可以在两端都选「Hecue 免费中转」，免填地址，每日额度由大家共用。')}</p>
-      <p>${t('Scan the code. Confirm matching digits on both screens to sync archives and deletions both ways. Enable “Start Hecue at login” for background sync. Online at different times? Use a synced folder.', '扫码并核对六位数字，两端确认后，全部档案和删除操作都会双向同步。开启登录自启后，关窗也能继续同步。两台电脑不同时在线，可以用网盘文件夹。')}</p>
+      <p>${t('Confirm matching digits on both screens to sync archives and deletions both ways. Online at different times? Use a synced folder.', '核对六位数字，两端确认后，全部档案和删除操作都会双向同步。两台电脑不同时在线，可以用网盘文件夹。')}</p>
       <a class="line" href="${docs}">${t('Pairing guide','配对指南')}${icon('out')}</a> ·
       <a class="line" href="${repo}/tree/main/bridge">${t('Host your own bridge','自建中转指南')}${icon('out')}</a>
     </div>
@@ -127,6 +146,7 @@ export function home(zh, version, replay) {
       ${download('mac-x64','macOS',t('Intel processors','Intel 芯片'))}
       ${download('win-x64','Windows','x64 · Intel / AMD')}
       <small>${t('Check the release notes for signing status. Your OS may block unsigned builds.', '签名状态见发布说明，系统可能拦截未签名的应用。')} <a href="${repo}/releases/tag/v${version}">${t('Checksums','校验文件')}${icon('out')}</a></small>
+      <small>${t('Check the status bar for pending changes and the last sync. Click “View last received message” to jump to the exact line on the second computer.', '状态栏显示待同步变更和上次同步时间。在第二台电脑上点「查看最近收到的消息」，就能跳到对话里对应的那一句。')}</small>
     </div>
   </section>
   <section id="cli" class="wrap split start">

@@ -86,7 +86,8 @@ try {
   copyRuntime('web');
   for (const file of [
     'scripts/viewer.mjs', 'desktop/main.mjs', 'desktop/check.mjs', 'desktop/login.mjs',
-    'desktop/startup.cjs', 'desktop/drive.mjs', 'desktop/drive-ui.cjs', 'LICENSE',
+    'desktop/startup.cjs', 'desktop/drive.mjs', 'desktop/drive-ui.cjs',
+    'desktop/restore.mjs', 'desktop/restore-ui.cjs', 'LICENSE',
   ]) {
     mkdirSync(dirname(join(stage, file)), { recursive: true });
     copyFileSync(join(root, file), join(stage, file));

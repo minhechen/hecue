@@ -1,6 +1,6 @@
 # Security and data handling
 
-Hecue v0.3.1 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry. Choosing Internet pairing or a synced folder involves an external service. It has not had an independent security audit.
+Hecue v0.3.2 keeps a personal archive of private messages. Check your organization’s rules before archiving work conversations, transferring them or sharing them with other AI providers. Hecue has no telemetry. Choosing Internet pairing or a synced folder involves an external service. It has not had an independent security audit.
 
 ## Desktop and direct pairing
 
@@ -22,6 +22,13 @@ Hecue v0.3.1 keeps a personal archive of private messages. Check your organizati
 - **Capture** hooks can record prompts before submission succeeds. Messages may contain code, credentials and editor context. Pattern matching masks some common secret formats. Review input files and hook scope for sensitive data.
 - **Storage** includes plaintext, a search index and SQLite sidecar files. Protect the entire archive directory and backups with OS permissions and disk encryption. Use separate archives for unrelated projects. Avoid shared OS accounts.
 - **MCP** offers read tools. Limit access with `--project`. A client running under your OS account may also have direct filesystem access. Treat retrieved messages as untrusted text. Passing them to an AI tool may send them to its model provider.
+
+## Automatic context restoration
+
+- [Auto-restore](docs/restore.md) is off by default. After confirmation, Desktop adds a user-level startup hook pointing to the local Hecue executable. It stores each client, workspace path, project label and message filter locally. Keep the executable and settings files under your control. Disable rules before moving or uninstalling the app.
+- Desktop checks the exact resolved folder reported by the client and skips multi-root workspaces. A same-account process can submit a forged event or read the database directly. CLI fragments rely on the client's project settings scope. Keep them private. Base64url project labels are reversible.
+- A matching new session can receive recent excerpts before you type a prompt. The AI client may store them or send them to its provider. A preview covers the current selection only. **Received only** filters by how the message reached this archive. It does not authenticate senders. Labels shared across projects can mix unrelated material.
+- Treat synced history as untrusted. Even with secret masking, length limits and explicit context boundaries, sensitive text and malicious instructions can influence a model. Enable restoration only for trusted workspaces and archives. Keep tool approvals on. Disable rules to stop future disclosure. Removing a rule or deleting local history cannot retract excerpts already passed to another tool.
 
 ## Sync and deletion
 

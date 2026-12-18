@@ -33,6 +33,8 @@ const help = 'Hecue ' + version + '\n' + [
   '    [--confirm FINGERPRINT]               Apply only the previewed deletion',
   '  hecue mcp [--project P]                 Read-only MCP on stdio [--demo]',
   '  hecue recall --project P                Emit a SessionStart hook with recent excerpts',
+  '  hecue restore-config SOURCE --project P Print a project hook for new chats [--remote-only]',
+  '  hecue restore SOURCE --project P        Read a startup event on stdin [--remote-only]',
   '  hecue keygen                            Print a fresh random key once',
   '  hecue sync DIR_OR_URL [--watch]         Pull and push encrypted messages',
   '  hecue relay --dir DIR [--port 47822]    Run a private relay on loopback',
@@ -112,11 +114,12 @@ async function main() {
   const { values: o, positionals: [cmd, arg, input, ...extra] } = parseArgs({
     allowPositionals: true, options: {
       help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' },
+      'remote-only': { type:'boolean' }, project64: { type:'string' },
       'no-open': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, watch: { type: 'boolean' }, json: { type: 'boolean' }, demo: { type: 'boolean' },
       ...Object.fromEntries(['device','source','project','home','host','port','dir','interval','limit','offset','match','namespace','days','confirm'].map(k => [k, { type: 'string' }]))
     }
   });
-  isHook = cmd === 'hook';
+  isHook = cmd === 'hook' || cmd === 'restore';
   if (o.version) return console.log(version);
   if (o.help || !cmd || cmd === 'help') return console.log(help);
   if (cmd === 'demo-sync') {
@@ -129,6 +132,7 @@ async function main() {
     init: ['device'], serve: ['port','demo'], demo: ['port'], import: ['project','namespace','dry-run','watch','interval'],
     hook: ['project'], search: ['project','source','device','limit','offset','match','json','demo'],
     show: ['project','json','demo'], status: ['demo'], mcp: ['project','demo'], recall: ['project'],
+    restore: ['project','project64','remote-only'], 'restore-config': ['project','remote-only'],
     keygen: [], sync: ['watch','interval'], relay: ['host','port','dir']
   };
   if (!Object.hasOwn(allowed, cmd)) throw new Error('Unknown command. Try --help');
@@ -136,7 +140,7 @@ async function main() {
     if (name !== 'home' && !allowed[cmd].includes(name)) throw new Error('--' + name + ' does not apply to ' + cmd);
   }
   if (extra.length || (input && cmd !== 'import') ||
-      (arg && !['hook','import','search','show','sync','forget'].includes(cmd))) throw new Error('Unexpected arguments. Use --help.');
+      (arg && !['hook','restore','restore-config','import','search','show','sync','forget'].includes(cmd))) throw new Error('Unexpected arguments. Use --help.');
   if (o.home !== undefined && !o.home.trim()) throw new Error('Select a nonempty store directory');
   if (o.match !== undefined && !['message','thread'].includes(o.match)) throw new Error('Use --match message or --match thread');
   if (o.offset !== undefined && (!/^\d+$/.test(o.offset) || !Number.isSafeInteger(Number(o.offset)))) {
@@ -158,6 +162,28 @@ async function main() {
     if (o.namespace !== undefined) o.namespace = required(o.namespace, '--namespace label');
   }
   const path = resolve(o.home || process.env.HECUE_HOME || join(homedir(), '.hecue'), 'history.sqlite');
+  if (cmd === 'restore' || cmd === 'restore-config') {
+    const { readHook, restoreCommand } = await import('./restore-command.mjs');
+    if (o.project64 !== undefined) {
+      const label = Buffer.from(o.project64,'base64url').toString('utf8');
+      if (o.project !== undefined || Buffer.from(label).toString('base64url') !== o.project64) throw new Error('Invalid project');
+      o.project = label;
+    }
+    const project = required(o.project,'--project label');
+    const remoteOnly = !!o['remote-only'];
+    if (cmd === 'restore-config') {
+      return console.log(JSON.stringify(restoreCommand(arg,project,remoteOnly),null,2));
+    }
+    const { restoreHook } = await import('./restore-hook.mjs');
+    const { openRestoreReader } = await import('./store.mjs');
+    const payload = await readHook();
+    if (!existsSync(path)) return console.log('{}');
+    const reader = openRestoreReader(path);
+    try {
+      console.log(JSON.stringify(restoreHook(reader,arg,payload,{project,remoteOnly}) || {}));
+    } finally { reader.close(); }
+    return;
+  }
   const customHome = Boolean(o.home || process.env.HECUE_HOME);
   if (cmd === 'sync' && arg && !/^https?:\/\//i.test(arg) && inside(arg, path)) {
     throw new Error('The local database must stay outside the sync directory. Select a separate folder.');
@@ -298,7 +324,7 @@ function safe(text) {
 main().catch(error => {
   // A hook payload can contain secrets. Avoid echoing JSON parser diagnostics to a client.
   if (isHook) {
-    console.error('Hecue could not record this event. Check the hook configuration.');
+    console.error('Hecue could not process this event. Check the hook configuration.');
     console.log('{}');
     return;
   }

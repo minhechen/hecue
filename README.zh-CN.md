@@ -8,17 +8,19 @@
   <a href="CONTRIBUTING.md">参与贡献</a>
 </p>
 
-**在笔记本上刚问完 Codex，换到台式机打开 Claude Code，还能查到刚才那句话吗？**
+**在笔记本上和 Codex 讨论离线搜索，换到台式机打开 Claude Code，接着问「刚才说好怎么处理两个字的搜索？」**
 
-Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索的个人档案。开启采集和同步后，提问可以先到，回复完成后再补上。你可以复制整段原文，也可以让另一台电脑上的 AI 通过只读 MCP 按项目查询。
+Hecue 把 **Codex、Claude Code、Cursor** 的对话同步到你的另一台电脑。你可以离线搜索原文，也可以开启[自动恢复](docs/restore.md)，让新对话带上项目最近的讨论。文件、运行中的任务和各工具的原生会话列表都留在原处。
 
 **本地 SQLite** · **加密同步** · **无需注册 Hecue 账号** · **[MIT 开源](LICENSE)**
 
 ## 两台电脑免命令同步
 
-[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.1/Hecue-0.3.1-win-x64.zip)
+[**Mac · Apple 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-arm64.zip) · [**Mac · Intel 芯片**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-mac-x64.zip) · [**Windows · x64**](https://github.com/minhechen/hecue/releases/download/v0.3.2/Hecue-0.3.2-win-x64.zip)
 
-两台电脑分别解压并打开 Hecue，无需另装运行环境。在第一台电脑预览并导入一段对话，然后两端都点「连接另一台电脑」。
+打开应用前请先核对[签名状态与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.2)。系统可能拦截未签名的应用。
+
+两台电脑分别解压并打开 Hecue。第一台电脑选择一段对话，填写项目名称（例如 `Orbit`），预览并导入后点「连接另一台电脑」。第二台电脑可以直接在欢迎页扫码。
 
 | 使用场景 | 第一台电脑 | 第二台电脑 |
 | --- | --- | --- |
@@ -29,24 +31,32 @@ Hecue 把 **Codex、Claude Code、Cursor** 的对话放进一个能离线搜索�
 **跨网同步**需要两台电脑同时在线，并选择同一个中转服务。Hecue 不会自动切换中转服务。
 
 - **自建中转（推荐）** 可独立管理配置和额度。[查看模板](https://github.com/minhechen/hecue/tree/main/bridge)，[部署到 Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/minhechen/hecue/tree/main/bridge)，然后在两台电脑上填入同一个 Workers 域名。
-- **Hecue 免费中转** 已内置在 0.3.1 官方版中。两端都选它即可免填地址。每日额度由大家共用，用完后同步可能暂停。
+- **Hecue 免费中转** 已内置在 0.3.2 官方版中。两端都选它即可免填地址。每日额度由大家共用，用完后同步可能暂停。
 
 如果任一端的网络无法访问 `workers.dev`，同一域名下的自建中转也可能连不上。可以改用同一局域网直连，或通过已有的网盘同步。
 
-**双机配对**支持扫码、选择二维码截图或输入 12 位配对码。核对两台电脑上的六位数字完全一致后，分别点「数字一致，允许同步」。在第二台电脑搜索刚导入的消息即可验证。配对后双方的全部档案、新消息和删除操作都会同步。
+**双机配对**支持扫码、选择二维码截图或输入 12 位配对码。核对两台电脑上的六位数字完全一致后，分别点「数字一致，允许同步」。配对后双方的全部档案、新消息和删除操作都会同步。
 
 **网盘同步**直接使用 iCloud 云盘、OneDrive 等已在两台电脑间同步的私有目录。每台电脑上传本机导入或自动收集的对话，删除操作双向同步。设置密钥请像密码一样保密。
 
-想关窗后继续同步，可以在每台电脑的「同步」里勾选「登录系统时自动启动 Hecue」。默认关闭。[配对与同步指南](docs/sync.md) · [签名状态与校验文件](https://github.com/minhechen/hecue/releases/tag/v0.3.1) · [从源码构建](desktop/README.md)
+**在第二台电脑确认消息已收到。** 状态栏会显示上次同步时间，以及待同步变更或已收发数量。点「新收到的消息」或「查看最近收到的消息」，就能跳到对话里对应的那一句。开启[自动收集](docs/capture.md)后，Codex 还在处理时，提问就可能已经同步过来，回复会稍后单独同步。
 
-想自动收集以后的提问和回复，可以在「自动收集」中逐个开启工具。每个工具的所有项目都会归入指定的项目名，旧对话仍需手动导入。[支持的格式和限制](docs/capture.md)
+想关窗后继续同步，可以在每台电脑的「同步」里勾选「登录系统时自动启动 Hecue」。默认关闭。[配对与同步指南](docs/sync.md) · [从源码构建](desktop/README.md)
+
+## 换台电脑，让新对话自动带上最近的讨论
+
+1. 在接收端的 Hecue 桌面版打开「自动恢复上下文」，选择项目 `Orbit` 和目标工具 Claude Code。勾选「仅使用其他设备同步过来的消息」，再点「预览」。
+2. 点「选择目录并启用」，选择平时启动 Claude Code 的工作目录。核对弹窗中的路径，确认允许 Hecue 在本机的工具设置中添加启动钩子。
+3. 重启 Claude Code，按提示审核钩子，在刚才选定的目录**新建对话**就能接着问。支持启动钩子的 Codex 和 Cursor 也可以这样设置。
+
+自动恢复默认关闭。每次新建对话时，Hecue 从符合条件的最新一段对话中选取近 7 天内最多 6 条消息。模型服务商可能收到这些片段。**自动收集**会把同一工具所有项目的新消息归到一个项目名下。若只想分享一个仓库的内容，可以核对原文后手动导入，使用单独的项目名。[查看试用示例、各工具限制及关闭方法](docs/restore.md)
 
 ## 用浏览器和命令行启动
 
 装好 Node.js 24 和 Git 后，运行下面的命令。已下载源码的用户可直接在项目目录运行 `npm run setup`。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.1 setup
+npx --yes github:minhechen/hecue#v0.3.2 setup
 ```
 
 1. 浏览器会打开本地页面，列出 Codex、Claude Code、Cursor 的近期文件。此时只检查文件信息。
@@ -76,11 +86,12 @@ npx --yes github:minhechen/hecue#v0.3.1 setup
 准备好 Node.js 24 和 Git，运行下面这条命令。
 
 ```sh
-npx --yes github:minhechen/hecue#v0.3.1 demo-sync
+npx --yes github:minhechen/hecue#v0.3.2 demo-sync
 ```
 
 1. 模拟笔记本向 Codex 提问。回复还没写入，模拟台式机就能通过 MCP 查到提问原文「How should we search offline?」。
-2. Codex 的回复和台式机上 Cursor 的追问双向同步。程序校验两边的搜索结果一致，随后删除临时数据。
+2. Codex 的回复和台式机上 Cursor 的追问双向同步。程序校验两边的搜索结果一致。
+3. 模拟 Claude Code 在台式机新建会话。`Orbit` 只收到笔记本上的 Codex 问答，本机的 Cursor 追问被排除。换成另一个项目 `Atlas` 则返回空结果，随后程序删除临时数据。
 
 网页展示搜索界面。[这段脚本](examples/two-devices.mjs)使用虚构消息，两套临时数据库实际执行加密同步与 MCP 查询。也可以[直接看运行结果](https://minhechen.github.io/hecue/zh/#sync)。
 
@@ -151,7 +162,7 @@ hecue sync "$HOME/PrivateDrive/Hecue" --watch
 
 > 用 Hecue 查一下 Orbit 项目中关于离线搜索的讨论。我们之前选了什么方案？请引用原始消息，标明来源工具和设备。
 
-AI 可以通过 `search_history` 搜索、`recent_context` 查看近期对话、`get_conversation` 分页读取原文。需要自动带入近期内容时，可在支持的工具中配置[会话启动钩子](docs/capture.md#optional-start-a-session-with-recent-context)。
+AI 可以通过 `search_history` 搜索、`recent_context` 查看近期对话、`get_conversation` 分页读取原文。[自动恢复](docs/restore.md)可以独立使用，无需配置 MCP。
 
 ## 查看同步状态与清理历史
 

@@ -6,7 +6,7 @@ import { buildViewer } from '../scripts/viewer.mjs';
 
 const files = new Map(Object.entries({
   '/': 'text/html', '/app.js': 'text/javascript', '/style.css': 'text/css', '/icon.svg': 'image/svg+xml',
-  '/connect.js': 'text/javascript', '/jsQR.js': 'text/javascript',
+  '/connect.js': 'text/javascript', '/resume.js': 'text/javascript', '/jsQR.js': 'text/javascript',
 }).map(([path, type]) => [path, [type, readFileSync(new URL('../web' + (path === '/' ? '/index.html' : path), import.meta.url))]]));
 
 async function readBody(req) {
