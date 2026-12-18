@@ -15,6 +15,10 @@ try {
     TEMP: home, TMP: home, TMPDIR: home, APPDATA: home, LOCALAPPDATA: home,
   };
   if (platform === 'win32') {
+    for (const name of ['SystemDrive','ProgramFiles','ProgramData','CommonProgramFiles','ProgramFiles(x86)',
+      'CommonProgramFiles(x86)','ProgramW6432','PATHEXT','OS','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS']) {
+      if (process.env[name]) env[name] = process.env[name];
+    }
     env.SystemRoot = env.WINDIR = process.env.SystemRoot;
     env.ComSpec = join(env.SystemRoot,'System32','cmd.exe');
     env.PATH = join(env.SystemRoot,'System32');
@@ -67,14 +71,29 @@ try {
         // missing rule. Report only counts, never the input or output.
         const input = ['--hecue-restore=claude','--hecue-smoke'];
         const direct = spawnSync(executable,input,{...options,env:{...options.env,ELECTRON_NO_ATTACH_CONSOLE:'1'}});
-        const probe = script => spawnSync(shell,[...args.slice(0,-1),script],options);
+        const probe = (script,opts=options) => {
+          const count = launches();
+          const r = spawnSync(shell,[...args.slice(0,-1),script],opts);
+          r.started = launches()-count;
+          return r;
+        };
         const ps = probe("[Console]::Write('test'); [Console]::Write([Console]::In.ReadToEnd())");
         const piped = probe("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $env:ELECTRON_NO_ATTACH_CONSOLE='1'; & '" +
           executable.replaceAll("'","''") + "' " + input.join(' ') + " | Out-String");
-        const start = probe("$ErrorActionPreference='Stop'; [Console]::Error.Write('a'); " + cmd + "; [Console]::Error.Write('b')");
-        const summary = r => [r.error?.code ?? r.status,r.stdout?.length,r.stderr?.length,
+        const trace = "$ErrorActionPreference='Stop'; [Console]::Error.Write('a'); " + cmd.replace('$app.WaitForExit()',
+          "[Console]::Error.Write('b'); $app.WaitForExit(); [Console]::Error.Write('c'); exit $app.ExitCode");
+        const start = probe(trace,{...options,timeout:15000});
+        const node = probe("& '" + process.execPath.replaceAll("'","''") + "' --version");
+        const cmdfile = join(cwd,'fixture.cmd');
+        const {writeFileSync} = await import('node:fs');
+        writeFileSync(cmdfile,'@echo off\r\nset "ELECTRON_NO_ATTACH_CONSOLE=1"\r\n"'+executable+'" '+input.join(' ')+'\r\n');
+        const batch = probe("[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & '" + cmdfile.replaceAll("'","''") + "'");
+        const read = probe("$event=[Console]::In.ReadToEnd(); [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $env:ELECTRON_NO_ATTACH_CONSOLE='1'; $event | & '" +
+          executable.replaceAll("'","''") + "' " + input.join(' ') + " | Out-String");
+        const summary = r => [r.error?.code ?? r.status,r.stdout?.length,r.stderr?.length,r.started ?? 0,
           r.stdout?.includes('灯塔') ? 'utf8' : r.stdout?.includes('Background') ? 'ascii' : 'none'].join('/');
-        console.error('::notice::Hook checks direct, console, pipeline, process · ' + [direct,ps,piped,start].map(summary).join(' · '));
+        console.error('::notice::Hook checks direct, console, pipeline, process, node, batch, read · ' +
+          [direct,ps,piped,start,node,batch,read].map(summary).join(' · '));
       }
       throw new Error('Desktop restore hook failed');
     }
