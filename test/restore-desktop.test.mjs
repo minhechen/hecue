@@ -128,9 +128,9 @@ test('configuration paths and executable arguments handle both platforms without
   assert.equal(entryFor('codex',win,'win32').hooks[0].command,'set "ELECTRON_NO_ATTACH_CONSOLE=1" && "' + win + '" --hecue-restore=codex');
   assert.equal(entryFor('claude',win,'win32').hooks[0].shell,'powershell');
   const ps = entryFor('cursor',win,'win32').command;
-  assert.ok(ps.includes("$s.FileName='C:\\Example App\\It''s Hecue.exe'"));
-  assert.ok(ps.includes("$s.Arguments='--hecue-restore=cursor'"));
-  assert.ok(ps.includes('StandardOutputEncoding=[Text.Encoding]::UTF8'));
+  assert.ok(ps.includes('cmd.exe'));
+  assert.ok(ps.endsWith(' --% /d /s /c "set "ELECTRON_NO_ATTACH_CONSOLE=1" && "'+win+'" --hecue-restore=cursor"'));
+  assert.ok(ps.includes('UTF8Encoding'));
   for (const bad of ['a\nb','a%PATH%','a"b','a$b','a|b','a!b']) {
     assert.throws(() => entryFor('cursor',bad,'win32'),{issue:'move'});
   }

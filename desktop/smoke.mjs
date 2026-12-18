@@ -14,7 +14,11 @@ try {
     HOME: home, USERPROFILE: home, HECUE_HOME: join(home, 'archive'),
     TEMP: home, TMP: home, TMPDIR: home, APPDATA: home, LOCALAPPDATA: home,
   };
-  if (platform === 'win32') env.SystemRoot = process.env.SystemRoot;
+  if (platform === 'win32') {
+    env.SystemRoot = env.WINDIR = process.env.SystemRoot;
+    env.ComSpec = join(env.SystemRoot,'System32','cmd.exe');
+    env.PATH = join(env.SystemRoot,'System32');
+  }
   if (process.env.HECUE_TEST_BRIDGE) env.HECUE_TEST_BRIDGE = process.env.HECUE_TEST_BRIDGE;
   const result = spawnSync(executable, ['--hecue-smoke', '--user-data-dir=' + home], {
     env, cwd: home, windowsHide: true, stdio: 'ignore', timeout: 45000, killSignal: 'SIGKILL',
@@ -50,8 +54,11 @@ try {
     try { value = JSON.parse(hook.stdout); } catch {}
     if (hook.status !== 0 || !value?.hookSpecificOutput?.additionalContext?.includes('Background message · 灯塔')) {
       const failure = hook.error?.code || (hook.status !== 0 ? 'exit ' + hook.status :
-        !hook.stdout ? 'no output' : !value ? 'invalid JSON' : value.smoke || 'no context');
-      if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure);
+        !hook.stdout ? 'no output' : !value ? 'invalid JSON' : value.smoke ||
+        (value.hookSpecificOutput ? 'incorrect text' : 'no context'));
+      const detail = hook.stderr?.match(/FullyQualifiedErrorId\s*:\s*([a-zA-Z0-9.]+)/)?.[1] ||
+        (hook.stderr ? 'stderr present' : 'no stderr');
+      if (process.env.GITHUB_ACTIONS) console.error('::error::Desktop smoke failed at startup hook · ' + client + ' · ' + failure + ' · ' + detail);
       throw new Error('Desktop restore hook failed');
     }
   }
