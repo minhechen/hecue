@@ -1,0 +1,33 @@
+# Local design notes, review material and generated documents
+/design/
+/output/
+/VERSIONING.md
+
+# Local workspaces and configuration
+.hecue/
+.local/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Dependencies, builds and tests
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.tgz
+
+# Local state and temporary files
+.cache/
+/tmp/
+*.log
+*.sqlite*
+*.db*
+.DS_Store
