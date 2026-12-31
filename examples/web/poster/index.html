@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Exhibitions · Print archive</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: #f8f7f3; color: #212625; font: 16px/1.5 ui-sans-serif, system-ui, sans-serif }
+    header, main { width: min(920px, 89%); margin: auto }
+    header { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #cdcdc6; height: 76px; font-weight: 650; letter-spacing: -.5px }
+    header::before { content: ""; width: 16px; height: 19px; background: #203fa5; border-radius: 50% 50% 0 0; box-shadow: 6px 0 #83bfe2; margin-right: 6px }
+    h1 { margin: 42px 0 24px; font: normal clamp(34px,6vw,60px)/1.04 Georgia, serif; letter-spacing: -.04em }
+    button { color: inherit; font: inherit; cursor: pointer; padding: 0; border: none; background: transparent }
+    button:focus-visible { outline: 3px solid #395ac8; outline-offset: 5px }
+    section { display: grid; gap: 30px; grid-template-columns: 1fr 1fr }
+    [hidden] { display: none }
+    figure { margin: 0; background: #e1e5e6; min-height: 435px; display: grid; place-items: center; border-radius: 4px }
+    figure img { width: 242px; box-shadow: 0 8px 23px #17234528 }
+    .card { text-align: left; display: grid; gap: 6px }
+    .card:hover strong { text-decoration: underline }
+    .card:last-child figure { background: #e9ded2 }
+    strong { margin-top: 6px; font-size: 19px }
+    small, dt { color: #565f5d; font-size: 14px }
+    #back { margin: 24px 0; font-size: 14px }
+    article { align-self: center; margin: 0 8% }
+    article h1 { margin-top: 0 }
+    dl { display: grid; grid-template-columns: 1fr auto; gap: 12px; border-block: 1px solid #cdcdc6; padding: 20px 0; font-size: 14px }
+    dd { margin: 0 }
+    #save { background: #203fa5; color: white; border-radius: 6px; padding: 12px 24px; width: 100%; font-weight: 600 }
+    #save:hover { background: #162f83 }
+    #save:disabled { opacity: .6 }
+    #notice { min-height: 24px; margin: 12px 0; font-size: 15px }
+    @media (max-width: 720px) {
+      header { height: 56px }
+      h1 { margin-top: 28px }
+      section { gap: 18px; grid-template-columns: 1fr }
+      .card { grid-template-columns: 96px 1fr; gap: 0 14px }
+      .card figure { grid-row: span 2; min-height: 140px }
+      .card img { width: 76px }
+      strong { align-self: end; font-size: 16px }
+      #back { margin: 14px 0 }
+      figure { min-height: 270px }
+      figure img { width: 156px }
+      article { margin: 0 }
+      article h1 { margin-bottom: 12px }
+      dl { padding: 12px 0; margin-top: 0 }
+    }
+  </style>
+</head>
+<body>
+  <header>Print archive</header>
+  <main>
+    <div id="library">
+      <h1>Exhibitions</h1>
+      <section>
+        <button class="card" data-asset="summer/blue">
+          <figure><img src="/catalog/summer/blue/preview" alt="Blue poster with sun and waves"></figure>
+          <strong>Summer Exhibition</strong>
+          <small>poster.svg</small>
+        </button>
+        <button class="card" data-asset="winter/ochre">
+          <figure><img src="/catalog/winter/ochre/preview" alt="Ochre poster with sun and waves"></figure>
+          <strong>Winter Exhibition</strong>
+          <small>poster.svg</small>
+        </button>
+      </section>
+    </div>
+    <div id="detail" hidden>
+      <button id="back">← All exhibitions</button>
+      <section>
+        <figure><img id="preview" alt=""></figure>
+        <article>
+          <h1 id="title"></h1>
+          <dl>
+            <dt>File</dt><dd>poster.svg</dd>
+            <dt>Original dimensions</dt><dd>1600 × 2400 px</dd>
+          </dl>
+          <button id="save">Download original</button>
+          <p id="notice" role="status"></p>
+        </article>
+      </section>
+    </div>
+  </main>
+  <script>
+    const downloadVariant = "preview";
+    const library = document.querySelector("#library");
+    const detail = document.querySelector("#detail");
+    const preview = document.querySelector("#preview");
+    const notice = document.querySelector("#notice");
+    const save = document.querySelector("#save");
+    const back = document.querySelector("#back");
+    let selected;
+    for (const card of document.querySelectorAll(".card")) {
+      card.onclick = () => {
+        selected = card;
+        document.querySelector("#title").textContent = card.querySelector("strong").textContent;
+        preview.src = card.querySelector("img").src;
+        preview.alt = card.querySelector("img").alt;
+        library.hidden = true;
+        detail.hidden = false;
+        notice.textContent = "";
+        save.textContent = "Download original";
+        back.focus();
+      };
+    }
+    back.onclick = () => {
+      detail.hidden = true;
+      library.hidden = false;
+      selected.focus();
+    };
+    function download(blob) {
+      const link = document.createElement("a");
+      link.download = "poster.svg";
+      link.href = URL.createObjectURL(blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+    save.onclick = async () => {
+      save.disabled = back.disabled = true;
+      notice.textContent = "Preparing file…";
+      try {
+        const response = await fetch("/download/" + selected.dataset.asset + "/" + downloadVariant);
+        if (!response.ok) throw new Error("Download unavailable");
+        const file = await response.blob();
+        download(file);
+        notice.textContent = "Download started.";
+        save.textContent = "Download original";
+      } catch {
+        notice.textContent = "Download failed. Try again.";
+        save.textContent = "Retry";
+      } finally {
+        save.disabled = back.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

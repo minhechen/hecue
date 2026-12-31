@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Node 24 and Chromium on macOS
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.16.0'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check types, package boundaries and Node behavior
+        run: npm run check
+      - name: Install the pinned Chromium build
+        run: npx --no-install playwright install chromium
+      - name: Test browser interactions and isolated project execution
+        run: npm run test:web
+      - name: Verify the archive, offline reinstall and report SDK
+        run: npm run test:package
+      - name: Verify the checkout stayed clean
+        run: |
+          git status --short
+          test -z "$(git status --porcelain)"

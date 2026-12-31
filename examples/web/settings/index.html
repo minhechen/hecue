@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Digest preferences · Fieldnotes</title>
+  <style>
+    :root { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #142f2a; background: #f6f6ef; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header, main { margin: 0 auto; width: min(91%, 600px); }
+    header { display: flex; align-items: center; justify-content: space-between; padding: 28px 0; border-bottom: 1px solid #cfd4c7; }
+    .wordmark { display: flex; align-items: center; gap: 9px; font-size: 20px; font-weight: 750; letter-spacing: -.7px; }
+    .badge { display: flex; align-items: center; gap: 6px; color: #3c5852; font-size: 13px; }
+    .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #538160; }
+    main { margin-top: clamp(35px, 9vh, 88px); }
+    h1 { font: 500 clamp(32px, 6vw, 44px)/1.13 Georgia, serif; letter-spacing: -1.4px; margin: 10px 0 14px; }
+    p { color: #496159; margin: 0 0 22px; }
+    .eyebrow { font-size: 11px; color: #365b50; letter-spacing: 1.8px; font-weight: 700; text-transform: uppercase; }
+    fieldset { padding: 0; margin: 0 0 24px; border: 0; min-width: 0; }
+    legend { margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+    label { display: flex; align-items: center; gap: 13px; background: white; border: 1px solid #cfdbd3; padding: 18px; cursor: pointer; border-radius: 12px; }
+    label + label { margin-top: 10px; }
+    label:has(:checked) { background: #ebf3e8; border-color: #175e4d; box-shadow: inset 0 0 0 1px #175e4d; }
+    input { margin: 0; width: 18px; height: 18px; accent-color: #175e4d; flex-shrink: 0; }
+    small { display: block; color: #4d655b; font-size: 14px; }
+    button { background: #144f42; color: white; border: none; border-radius: 9px; font: inherit; font-weight: 600; padding: 12px 23px; cursor: pointer; }
+    button:hover { background: #083e33; }
+    button:disabled { opacity: .6; cursor: wait; }
+    :focus-visible { outline: 3px solid #855908; outline-offset: 4px; }
+    [role=status] { font-weight: 600; color: #11513c; margin: 14px 0; }
+    [role=alert] { color: #9c3825; }
+    footer { border-top: 1px solid #cfd4c7; margin: 25px 0; padding: 16px 0; color: #526957; font-size: 13px; }
+    @media(max-width: 460px) { button { width: 100%; } label { padding: 15px; } header { padding: 19px 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wordmark">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+        <rect width="26" height="26" fill="#175844" rx="6"/>
+        <path d="M7 20V6h13M7 14l9-8M7 20l9-8" stroke="#e4ecc4" stroke-width="2.2" fill="none"/>
+      </svg>
+      Fieldnotes
+    </div>
+    <span class="badge">Local demo</span>
+  </header>
+  <main>
+    <section id="welcome">
+      <span class="eyebrow">Demo account</span>
+      <h1>Welcome back</h1>
+      <p>Use a sample account to manage digest preferences.</p>
+      <button id="login" type="button">Sign in as Avery</button>
+    </section>
+    <section id="settings" hidden>
+      <span class="eyebrow">Avery / Account</span>
+      <h1>Your reading digest</h1>
+      <p>Choose when to receive a summary of your saved articles.</p>
+      <form>
+        <fieldset>
+          <legend>Delivery schedule</legend>
+          <label><input type="radio" name="digest" value="weekly"><span><strong>Weekly</strong><small>One collection every Monday morning</small></span></label>
+          <label><input type="radio" name="digest" value="daily"><span><strong>Daily</strong><small>A short roundup each morning</small></span></label>
+        </fieldset>
+        <button type="submit">Save changes</button>
+        <p role="status"></p>
+        <p role="alert"></p>
+      </form>
+    </section>
+    <footer>Sample data only. No messages will be sent.</footer>
+  </main>
+  <script>
+    const form = document.querySelector("form");
+    const status = form.querySelector("[role=status]");
+    const error = form.querySelector("[role=alert]");
+    const button = form.querySelector("button");
+    let saved;
+
+    async function signIn() {
+      sessionStorage.setItem("account", "avery");
+      const response = await fetch("/digest/avery", { cache: "no-store" });
+      saved = (await response.json()).digest;
+      form.elements.digest.value = saved;
+      document.querySelector("#welcome").hidden = true;
+      document.querySelector("#settings").hidden = false;
+    }
+    document.querySelector("#login").addEventListener("click", signIn);
+    if (sessionStorage.getItem("account") === "avery") signIn();
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const selected = form.elements.digest.value;
+      button.disabled = true;
+      error.textContent = status.textContent = "";
+      try {
+        const response = await fetch("/digest/avery", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ digest: saved })
+        });
+        if (!response.ok) throw new Error("Save rejected");
+        saved = selected;
+        status.textContent = "Changes saved.";
+      } catch {
+        error.textContent = "Could not save changes. Try again.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { test } from "node:test";
+
+test("a private distribution exposes only a read-only report reader to a separate consumer", t => {
+  const root = mkdtempSync(join(tmpdir(), "hecue-package-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pack = () => spawnSync(process.execPath, [resolve("tools/package.mjs")], { cwd: root, encoding: "utf8" });
+  const copy = (file: string) => {
+    mkdirSync(join(root, dirname(file)), { recursive: true });
+    copyFileSync(file, join(root, file));
+  };
+  copy("package.json");
+  writeFileSync(join(root, "VERSION"), "0.0.0");
+  const mismatch = pack();
+  assert.notEqual(mismatch.status, 0);
+  assert.match(mismatch.stderr, /does not match VERSION/);
+  const dist = join(root, "dist");
+  assert.equal(existsSync(dist), false);
+
+  for (const file of ["VERSION", "README.md", "LICENSE", "tools/sdk.ts", "tools/runtime/writer.ts",
+    "examples/web/poster/index.html", "examples/web/settings/index.html"]) copy(file);
+  writeFileSync(join(root, "tools/cli.ts"), 'console.log(new URL("./writer.mjs", import.meta.url).pathname)');
+  writeFileSync(join(root, "examples/web/poster/local-only.txt"), "excluded");
+  const result = pack();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(join(dist, "examples/web/poster/local-only.txt")), false);
+  const metadata = JSON.parse(readFileSync(join(dist, "package.json"), "utf8"));
+  assert.equal(metadata.private, true);
+  assert.deepEqual(metadata.bin, { hecue: "cli.mjs" });
+  assert.deepEqual(metadata.dependencies, { playwright: "1.61.1", esbuild: "0.27.4" });
+  assert.match(readFileSync(join(dist, "sdk.d.mts"), "utf8"), /function readReport/);
+  const cli = spawnSync(join(dist, "cli.mjs"), [], { cwd: root, encoding: "utf8" });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(existsSync(cli.stdout.trim()), true);
+
+  const app = join(root, "consumer");
+  mkdirSync(join(app, "node_modules"), { recursive: true });
+  symlinkSync(dist, join(app, "node_modules", "hecue"), "dir");
+  const consumer = spawnSync(process.execPath, ["--input-type=module", "--eval", `
+    import assert from "node:assert/strict";
+    import * as sdk from "hecue/sdk";
+    assert.deepEqual(Object.keys(sdk), ["readReport"]);
+    const result = sdk.readReport({protocolVersion: 1, mode: "rehearsal", taskId: "task", phase: "review",
+      builds: [{buildId: "id", status: "pending"}], allow: true});
+    assert.equal("allow" in result, false);
+    assert.throws(() => { result.builds[0].status = "passed" }, TypeError);
+    assert.equal(result.builds[0].status, "pending");
+  `], { cwd: app, encoding: "utf8" });
+  assert.equal(consumer.status, 0, consumer.stderr);
+});

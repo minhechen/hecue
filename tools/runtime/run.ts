@@ -1,0 +1,333 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { lessonRisk } from "../memory/service.ts";
+import { collect } from "./observe.ts";
+import { launchObserver } from "../web/context.ts";
+import { applyHandoff, projectPayload, environment, chromiumVersion } from "../project/plan.ts";
+import { planningInput, refinePlan } from "../project/design.ts";
+import { planWithCodex, proposeProjectWithCodex } from "../host/codex.ts";
+import { proposeLocally } from "../host/local.ts";
+import { pinnedVersion } from "../host/isolation.ts";
+import { parseReview, type Plan } from "@hecue/contracts";
+import { type Artifact, type Attempt, type Receipt, type Usage, planningStep, totals } from "@hecue/kernel";
+import { freezePatch, manifest, proposeWithCodex, restorePatch, snapshot } from "../host/index.ts";
+import { append, load, recordEffect, type History } from "./journal.ts";
+import { checkReceipt, describe, sha } from "./evidence.ts";
+import { verifySources } from "./sources.ts";
+import { makePlan, scenario } from "./plans.ts";
+
+export async function createTask(home: string, examples: string, id: string, project: string, writer: Writer["kind"] = "fixture",
+                                 modelLimit?: Plan["modelLimit"]) {
+  if ((writer === "codex") !== Boolean(modelLimit)) throw new Error("An explicit model call limit is required");
+  scenario(project);
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new Error("Invalid task ID");
+  const root = join(home, id);
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  mkdirSync(root, { mode: 0o700 });
+  const digest = snapshot(join(examples, project), join(root, "input"));
+  return append(root, undefined, { type: "planned", plan: makePlan(project, id, digest, writer, modelLimit) });
+}
+
+export type Writer =
+  | { kind: "fixture" }
+  | { kind: "handoff"; directory: string }
+  | { kind: "codex" | "local" };
+
+export function managedWriter(plan: Plan): Writer {
+  if (plan.writerId === "local-writer") return { kind: "local" };
+  if (plan.writerId === "codex-writer") return { kind: "codex" };
+  throw new Error("Approve a managed plan first");
+}
+
+const approvedExamples: Record<string, string> = {
+  poster: "b6db290479ddf07152c018da5d4432e12ca2069ee76537949e0d41949e2c22ea",
+  settings: "3e53e3de9f46e8e015ed2648e262dc039249d3be93d8bad7b0941854c356523a",
+};
+
+function modelControls(history: History, taskRoot: string, root: string, startDigest: string,
+                       attempt: Attempt, signal: AbortSignal) {
+  const { plan, grant } = history.state;
+  return {
+    signal, timeoutMs: attempt.limitMs - (Date.now() - attempt.started) - 10000,
+    async beforeLaunch() {
+      signal.throwIfAborted();
+      if (attempt.kind === "design" && plan.memory?.selection) await lessonRisk(dirname(taskRoot), plan);
+      const current = await load(taskRoot);
+      if (current.digest !== history.digest || manifest(root) !== startDigest ||
+          manifest(join(taskRoot, "input")) !== plan.inputDigest) throw new Error("Dispatch inputs changed");
+      await append(taskRoot, current, { type: "reserved", operationId: attempt.id, at: Date.now(),
+        hostVersion: plan.modelLimit?.hostVersion ?? pinnedVersion, inputDigest: plan.inputDigest, grant: grant!.id,
+        ...(plan.project && { sourceDigest: startDigest }) });
+    },
+    async unlaunched() {
+      await recordEffect(taskRoot, { type: "unlaunched", operationId: attempt.id });
+    },
+    async onUsage(usage: Usage | null) {
+      // A late charge still belongs to the original attempt, including after revocation.
+      await recordEffect(taskRoot, { type: "metered", operationId: attempt.id, usage });
+    },
+  };
+}
+
+async function checkBrowser(limitMs: number) {
+  const browser = await launchObserver(Math.min(30000, limitMs));
+  try {
+    if (browser.version() !== chromiumVersion) throw new Error("Browser version drift");
+  } finally {
+    await browser.close();
+  }
+}
+
+async function prepare(root: string, locked: History, operation: Attempt, signal: AbortSignal) {
+  const { plan } = locked.state;
+  const input = join(root, "input");
+  if (manifest(input) !== plan.inputDigest) throw new Error("Planning input changed");
+  if (plan.intent!.entries.some(entry => entry.kind === "web")) await checkBrowser(operation.limitMs);
+  signal.throwIfAborted();
+  const risk = await lessonRisk(dirname(root), plan);
+  const response = await planWithCodex({
+    ...modelControls(locked, root, input, plan.inputDigest, operation, signal), ...planningInput(plan, input, risk),
+  });
+  signal.throwIfAborted();
+  if (risk) await lessonRisk(dirname(root), plan);
+  const next = refinePlan(plan, response, risk);
+  if (manifest(input) !== plan.inputDigest) throw new Error("Planning input changed");
+  const current = await load(root);
+  signal.throwIfAborted();
+  return append(root, current, { type: "prepared", operationId: operation.id, plan: next,
+    elapsedMs: Date.now() - operation.started });
+}
+
+async function propose(writer: Writer, history: History, taskRoot: string, root: string, attempt: Attempt, signal: AbortSignal) {
+  const { plan, grant, receipts } = history.state;
+  const previous = receipts.at(-1)!;
+  const startDigest = plan.project && plan.modelLimit ? previous.manifest : plan.inputDigest;
+  const controls = modelControls(history, taskRoot, root, startDigest, attempt, signal);
+  if ((writer.kind === "codex" || writer.kind === "local") && (!plan.modelLimit || !grant?.model)) throw new Error("Model approval required");
+  if (plan.project) {
+    if (writer.kind === "handoff") {
+      applyHandoff(plan, root, writer.directory);
+      return null;
+    }
+    if (writer.kind === "fixture") throw new Error("No fixture writer for projects");
+    if (manifest(root) !== startDigest) throw new Error("Project proposal source changed");
+    // A baseline may have been measured in a different process hours earlier.
+    // Fail before spending a call if the expected observer can no longer launch.
+    if (plan.project.checks.some(c => c.kind === "web")) await checkBrowser(attempt.limitMs);
+    controls.timeoutMs = attempt.limitMs - (Date.now() - attempt.started) - 10000;
+    const payload = { ...controls, ...projectPayload(plan, root, previous) };
+    const result = writer.kind === "local" ? await proposeLocally(payload, plan.modelLimit!.hostVersion!)
+      : await proposeProjectWithCodex(payload);
+    signal.throwIfAborted();
+    for (const { path, content } of result.replacements) {
+      if (!plan.writable.includes(path)) throw new Error("Out-of-scope project edit");
+      writeFileSync(join(root, path), content);
+    }
+    return result.usage;
+  }
+  const spec = scenario(plan.projectId);
+  const file = join(root, "index.html");
+  const source = readFileSync(file, "utf8");
+  if (writer.kind === "handoff") {
+    // Only a trusted copy of the synthetic fixture may be used as a proposal.
+    const candidate = describe(writer.directory, "index.html");
+    if (candidate.bytes > 512 * 1024) throw new Error("Proposal too large");
+    writeFileSync(file, readFileSync(join(writer.directory, "index.html")));
+    if (manifest(writer.directory) !== manifest(root)) throw new Error("Unexpected proposal files or mode");
+    return null;
+  }
+  if (writer.kind === "fixture") {
+    if (!source.includes(spec.before)) throw new Error("Example input changed");
+    writeFileSync(file, source.replace(spec.before, spec.after));
+    return null;
+  }
+  if (sha(source) !== approvedExamples[plan.projectId] ||
+      plan.request !== spec.request) throw new Error("Only approved synthetic model inputs are supported");
+  // Never send raw observations, reviewer text, paths, task identifiers or browser records.
+  const failures = receipts.at(-1)!.review.evidence.filter(e => e.outcome === "violated")
+    .map(e => spec.checks.find(([id]) => id === e.criterionId)?.[1]).filter(Boolean);
+  const request = [spec.request, "These checks failed on the last attempt.", ...failures,
+    attempt.hypothesis, attempt.prediction].join(" ");
+  const result = await proposeWithCodex({ ...controls, source, request });
+
+  signal.throwIfAborted();
+  writeFileSync(file, result.replacement);
+  return result.usage;
+}
+
+async function observe(root: string, history: History, op: Attempt, writer: Writer, signal: AbortSignal) {
+  const { plan } = history.state;
+  const directory = join(root, op.id);
+  const input = join(root, "input");
+  if (manifest(input) !== plan.inputDigest) throw new Error("Baseline drift");
+  mkdirSync(directory, { mode: 0o700 });
+  const work = join(directory, "build");
+  const output = join(directory, "evidence");
+  mkdirSync(output);
+  const previous = history.state.receipts.at(-1);
+  if (plan.project && previous && plan.modelLimit) {
+    const prior = join(root, previous.review.task.attemptId, "build");
+    if (snapshot(prior, work) !== previous.manifest) throw new Error("Candidate drift");
+  } else if (snapshot(input, work) !== plan.inputDigest) throw new Error("Baseline drift");
+  let patch: string | null = null;
+  let usage = null;
+  const artifacts: Artifact[] = [];
+  let fingerprint = plan.inputDigest;
+  if (op.kind === "candidate") {
+    usage = await propose(writer, history, root, work, op, signal);
+    patch = op.id + "/change.patch";
+    fingerprint = freezePatch(input, work, plan.writable, join(root, patch));
+    artifacts.push(describe(root, patch));
+  }
+  signal.throwIfAborted();
+  const buildId = plan.project ? fingerprint : sha(readFileSync(join(work, "index.html")));
+  const results = await collect(plan, work, output, buildId, signal);
+  signal.throwIfAborted();
+  if (manifest(work) !== fingerprint || manifest(input) !== plan.inputDigest) throw new Error("Build drift");
+  const binding = {
+    projectId: plan.projectId, taskId: plan.taskId, revision: plan.revision,
+    buildId, candidateId: op.id, attemptId: op.id, environmentId: plan.environmentId,
+  };
+  const evidence = results.map(result => {
+    const sourceId = op.id + "." + result.criterionId;
+    if (!result.files.length) throw new Error("Missing observation artifacts");
+    for (const file of result.files) artifacts.push(describe(root, op.id + "/evidence/" + file, sourceId));
+    return { ...binding, id: sourceId, sourceId, criterionId: result.criterionId, reviewerId: result.reviewerId,
+      method: "artifact", outcome: result.outcome, detail: result.detail };
+  });
+  const review = parseReview({ protocolVersion: 1, mode: plan.mode, evidence,
+    task: { ...binding, writerId: plan.writerId, request: plan.request, criteria: plan.criteria } });
+  return { review, artifacts, manifest: fingerprint, patch, usage };
+}
+
+export async function perform(root: string, history: History, writer: Writer = { kind: "fixture" }) {
+  const { plan, grant, receipts, spentMs } = history.state;
+  const current = receipts.at(-1);
+  const step = planningStep(plan);
+  const failures = current?.review.evidence.filter(e => e.outcome === "violated").map(e => e.criterionId);
+  const spec = plan.project ? {
+    hypothesis: "Address the observed failures in " + current?.manifest.slice(0, 12) + " for " + failures?.join(", ") + ".",
+    prediction: "Resolve each failure while preserving all other declared outcomes.",
+  } : scenario(plan.projectId);
+  if (!grant) throw new Error("Approve the plan before dispatch");
+  if (plan.project && plan.environmentId !== environment(plan.project.checks, plan.project.build)) throw new Error("Project environment drift");
+  if (plan.modelLimit && (!grant.model || writer.kind !== managedWriter(plan).kind)) throw new Error("Model approval required");
+  if (current && plan.writerId !== writer.kind + "-writer") throw new Error("Writer outside approved plan");
+  if (receipts.some(receipt => checkReceipt(root, receipt, plan.inputDigest).missing.length)) {
+    throw new Error("Recheck missing evidence before repair");
+  }
+  const started = Date.now();
+  const limitMs = Math.min(120000, plan.budget.totalMs - spentMs - plan.budget.reserveMs, grant.expires - started);
+  if ((step || current) && plan.modelLimit && limitMs <= 10000) throw new Error("Insufficient time for proposal and verification");
+  const operation: Attempt = {
+    id: randomUUID(), kind: step ?? (current ? "candidate" : "baseline"), started, limitMs,
+    hypothesis: step === "design" ? "Derive outcomes from the request and repository map."
+      : step === "challenge" ? "Check for untested boundaries and regressions."
+      : !current ? "Measure the unchanged input." : receipts.length > 1 && plan.modelLimit && !plan.project
+      ? "A prior edit left a failed check. Reconsider the original event handler and error path." : spec.hypothesis,
+    prediction: step ? "Define measurable cases before any edit." :
+      current ? spec.prediction : "Record observed behavior before repair.",
+  };
+  const locked = await append(root, history, { type: "started", grant: grant.id, operation,
+    paths: current ? [...plan.writable] : [] });
+  const controller = new AbortController();
+  const cancel = () => controller.abort(new Error("Interrupted by operator"));
+  process.once("SIGINT", cancel);
+  process.once("SIGTERM", cancel);
+  const timer = setTimeout(() => controller.abort(new Error("Time limit reached")), limitMs);
+  // Pause and cancellation can arrive from another CLI process during a browser check.
+  let polling = false;
+  const monitor = setInterval(async () => {
+    if (polling) return;
+    polling = true;
+    try {
+      const now = (await load(root)).state;
+      if (now.phase !== "running" || now.active?.id !== operation.id) cancel();
+    } catch { cancel(); } finally { polling = false; }
+  }, 500);
+  let result;
+  let elapsedMs: number;
+  try {
+    if (step) return await prepare(root, locked, operation, controller.signal);
+    result = await observe(root, locked, operation, writer, controller.signal);
+    if (plan.modelLimit || plan.project) verifySources(root, { ...result, elapsedMs: Date.now() - started }, plan);
+    controller.signal.throwIfAborted();
+    elapsedMs = Date.now() - started;
+    if (elapsedMs > limitMs) throw new Error("Time limit reached");
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split("\n")[0]! : "Execution failed";
+    if (reason.includes("termination unconfirmed")) throw error;
+    await recordEffect(root, { type: "stopped", operationId: operation.id,
+      elapsedMs: Date.now() - started, reason: reason || "Execution failed" });
+    throw error;
+  } finally {
+    clearInterval(monitor);
+    clearTimeout(timer);
+    process.off("SIGINT", cancel);
+    process.off("SIGTERM", cancel);
+  }
+  const receipt: Receipt = { ...result, elapsedMs,
+    writer: current ? writer.kind : "none" };
+  // A durable receipt can reconcile a crash between collection and the SQLite commit.
+  const staged = join(root, operation.id, ".receipt-" + randomUUID());
+  writeFileSync(staged, JSON.stringify(receipt), { flag: "wx", mode: 0o600, flush: true });
+  renameSync(staged, join(root, operation.id, "receipt.json"));
+  return recordEffect(root, { type: "received", receipt });
+}
+
+export async function recover(root: string, history: History) {
+  const op = history.state.active;
+  if (!op) return history;
+  const record = join(root, op.id, "receipt.json");
+  if (!existsSync(record)) throw new Error("Effect unknown. No new action until independently reconciled.");
+  const receipt: Receipt = JSON.parse(readFileSync(record, "utf8"));
+  receipt.review = parseReview(receipt.review);
+  const patch = op.kind === "candidate" ? op.id + "/change.patch" : null;
+  const files = receipt.artifacts.map(item => item.file);
+  const sourceIds = new Set(receipt.artifacts.map(item => item.sourceId));
+  if (receipt.review.task.attemptId !== op.id || receipt.review.task.candidateId !== op.id ||
+      manifest(join(root, "input")) !== history.state.plan.inputDigest ||
+      (!patch && receipt.manifest !== history.state.plan.inputDigest) ||
+      receipt.patch !== patch || (patch && !files.includes(patch)) || !files.length ||
+      new Set(files).size !== files.length ||
+      receipt.artifacts.some(item => item.file === patch ? item.sourceId !== undefined :
+        !item.file.startsWith(op.id + "/evidence/") || !item.sourceId) ||
+      receipt.review.evidence.some(item => item.method !== "artifact" || !sourceIds.has(item.sourceId)) ||
+      checkReceipt(root, receipt).missing.length || manifest(join(root, op.id, "build")) !== receipt.manifest ||
+      (history.state.plan.project ? receipt.manifest : sha(readFileSync(join(root, op.id, "build/index.html")))) !== receipt.review.task.buildId) {
+    throw new Error("Recovery evidence does not match the dispatch");
+  }
+  if (history.state.plan.modelLimit || history.state.plan.project) verifySources(root, receipt, history.state.plan);
+  if (patch) {
+    const temp = mkdtempSync(join(tmpdir(), "hecue-recovery-"));
+    try {
+      restorePatch(join(root, "input"), join(root, patch), join(temp, "build"), receipt.manifest, history.state.plan.writable);
+    } finally { rmSync(temp, { recursive: true, force: true }); }
+  }
+  return append(root, history, { type: "received", receipt });
+}
+
+// Continue only across measured failures. A missing observation, interruption or unresolved
+// charge returns control to the operator. No fixture repair is available on this path.
+export async function executeManaged(root: string, initial: History, prepareOnly = false) {
+  let history = initial;
+  for (;;) {
+    const { plan, grant, phase, active, receipts, charges, builds, spentMs } = history.state;
+    const limit = plan.modelLimit;
+    if (!limit || !grant?.model) throw new Error("Approve a managed plan first");
+    const last = receipts.at(-1);
+    if (phase !== "ready" || active || (prepareOnly && !planningStep(plan))) return history;
+    if (grant.expires - Date.now() <= 10000) {
+      throw new Error("Insufficient grant time. Revoke, resume and approve this task again.");
+    }
+    const accounting = totals(charges);
+    if ((last || planningStep(plan)) && (!accounting.usageComplete || accounting.calls >= limit.maxCalls ||
+        (limit.maxTokens !== undefined && accounting.totalTokens >= limit.maxTokens) ||
+        plan.budget.totalMs - spentMs - plan.budget.reserveMs <= 10000)) return history;
+    if (last && (checkReceipt(root, last, plan.inputDigest).status !== "failed" ||
+        builds >= plan.budget.maxBuilds)) return history;
+    history = await perform(root, history, managedWriter(plan));
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "hecue",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "boundaries": "node tools/boundaries.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "check": "npm run typecheck && npm run boundaries && npm test",
+    "rehearse": "node tools/rehearse.ts",
+    "hecue": "node tools/cli.ts",
+    "test:web": "playwright test",
+    "test:local": "node tools/check-local.ts",
+    "build": "node tools/package.mjs",
+    "test:package": "npm run build && node tools/check-package.mjs",
+    "check:all": "npm run check && npm run test:web && npm run test:package"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.61.1",
+    "@types/node": "24.19.5",
+    "esbuild": "0.27.4",
+    "playwright": "1.61.1",
+    "typescript": "5.9.3"
+  }
+}
