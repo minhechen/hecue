@@ -1,0 +1,73 @@
+name: Publish Hecue demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/demo/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hecue-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'minhechen/hecue' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the assets served at the original chat archive URLs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: minhechen/hecue-recall
+          ref: 0b48a3404a4280f1db124f80aeaf7dde6246861b
+          path: recall
+          persist-credentials: false
+      - name: Stage the demo and preserve the original Recall URLs
+        run: |
+          set -eu
+          mkdir -p dist/site/try
+          cp docs/demo/{index.html,style.css,mark.svg,demo.js,engine.js,settings.js} dist/site/try/
+          cp recall/docs/hecue{,-zh}.png recall/web/icon.svg recall/site/{devices.svg,home.css,tour.js} dist/site/
+          for suffix in '' de/ demo/ es/ fr/ hi/ id/ ja/ ko/ pt-br/ ru/ vi/ zh/ zh-tw/; do
+            dest="https://minhechen.github.io/hecue-recall/$suffix"
+            mkdir -p "dist/site/$suffix"
+            cat > "dist/site/${suffix}index.html" <<HTML
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Hecue Recall</title>
+          <link rel="canonical" href="$dest">
+          <meta name="referrer" content="no-referrer">
+          <script>window.location.replace("$dest" + window.location.search + window.location.hash)</script>
+          <meta http-equiv="refresh" content="0;url=$dest">
+          <p>The chat archive has moved to <a href="$dest">Hecue Recall</a>.</p>
+          <p lang="zh-CN">对话归档工具已迁至 <a href="$dest">Hecue Recall</a>。</p>
+          </html>
+          HTML
+          done
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/site
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

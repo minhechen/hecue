@@ -2,13 +2,17 @@
 
 **Did your coding agent fix the bug?** Hecue runs the same checks before and after a patch on fresh copies of your project. It shows what changed, saves the evidence and flags what still needs human review.
 
-[**Run the demo**](#try-the-wrong-file-example) · [Use in chat](#choose-hecue-in-chat) · [Check your project](#run-a-project) · [Choose a workflow](#choose-a-workflow)
+[**Try it in your browser**](https://minhechen.github.io/hecue/try/) · [Run locally](#try-the-wrong-file-example) · [Use in chat](#choose-hecue-in-chat) · [Check your project](#run-a-project) · [Choose a workflow](#choose-a-workflow)
+
+The app says **“Changes saved.”** You sign in again and your settings are gone. [Try the interactive demo](https://minhechen.github.io/hecue/try/) to catch the lost update, inspect the request and retest a sample fix. It uses a simulated service in your browser. No installation required.
+
+Using **Grok Build in Cursor**? [Set up the skill](#choose-hecue-in-chat), then type `/hecue` in Agent chat and describe what should work.
+
+## Try the wrong-file example
 
 Click **Download original** and the page says “Download started.” Both files look alike and share the name `poster.svg`. Hecue compares the saved bytes with the original and catches the 320 × 480 preview.
 
-[![The same poster.svg goes from a 320 × 480 preview to the correct 1600 × 2400 original after the fix.](docs/poster-check.svg)](#try-the-wrong-file-example)
-
-## Try the wrong-file example
+[![The same poster.svg goes from a 320 × 480 preview to the correct 1600 × 2400 original after the fix.](docs/poster-check.svg)](https://minhechen.github.io/hecue/try/?case=preview)
 
 This local demo applies a predefined fix and tests the download on desktop and mobile screen sizes, including a retry after a failed request. **No account, API key or model required.**
 

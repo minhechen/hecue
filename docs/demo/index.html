@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Did that AI fix work? Check whether a saved preference survives a reload, test what happens when saving fails, then compare the results after a sample fix.">
+  <title>Hecue · Interactive demo</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="settings.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="sprites" aria-hidden="true">
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+    <symbol id="again" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.8 8M3 4v6h6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="start" viewBox="0 0 24 24"><path d="M6 4.7q0-2 1.8-1L20 11q1.6 1 0 2L7.8 20.3q-1.8 1-1.8-1Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="patch" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></symbol>
+    <symbol id="downloadIcon" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-7-7 7 7-7 7"/></symbol>
+    <symbol id="git" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38l-.01-1.49c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.34.67.07-.52.28-.87.51-1.07-1.78-.2-3.65-.89-3.65-3.96 0-.87.31-1.59.83-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.22 2.2.82a7.7 7.7 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.52.56.83 1.28.83 2.15 0 3.08-1.87 3.75-3.66 3.95.29.25.55.74.55 1.5l-.01 2.3c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap nav">
+      <div class="brand"><img src="mark.svg" width="35" height="35" alt="">Hecue</div>
+      <span class="section" data-t="demo">Interactive demo</span>
+      <button id="lang" class="simple"><svg><use href="#globe"/></svg><span data-t="lang">中文</span></button>
+      <a class="github" href="https://github.com/minhechen/hecue" target="_blank" rel="noopener" aria-label="GitHub"><svg><use href="#git"/></svg><span>GitHub</span><svg class="sm"><use href="#external"/></svg></a>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <div>
+        <h1 id="title">Did the fix work?</h1>
+        <p id="subtitle"></p>
+      </div>
+      <label class="picker">
+        <span data-t="scenario">Scenario</span>
+        <span class="selection">
+          <select id="scenario" aria-label="Scenario">
+            <option value="settings" data-t="settings">01 · Lost settings</option>
+            <option value="preview" data-t="preview">02 · Wrong size</option>
+            <option value="winter" data-t="winter">03 · Wrong poster</option>
+            <option value="duplicate" data-t="duplicate">04 · Duplicate files</option>
+          </select>
+          <svg><use href="#down"/></svg>
+        </span>
+      </label>
+    </div>
+    <noscript>This interactive demo requires JavaScript. 请在浏览器中启用 JavaScript。</noscript>
+    <div class="bench">
+      <section id="prefs" aria-labelledby="digestTitle">
+        <div class="landscape">
+          <div class="fieldnotes">
+            <svg viewBox="0 0 26 26" aria-hidden="true"><rect width="26" height="26" fill="#175844" stroke="none" rx="6"/><path d="M7 20V6h13M7 14l9-8M7 20l9-8" stroke="#e4ecc4" stroke-width="2.2"/></svg>Fieldnotes
+          </div>
+          <button id="reloadPref"><svg><use href="#again"/></svg><span data-t="reload">Reload</span></button>
+          <svg class="hills" viewBox="0 0 540 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" stroke="none">
+            <circle cx="351" cy="86" r="40" fill="#fff5bd"/>
+            <path fill="#9fc4ae" d="M0 78Q59 49 121 82T240 98C292 80 306 105 363 90S472 46 540 79V160H0Z"/>
+            <path fill="#d1db90" d="M0 70C90 85 105 115 177 112S298 64 379 104L540 135V160H0Z"/>
+            <path fill="#609d7e" d="M540 79C432 73 401 127 312 119S202 112 158 128L0 151V160H540Z"/>
+            <path fill="#296e60" d="M0 96C111 75 155 136 226 131S370 119 437 151L540 138V160H0Z"/>
+            <path fill="#144a42" d="M0 131Q41 107 102 124T247 145C361 145 423 85 540 115V160H0Z"/>
+            <path stroke="#30594a" stroke-width="1.5" d="M244 61q6-1 9 4 1-6 8-8m7-9q4 0 6 3 1-4 6-5m-55 32q4 0 6 3 1-4 6-5"/>
+          </svg>
+        </div>
+        <div class="prefForm">
+          <h2 id="digestTitle" data-t="digest">Reading digest</h2>
+          <p data-t="schedule">How often should we send your reading list?</p>
+          <fieldset id="frequency" aria-labelledby="digestTitle">
+            <label><input type="radio" name="digest" value="weekly" checked><span data-t="weekly">Weekly</span></label>
+            <label><input type="radio" name="digest" value="daily"><span data-t="daily">Daily</span></label>
+          </fieldset>
+          <button id="savePref" data-t="save">Save changes</button>
+          <p id="saveNote" role="status"></p>
+        </div>
+      </section>
+      <section id="archive" class="archive" aria-labelledby="archiveName" hidden>
+        <div class="studio">
+          <div class="museum"><i></i><span id="archiveName" data-t="archive">Print archive</span></div>
+          <button id="zoom" class="icon"><svg><use href="#expand"/></svg></button>
+          <div class="sheet extra" hidden><img id="second" width="400" height="600" alt=""></div>
+          <div class="sheet"><img id="print" width="400" height="600" alt="Summer Exhibition"></div>
+          <span id="notice" role="status" hidden></span>
+        </div>
+        <div class="filebar">
+          <div><strong>poster.svg</strong><small id="size">1600 × 2400 px</small></div>
+          <a download="poster.svg" class="save" id="download"><svg><use href="#downloadIcon"/></svg><span data-t="download">Download original</span></a>
+        </div>
+      </section>
+      <section class="inspector" aria-labelledby="panelTitle">
+        <div class="bar">
+          <svg><use href="#pulse"/></svg><span id="panelTitle" data-t="verification">Hecue checks</span>
+          <button class="simple" id="reset"><svg><use href="#again"/></svg><span data-t="reset">Reset</span></button>
+        </div>
+        <div class="summary" aria-live="polite" aria-atomic="true">
+          <h2 id="verdict"></h2>
+          <p id="explanation"></p>
+        </div>
+        <div id="checks">
+          <button data-check="0" data-status="idle" disabled>
+            <i><svg><use href="#check"/></svg></i><span>Direct download</span>
+            <span class="status"></span><svg class="arrow"><use href="#next"/></svg>
+          </button>
+          <button data-check="1" data-status="idle" disabled>
+            <i><svg><use href="#check"/></svg></i><span>Retry after failure</span>
+            <span class="status"></span><svg class="arrow"><use href="#next"/></svg>
+          </button>
+        </div>
+        <div class="actions">
+          <button id="run"><svg><use href="#start"/></svg><span>Run checks</span></button>
+          <button id="diff" hidden><svg><use href="#patch"/></svg><span data-t="fix">View fix</span></button>
+        </div>
+        <p class="hint" id="hint"></p>
+      </section>
+    </div>
+    <footer>
+      <button id="about" class="simple"><svg><use href="#info"/></svg><span data-t="about">How this demo works</span></button>
+      <a class="simple" href="https://github.com/minhechen/hecue#try-the-wrong-file-example" target="_blank" rel="noopener"><span data-t="cli">Run the full example locally</span><svg class="sm"><use href="#external"/></svg></a>
+    </footer>
+  </main>
+  <dialog id="evidence" aria-labelledby="detailTitle">
+    <div class="dialogHead">
+      <h2 id="detailTitle"></h2>
+      <button class="icon" id="close"><svg><use href="#cross"/></svg></button>
+    </div>
+    <div id="detail"></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+  <title>Hecue</title>
+  <rect width="100" height="100" rx="24" fill="#0B1B2C"/>
+  <g fill="none" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M21 77 30 23M24 59C29 37 56 36 51 61" stroke="#FAFAFA"/>
+    <path d="M51 61 61 76 80 44" stroke="#58F0B4"/>
+  </g>
+</svg>
