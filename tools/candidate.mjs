@@ -20,7 +20,8 @@ export const clientFiles = [
     "logo-01.png", "logo-02.png", "logo-03.png", "logo-04.png", "logo-05.png"]
     .map(file => "plugins/hecue/skills/hecue/assets/" + file),
 ];
-const artifacts = ["LICENSE", "README.md", "VERSION", "cli.mjs", "examples/web/poster/index.html",
+export const operatorGuides = ["docs/installation.md", "docs/allocation.md", "docs/cost.md"];
+const artifacts = [...operatorGuides, "LICENSE", "README.md", "VERSION", "cli.mjs", "examples/web/poster/index.html",
   "examples/web/settings/index.html", "package.json", "sdk.d.mts", "sdk.mjs", "writer.mjs", ...clientFiles].sort();
 
 function read(file) {
@@ -53,7 +54,7 @@ export function snapshotEvidence(path) {
   return { files: members.length, bytes, sha256: hash(JSON.stringify(members)) };
 }
 
-export function snapshotInputs() {
+export function inputEntries() {
   // Include new work before it is tracked. Keep private workspaces and generated files out.
   const files = globSync([
     ".github/workflows/**/*", ".gitignore", "CONTRIBUTING.md", "LICENSE", "README.md", "SECURITY.md",
@@ -76,6 +77,11 @@ export function snapshotInputs() {
     if (target !== "../../plugins/hecue/skills/hecue") throw new Error("Unexpected skill link.");
     entries.push([file, "link", hash(target)]);
   }
+  return entries;
+}
+
+export function snapshotInputs() {
+  const entries = inputEntries();
   return { files: entries.length, sha256: hash(JSON.stringify(entries)) };
 }
 
@@ -149,29 +155,46 @@ async function environment(lock) {
   };
 }
 
-async function main() {
-  const { positionals, values } = parseArgs({ allowPositionals: true, options: { reserved: { type: "string" } } });
-  const [action, manifest, archive, ...files] = positionals;
-  if (!["create", "verify"].includes(action) || !files.length) {
-    throw new Error("Usage: node tools/candidate.mjs create|verify MANIFEST ARCHIVE EVIDENCE... [--reserved FILE]");
-  }
+async function fingerprint(archive, files, reserved) {
   const version = read("VERSION").toString().trim();
   const lock = json("package-lock.json");
   if ([lock, lock.packages[""], json("package.json"), json("dist/package.json")].some(pkg => pkg.version !== version)) {
     throw new Error("Version mismatch.");
   }
   const evidence = files.map(snapshotEvidence);
-  const report = {
+  return {
     format: 1, version, ...checkArchive(archive), lockSha256: hash(read("package-lock.json")),
-    environment: await environment(lock), reserved: values.reserved ? reservedScan(values.reserved) : null, evidence,
+    environment: await environment(lock), reserved: reserved ? reservedScan(reserved) : null, evidence,
   };
-  if (action === "create") {
-    writeFileSync(manifest, JSON.stringify(report, null, 2) + "\n", { flag: "wx", mode: 0o600 });
-  } else if (!isDeepStrictEqual(report, json(manifest))) {
+}
+
+// The order is part of the private qualification receipt.
+export function qualificationFiles(root, reserved) {
+  return ["checks.log", "browser.log", "self.log", "package.log",
+    ...(reserved ? ["names.log"] : []), "archive.log", "self"].map(name => join(root, name));
+}
+
+export async function verifyCandidate(manifest, archive, files, reserved) {
+  const report = await fingerprint(archive, files, reserved);
+  if (!isDeepStrictEqual(report, json(manifest))) {
     throw new Error("Candidate fingerprint differs. Check the archive, environment, name list and ordered evidence.");
   }
+  return report;
+}
+
+async function main() {
+  const { positionals, values } = parseArgs({ allowPositionals: true, options: { reserved: { type: "string" } } });
+  const [action, manifest, archive, ...files] = positionals;
+  if (!["create", "verify"].includes(action) || !files.length) {
+    throw new Error("Usage: node tools/candidate.mjs create|verify MANIFEST ARCHIVE EVIDENCE... [--reserved FILE]");
+  }
+  const report = action === "create" ? await fingerprint(archive, files, values.reserved)
+    : await verifyCandidate(manifest, archive, files, values.reserved);
+  if (action === "create") {
+    writeFileSync(manifest, JSON.stringify(report, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+  }
   console.log(action === "create" ? "Recorded local fingerprint." : "Local fingerprint matches.",
-    "Archive SHA-256", report.archiveSha256, "Evidence inputs", evidence.length);
+    "Archive SHA-256", report.archiveSha256, "Evidence inputs", report.evidence.length);
 }
 
 if (import.meta.main) main().catch(error => {

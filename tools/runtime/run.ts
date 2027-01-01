@@ -16,7 +16,7 @@ import { planWithCodex, proposeProjectWithCodex } from "../host/codex.ts";
 import { proposeLocally } from "../host/local.ts";
 import { pinnedVersion } from "../host/isolation.ts";
 import { parseReview, type Plan } from "@hecue/contracts";
-import { type Artifact, type Attempt, type Receipt, type Usage, needsJudgment, planningStep, totals } from "@hecue/kernel";
+import { type Artifact, type Attempt, type Receipt, type Usage, canFund, needsJudgment, planningStep, totals } from "@hecue/kernel";
 import { freezePatch, manifest, proposeWithCodex, restorePatch, snapshot } from "../host/index.ts";
 import { append, load, recordEffect, sameDispatch, type History } from "./journal.ts";
 import { checkReceipt, describe, sha } from "./evidence.ts";
@@ -28,8 +28,9 @@ import { publishCandidate } from "./stage.ts";
 export async function createTask(home: string, examples: string, id: string, project: string, writer: Writer["kind"] = "fixture",
                                  modelLimit?: Plan["modelLimit"]) {
   if ((writer === "codex") !== Boolean(modelLimit)) throw new Error("An explicit model call limit is required");
-  scenario(project);
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new Error("Invalid task ID");
+  // Validate the scenario and all plan limits before reserving a task ID.
+  makePlan(project, id, "0".repeat(64), writer, modelLimit);
   const root = join(home, id);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(root, { mode: 0o700 });
@@ -166,7 +167,7 @@ async function judgeOutcome(root: string, locked: History, op: Attempt, signal: 
   const { grant, charges, spentMs } = current.state;
   const elapsedMs = Date.now() - op.started;
   const usage = totals(charges);
-  const supplement = canSupplement && usage.usageComplete && usage.calls < plan.modelLimit!.maxCalls &&
+  const supplement = canSupplement && canFund(current.state, "judge") && usage.usageComplete && usage.calls < plan.modelLimit!.maxCalls &&
     (plan.modelLimit!.maxTokens === undefined || usage.totalTokens < plan.modelLimit!.maxTokens) &&
     grant && grant.expires - Date.now() > 10000 && plan.budget.totalMs - spentMs - elapsedMs - plan.budget.reserveMs > 10000;
   return recordEffect(root, { type: "judged", operationId: op.id, elapsedMs, ...result,

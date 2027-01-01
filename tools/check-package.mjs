@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { checkLifecycle } from "./check-lifecycle.mjs";
 
 // The distribution and its pinned runtime dependencies are installed offline in a new prefix.
 const version = readFileSync("VERSION", "utf8").trim();
@@ -133,11 +134,14 @@ try {
   mkdirSync(cache);
   // Repack only the pinned runtime dependencies to avoid touching a user's npm cache.
   const dependencies = {};
+  const dependencyArchives = [];
   for (const name of ["playwright", "playwright-core", "esbuild", binary]) {
     const [dep] = JSON.parse(npm("pack", resolve("node_modules", name), "--json", "--pack-destination", deps));
     assert.equal(dep.name, name);
     assert.equal(dep.version, name.includes("esbuild") ? "0.27.4" : "1.61.1");
-    dependencies[name] = "file:" + join(deps, dep.filename);
+    const path = join(deps, dep.filename);
+    dependencyArchives.push(path);
+    dependencies[name] = "file:" + path;
   }
   const [archive] = JSON.parse(npm("pack", dist, "--json", "--pack-destination", prefix));
   const tarball = "hecue-" + version + ".tgz";
@@ -147,10 +151,12 @@ try {
   assert.deepEqual(archive.files.map(file => file.path).sort(), [
     "LICENSE", "README.md", "VERSION", "package.json", "cli.mjs", "writer.mjs", "sdk.mjs", "sdk.d.mts",
     "examples/web/poster/index.html", "examples/web/settings/index.html",
+    "docs/installation.md", "docs/allocation.md", "docs/cost.md",
     ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
     ...skillFiles.map(file => "plugins/hecue/skills/hecue/" + file),
     ...actionFiles.map(file => "plugins/hecue/" + file),
   ].sort(), "Unexpected archive contents");
+  checkLifecycle({ archive: join(prefix, tarball), dependencies: dependencyArchives });
 
   function install() {
     writeFileSync(join(prefix, "package.json"), JSON.stringify({
@@ -221,6 +227,9 @@ try {
   assert.equal(metadata.engines.node, ">=24 <25");
   assert.deepEqual(metadata.exports, { "./sdk": { types: "./sdk.d.mts", import: "./sdk.mjs" } });
   const docs = readFileSync(join(installed, "README.md"), "utf8");
+  for (const guide of ["installation", "allocation", "cost"]) {
+    assert.ok(docs.includes("](docs/" + guide + ".md)"), "Missing installed guide " + guide);
+  }
   const setup = docs.split("## Choose Hecue in chat")[1]?.match(/```sh\n([\s\S]*?)\n```/)?.[1];
   assert.ok(setup, "Expected project skill setup in installed README");
   for (const dir of skillDirs) {
@@ -263,6 +272,19 @@ try {
   const database = join(tasks, "my-task/state.sqlite");
   assert.ok(lstatSync(database).isFile());
   assert.deepEqual(readdirSync(tasks), ["my-task"]);
+  const funds = readFileSync(join(installed, "docs/allocation.md"), "utf8");
+  const sample = funds.match(/```json\n([\s\S]*?)\n```/)?.[1];
+  const commands = funds.match(/```sh\n([\s\S]*?)\n```/)?.[1];
+  assert.ok(sample && commands, "The allocation guide needs a runnable example");
+  writeFileSync(join(prefix, "allocation.json"), sample);
+  const balance = run("/bin/sh", ["-eu", "-c", commands]);
+  assert.match(balance, /90000 remaining/);
+  const previewCosts = run(cli, ["cost", "template", "budget-example"]);
+  writeFileSync(join(prefix, "preview-costs.json"), previewCosts);
+  assert.throws(() => run(cli, ["cost", "preview-costs.json", "--check"]), error =>
+    error.status === 2 && JSON.parse(error.stdout).status === "pending");
+  rmSync(join(prefix, "preview-costs.json"));
+  rmSync(join(prefix, "allocation.json"));
   assert.deepEqual(readFileSync(join(tasks, "my-task/input/index.html")), readFileSync("examples/web/poster/index.html"));
   const schema = JSON.parse(run(cli, ["schema"]));
   assert.ok(schema.required.includes("checks"));
@@ -388,4 +410,4 @@ try {
   rmSync(stage, { recursive: true, force: true });
 }
 assert.equal(existsSync(stage), false);
-console.log("Verified the private Hecue " + version + " archive, appearance preferences, offline quick start, reinstall, replay, TypeScript SDK and cleanup.");
+console.log("Verified Hecue " + version + " install, upgrade, rollback, uninstall, preferences, offline quick start, reinstall, replay, TypeScript SDK and cleanup.");

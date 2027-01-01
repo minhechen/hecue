@@ -171,6 +171,29 @@ test("a managed task binds its transmission grant, caller quota and stop thresho
   assert.equal(run("inspect", "managed").meter.calls, 0);
 });
 
+test("the CLI locks an allocation alongside a token stop and never treats it as a provider cap", t => {
+  const { home, run, denied, execute } = operator(t);
+  const file = join(home, "allocation.json");
+  const rates = { currency: "USD", limitMicros: 150, overheadMicros: 20, writerMicros: 130, reviewerMicros: 50 };
+  writeFileSync(file, JSON.stringify(rates));
+  const task = run("plan", "settings", "funded", "codex", "2", "--allocation", file, "--stop-tokens", "500");
+  assert.equal(task.meter.limit.maxTokens, 500);
+  assert.equal(task.meter.allocation.remainingMicros, 130);
+  assert.match(execute("show", "funded").stdout, /130 remaining/);
+  const blocked = run("plan", "settings", "capped", "codex", "2", "--hard-limit-micros", "150", "--allocation", file);
+  assert.match(denied("approve", "capped", "--send-synthetic"), /hard spending limit/);
+  assert.deepEqual(run("replay", "capped"), blocked);
+  writeFileSync(file, JSON.stringify({ ...rates, reviewerMicros: 0 }));
+  assert.match(denied("plan", "settings", "invalid", "codex", "2", "--allocation", file), /Invalid allocation/);
+  assert.equal(existsSync(join(home, "invalid")), false);
+  writeFileSync(file, JSON.stringify({ ...rates, limitMicros: 19 }));
+  assert.match(denied("plan", "settings", "retry", "codex", "2", "--allocation", file), /overhead/);
+  assert.equal(existsSync(join(home, "retry")), false);
+  writeFileSync(file, JSON.stringify(rates));
+  assert.equal(run("plan", "settings", "retry", "codex", "2", "--allocation", file).phase, "planning");
+  assert.deepEqual(run("dispatch", "funded").usage.allocation, task.meter.allocation);
+});
+
 test("strict monetary controls fail closed including a zero currency limit", t => {
   const { run, denied } = operator(t);
   for (const amount of [0, 1000000]) {

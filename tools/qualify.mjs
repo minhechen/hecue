@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual, parseArgs, stripVTControlCharacters } from "node:util";
-import { snapshotInputs } from "./candidate.mjs";
+import { qualificationFiles, snapshotInputs } from "./candidate.mjs";
 
 const { positionals, values } = parseArgs({ allowPositionals: true, options: { reserved: { type: "string" } } });
 if (positionals.length !== 1 || !positionals[0]?.trim() || values.reserved === "") {
@@ -21,7 +21,6 @@ const env = { ...process.env, npm_config_offline: "true", npm_config_update_noti
 delete env.HECUE_HOME;
 delete env.HECUE_LLAMA_HOME;
 mkdirSync(output, { mode: 0o700 });
-const logs = [];
 function run(log, command, ...args) {
   const file = join(output, log + ".log");
   console.log("Running", log, "·", file);
@@ -32,7 +31,6 @@ function run(log, command, ...args) {
   } finally {
     closeSync(fd);
   }
-  logs.push(file);
   return stripVTControlCharacters(readFileSync(file, "utf8"));
 }
 // Require the pinned runners to account for every test before sealing the logs.
@@ -52,7 +50,8 @@ run("package", "npm", "run", "test:package");
 if (flags.length) run("names", process.execPath, "tools/boundaries.ts", ...flags);
 run("archive", "npm", "pack", "./dist", "--offline", "--ignore-scripts", "--pack-destination", output);
 if (!isDeepStrictEqual(snapshotInputs(), inputs)) throw new Error("Project changed during qualification. Rerun on stable sources.");
-const files = [join(output, "candidate.json"), join(output, "hecue-" + version + ".tgz"), ...logs, join(output, "self")];
+const files = [join(output, "candidate.json"), join(output, "hecue-" + version + ".tgz"),
+  ...qualificationFiles(output, values.reserved)];
 for (const action of ["create", "verify"]) {
   const result = spawnSync(process.execPath, ["tools/candidate.mjs", action, ...files, ...flags], { env, stdio: "inherit" });
   if (result.status !== 0 || result.error) throw new Error("Candidate " + action + " failed.");

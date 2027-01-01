@@ -18,6 +18,7 @@ test("candidate receipt binds new sources and the exact archive while excluding 
   const run = (statement: string) => spawnSync(process.execPath, ["--input-type=module", "--eval",
     `import { snapshotInputs, snapshotEvidence, recordBuild, checkArchive } from ${script}; ${statement}`], { cwd, encoding: "utf8" });
   const files = ["LICENSE", "README.md", "VERSION", "cli.mjs", "examples/web/poster/index.html",
+    "docs/installation.md", "docs/allocation.md", "docs/cost.md",
     "examples/web/settings/index.html", "package.json", "sdk.d.mts", "sdk.mjs", "writer.mjs",
     ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
     ...["hecue", ...actionNames].flatMap(name => [

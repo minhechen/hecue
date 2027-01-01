@@ -5,7 +5,7 @@ import { copyFileSync, constants, lstatSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { needsJudgment, totals } from "@hecue/kernel";
+import { allocationBalance, canFund, needsJudgment, planningStep, totals } from "@hecue/kernel";
 import { outcomeLines } from "./outcomes.ts";
 import { collect } from "./observe.ts";
 import { parsePlan, parseReview } from "@hecue/contracts";
@@ -84,7 +84,9 @@ export function report(root: string, history: History, bundled = false, advice: 
       ...(advice === 2 && plan.mode === "rehearsal" && { followUp: followUp(checked, receipt.review) }) };
   });
   const local = plan.writerId === "local-writer";
+  const allocation = allocationBalance(state);
   const meter = plan.modelLimit && { ...totals(state.charges), limit: plan.modelLimit, charges: state.charges,
+    ...(allocation && { allocation }),
     ...(local && { providerFeeMicros: 0 }),
     recipient: local ? "Local llama.cpp (offline)" : "Codex via ChatGPT", inputs: plan.outcomeReview ? outcomeInputs +
       (plan.recheck ? " One inconclusive assessment may use an additional reviewer call with repeat and input-difference evidence." : "") +
@@ -99,6 +101,7 @@ export function report(root: string, history: History, bundled = false, advice: 
   const counterexample = state.counterexample && checkComparison(root, plan, state.counterexample);
   const last = builds.at(-1);
   const current = counterexample ? "failed" : last?.status ?? "pending";
+  const nextStep = planningStep(plan) ?? (needsJudgment(state) ? "judge" : last ? "candidate" : "baseline");
   const incomplete = builds.some(build => build.missing.length);
   const next = active ? "Reconcile the active attempt before another dispatch."
     : phase === "canceled" ? "Inspect only. This task is canceled."
@@ -108,6 +111,8 @@ export function report(root: string, history: History, bundled = false, advice: 
     : incomplete && !bundled && canRestore(root, state) ? "Run automatic dispatch to remeasure the absent files on the same build."
     : incomplete ? "Restore the missing evidence or rerun in a new task."
     : meter?.limit.hardLimitMicros !== undefined ? "Hard currency caps are unavailable. Model dispatch is blocked."
+    : current !== "passed" && phase !== "waiting" && !canFund(state, nextStep)
+      ? "The internal allocation cannot cover the next operation and any required review. No new model call is allowed."
     : phase === "planning" ? "Review and approve the scoped plan."
     : current === "passed" && plan.project ? "Inspect the measured outcomes and export the verified project files."
     : current === "passed" ? "Inspect the synthetic result. Product acceptance remains open."
@@ -170,6 +175,13 @@ type Report = ReturnType<typeof report>;
 function quoted(value: string, markdown: boolean) {
   const plain = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").trim();
   return markdown ? "`" + plain.replaceAll("`", "'") + "`" : plain;
+}
+
+function allocationLines(r: Report) {
+  const funds = r.meter?.allocation;
+  return funds ? ["Internal allocation · " + funds.committedMicros + " of " + funds.limitMicros +
+    " USD micros committed including overhead · " + funds.remainingMicros +
+    " remaining. The provider bill is separate.", ""] : [];
 }
 
 function independentLines(r: Report, markdown = false) {
@@ -363,6 +375,7 @@ export function summary(r: Report, root?: string) {
   if (r.meter) lines.push("Model invocations " + r.meter.calls + "/" + r.meter.limit.maxCalls +
     " · measured tokens " + r.meter.totalTokens + " · unresolved " + (r.meter.unknown + r.meter.reserved) +
     (r.plan.writerId === "local-writer" ? " · offline, compute cost unknown" : " · monetary charge unavailable"), "");
+  lines.push(...allocationLines(r));
   if (r.reproduction) lines.push(r.reproduction, "");
   lines.push(r.next, r.plan.project ? "Only the declared checks were evaluated. Release approval remains open."
     : "Synthetic rehearsal only. Release approval remains open.");
@@ -412,6 +425,7 @@ function markdown(r: Report) {
       r.meter.inputTokens + ", output tokens " + r.meter.outputTokens + ". Unknown calls " + r.meter.unknown + ".",
     r.plan.writerId === "local-writer" ? "No provider fee. Local compute cost is unknown. Usage counts evaluated tokens."
       : "The account charge is unavailable. Usage includes unsuccessful edits.", "");
+  lines.push(...allocationLines(r));
   if (r.execution) lines.push(...executionLines(r), "");
   for (const [i, build] of r.builds.entries()) {
     const attempt = r.attempts.find(a => a.id === build.attemptId)!;

@@ -6,13 +6,14 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { menu, selection } from "./actions.ts";
 import { completeTask } from "./runtime/complete.ts";
+import { cost } from "./runtime/cost.ts";
 import { blind } from "./study/blind.ts";
 import { experience } from "./experience-study.ts";
 import { appearance } from "./appearance.ts";
 import { route } from "./route.ts";
 import { dispatch } from "./runtime/dispatch.ts";
 import { schedule } from "./runtime/schedule.ts";
-import { parsePlan, projectSchema } from "@hecue/contracts";
+import { parseAllocation, parsePlan, projectSchema } from "@hecue/contracts";
 import { needsJudgment, planningStep, replay } from "@hecue/kernel";
 import { challengeProject } from "./project/challenge.ts";
 import { discover } from "./project/discover.ts";
@@ -61,6 +62,8 @@ In a terminal, use ${commandName} COMMAND with no chat prefix.
   appearance [--assistant ID] [--skills ID]
   route ROOT "REQUEST" [--action NAME]
   complete ID NEW_DIRECTORY --approve
+  cost template ID [ID ...]
+  cost FILE.json [--check]
   blind seal NEW_DIRECTORY ORIGINAL GOAL.txt OBSERVER_MANIFEST COUNT --approve
   blind pack DIRECTORY (DELIVERY | --missing) --approve
   blind lock DIRECTORY
@@ -79,7 +82,7 @@ In a terminal, use ${commandName} COMMAND with no chat prefix.
   demo poster|settings ID
   plan poster|settings ID [handoff]
   revise ID PLAN.json ACTOR REASON
-  plan poster|settings ID codex MAX_CALLS [--stop-tokens N | --hard-limit-micros N]
+  plan poster|settings ID codex MAX_CALLS [LIMIT]
   project ID ROOT SPEC.json [(codex | local) MAX_CALLS [LIMIT]] [--strict-review] [--scope PROJECT VERSION CATEGORY]
   challenge ID REFERENCE REJECTED NEW_DIRECTORY --approve [--confirm CHECK ACTOR REASON]
   strengthen ID REFERENCE EXTRA_CHECKS.json NEW_DIRECTORY ACTOR REASON --approve
@@ -129,8 +132,10 @@ TOTAL_CALLS is 3 to 5, or 4 to 8 with --outcome-review. The latter requires two 
 Only --send-outcomes approves sending rendered screenshots and measured values to the reviewer. Prepare stops before the baseline.
 New outcome tasks send fixed repair hints. Execute can spend a build and a call on one automatic edit correction.
 An inconclusive review can use one more reviewer call per build within the approved limits.
-MAX_CALLS for authored checks is 1 to 3. LIMIT is --stop-tokens N or --hard-limit-micros N.
-A token stop applies between invocations. Money caps block dispatch.
+MAX_CALLS for authored checks is 1 to 3. LIMIT accepts --stop-tokens N and --allocation FILE.json.
+The allocation caps internal fixed charges in USD micros. Token stops apply between invocations.
+--hard-limit-micros N requires a provider cap and blocks approval on the current hosts.
+Use cost to reconcile actual charges separately. --check requires a complete within-budget result.
 Memory is off unless scoped. Only a selected risk category may enter planning.`;
 
 function approve(root: string, h: History, model = false) {
@@ -143,6 +148,14 @@ function read(file: string) {
 }
 
 function limits(args: string[], planning = false, judging = false) {
+  const position = args.indexOf("--allocation", 1);
+  let allocation;
+  if (position !== -1) {
+    const file = args.splice(position, 2)[1];
+    if (!file || file.startsWith("--")) throw new Error("Expected --allocation FILE.json");
+    try { allocation = parseAllocation(read(file)); }
+    catch { throw new Error("Invalid allocation. Supply currency USD, limitMicros, overheadMicros and positive writerMicros and reviewerMicros."); }
+  }
   if (args.length !== 1 && args.length !== 3) throw new Error("Check arguments with hecue --help");
   const [count = "", option, amount] = args;
   if (!(judging ? /^[4-8]$/ : planning ? /^[3-5]$/ : /^[1-3]$/).test(count) || (args.length === 3 && (!option ||
@@ -150,11 +163,13 @@ function limits(args: string[], planning = false, judging = false) {
       !/^(0|[1-9][0-9]*)$/.test(amount) || !Number.isSafeInteger(Number(amount)) ||
       (option === "--stop-tokens" && !Number(amount))))) throw new Error("Invalid managed limits");
   return { maxCalls: Number(count),
+    ...(allocation && { allocation }),
     ...(option === "--stop-tokens" && { maxTokens: Number(amount) }),
     ...(option === "--hard-limit-micros" && { hardLimitMicros: Number(amount) }) };
 }
 
 async function main([command, ...args]: string[]) {
+  if (command === "cost") return cost(home, args);
   if (command === "blind") return blind(args);
   if (command === "experience") return experience(args);
   if (command === "appearance") return appearance(args);
@@ -228,14 +243,14 @@ async function main([command, ...args]: string[]) {
     throw new Error("Task ID " + id + " is already in use." + hint + " Choose a fresh ID for a new task.");
   }
   if (command === "task") {
-    requireArgs(args.length > 5 ? 7 : 5);
+    requireArgs(args.length > 7 ? 9 : args.length > 5 ? 7 : 5);
     if (d !== "codex") throw new Error("Choose codex and a total call limit");
     return report(root, await createIntent(home, id, resolve(b), c, limits(args.slice(4), true, !!models),
       await memoryBinding(home, resolve(b), scope), policy, models));
   }
   if (command === "project") {
     const managed = d === "codex" || d === "local";
-    requireArgs(managed ? (args.length > 5 ? 7 : 5) : 3);
+    requireArgs(managed ? (args.length > 7 ? 9 : args.length > 5 ? 7 : 5) : 3);
     const limit = managed ? { ...limits(args.slice(4)), ...(d === "local" && { hostVersion: localVersion }) } : undefined;
     return report(root, await createProject(home, id, resolve(b), read(c), limit,
       await memoryBinding(home, resolve(b), scope), policy));

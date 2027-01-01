@@ -130,6 +130,40 @@ export function planningStep(plan: Plan) {
   return plan.intent?.stage === "mapped" ? "design" : plan.intent?.stage === "drafted" ? "challenge" : undefined;
 }
 
+type Account = Pick<State, "plan" | "charges" | "attempts">;
+
+// The operator sets fixed internal rates before approval. Provider charges
+// remain independent. A proven non-launch is the only refundable reservation.
+function launchRate(plan: Plan, step: Attempt["kind"]) {
+  const rates = plan.modelLimit!.allocation!;
+  return plan.outcomeReview && (step === "challenge" || step === "judge") ? rates.reviewerMicros : rates.writerMicros;
+}
+
+export function allocationBalance({ plan, charges, attempts }: Account) {
+  const rates = plan.modelLimit?.allocation;
+  if (!rates) return;
+  let remainingMicros = rates.limitMicros - rates.overheadMicros;
+  const launches = charges.filter(c => c.status !== "void").map(charge => {
+    const step = attempts.find(a => a.id === charge.attemptId)?.kind;
+    ensure(step && step !== "baseline", "Missing launch role");
+    const micros = launchRate(plan, step);
+    ensure(micros <= remainingMicros, "Task allocation exceeded");
+    remainingMicros -= micros;
+    return { attemptId: charge.attemptId, step, status: charge.status, micros };
+  });
+  return { ...rates, committedMicros: rates.limitMicros - remainingMicros, remainingMicros, launches };
+}
+
+export function canFund(account: Account, step: Attempt["kind"]) {
+  if (!account.plan.modelLimit?.allocation || step === "baseline") return true;
+  const { plan } = account;
+  const after = allocationBalance(account)!.remainingMicros - launchRate(plan, step);
+  // Do not initiate a pair that cannot be completed under the same grant.
+  if (step === "design") return after >= launchRate(plan, "challenge");
+  if (step === "candidate" && plan.outcomeReview) return after >= launchRate(plan, "judge");
+  return after >= 0;
+}
+
 function same(left: unknown, right: unknown) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -252,6 +286,7 @@ export function transition(previous: State | undefined, event: Event): State {
         state.builds < plan.budget.maxBuilds && meter.usageComplete && meter.calls === limit.maxCalls &&
         event.maxCalls === limit.maxCalls + 2 && event.maxCalls <= 8, "No eligible repair and review extension");
       const modelLimit = { ...limit, maxCalls: event.maxCalls };
+      ensure(canFund(state, "candidate"), "The task allocation cannot fund another repair and review");
       reserve(state.charges, event.grant, modelLimit);
       return { ...state, plan: { ...plan, modelLimit }, grant: { ...grant, id: event.grant } };
     }
@@ -273,6 +308,7 @@ export function transition(previous: State | undefined, event: Event): State {
         const review = active.kind === "challenge" || active.kind === "judge";
         ensure(event.model === (review ? plan.outcomeReview.reviewer : plan.outcomeReview.writer), "Model selector mismatch");
       }
+      ensure(canFund(state, active.kind), "Task allocation exhausted before dispatch");
       return { ...state, charges: reserve(state.charges, active.id, plan.modelLimit) };
     }
     case "unlaunched":
@@ -332,6 +368,7 @@ export function transition(previous: State | undefined, event: Event): State {
         const current = state.receipts.at(-1)!;
         ensure(assess(current.review).status === "failed", "A measured failure is required for repair");
       }
+      ensure(canFund(state, op.kind), "Task allocation cannot fund the next operation and any required review");
       return { ...state, phase: "running", active: op, attempts: [...state.attempts, op],
         builds: state.builds + Number(candidate) };
     }
@@ -347,7 +384,7 @@ export function transition(previous: State | undefined, event: Event): State {
         // Keep the charge, consumed build slot and deadline. Reserve room
         // for a new proposal and its independently metered assessment.
         if (phase === "running" && !state.suspended && grant?.model && accounting.usageComplete &&
-            state.builds < plan.budget.maxBuilds && accounting.calls + 2 <= limit.maxCalls &&
+            state.builds < plan.budget.maxBuilds && accounting.calls + 2 <= limit.maxCalls && canFund(state, "candidate") &&
             (limit.maxTokens === undefined || accounting.totalTokens < limit.maxTokens) &&
             plan.budget.totalMs - spentMs - plan.budget.reserveMs > 10000 && event.elapsedMs <= active.limitMs &&
             grant.expires - active.started - event.elapsedMs > 10000) {
@@ -471,7 +508,7 @@ export function transition(previous: State | undefined, event: Event): State {
       if (event.type === "judged" && event.supplement) {
         const accounting = totals(state.charges);
         ensure(plan.recheck === "once" && !receipt.preliminary && event.uncertain && observation.outcome === "unavailable" &&
-          accounting.calls < plan.modelLimit!.maxCalls && (plan.modelLimit!.maxTokens === undefined ||
+          canFund(state, "judge") && accounting.calls < plan.modelLimit!.maxCalls && (plan.modelLimit!.maxTokens === undefined ||
             accounting.totalTokens < plan.modelLimit!.maxTokens) &&
           plan.budget.totalMs - spentMs - plan.budget.reserveMs > 10000,
           "Supplement requires an inconclusive review and available budget");

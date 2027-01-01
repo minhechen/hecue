@@ -102,17 +102,31 @@ try {
     ].map(([id, left, right, answer, expectation]) => ({ kind: "node", id, entry: "cli.mjs", args: [left, right],
       stdin: "", stdout: answer + "\n", stderr: "", exitCode: 0, expectation })),
   }));
-  for (const id of ["repair-sum", "interrupted"]) {
-    const plan = run(["project", id, project, recipe, "local", "2"]);
+  const allocation = join(temp, "allocation.json");
+  for (const id of ["repair-sum", "interrupted", "short"]) {
+    writeFileSync(allocation, JSON.stringify({ currency: "USD", overheadMicros: 10, writerMicros: 90,
+      reviewerMicros: 50, limitMicros: id === "short" ? 99 : 100 }));
+    const plan = run(["project", id, project, recipe, "local", "2", "--allocation", allocation]);
     assert.equal(plan.plan.modelLimit.hostVersion, localVersion);
     run(["approve", id, "--send-project"], /approval/);
     run(["approve", id, "--use-local"]);
   }
+  // The plan owns the snapshot. Subsequent file changes cannot increase the grant.
+  writeFileSync(allocation, "{}");
+  const refused = run(["execute", "short"]);
+  assert.equal(refused.builds[0].status, "failed");
+  assert.equal(refused.meter.calls, 0);
+  assert.equal(run(["dispatch", "short"]).decision.reason, "allocation-limit");
+  run(["repair", "short"], /allocation/);
+  assert.deepEqual(run(["replay", "short"]), refused);
   const result = run(["execute", "repair-sum"]);
   assert.deepEqual(readReport(result).builds.map(b => b.status), ["failed", "passed"]);
   assert.equal(result.meter.calls, 1);
   assert.equal(result.meter.usageComplete, true);
   assert.equal(result.meter.providerFeeMicros, 0);
+  assert.equal(result.meter.allocation.remainingMicros, 0);
+  assert.equal(result.meter.allocation.committedMicros, 100);
+  assert.equal(result.meter.costMicros, null);
   assert.equal(result.cost.modelCost, null);
   assert.ok(result.meter.inputTokens > 0 && result.meter.outputTokens > 0);
   assert.equal(result.releaseApproved, false);
@@ -127,6 +141,8 @@ try {
   run(["run", "interrupted"]);
   await interrupt("interrupted");
   const stopped = run(["replay", "interrupted"]);
+  assert.equal(stopped.meter.allocation.remainingMicros, 0);
+  assert.equal(stopped.meter.allocation.launches[0].status, "unknown");
   assert.equal(stopped.meter.calls, 1);
   assert.equal(stopped.meter.unknown, 1);
   assert.equal(stopped.meter.usageComplete, false);
@@ -156,5 +172,6 @@ try {
   assert.deepEqual(attributed.gaps, ["evidence"]);
   assert.deepEqual(attributed.decision, replay.decision);
   console.log(JSON.stringify({ host, listGuard: checkListGuard(), candidate: result.builds[1].buildId, measured: result.meter.charges,
+    fixedRateExercise: { insufficientFundsCalls: refused.meter.calls, exact: result.meter.allocation, stopped: stopped.meter.allocation },
     interruption: stopped.meter.charges, replay: "matched", attributionControl: "same decision, provenance differs", furtherDispatch: "blocked", source: "unchanged" }, null, 2));
 } finally { rmSync(temp, { recursive: true, force: true }); }

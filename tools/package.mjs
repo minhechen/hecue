@@ -2,7 +2,7 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { build } from "esbuild";
 import ts from "typescript";
-import { clientFiles, snapshotInputs, recordBuild } from "./candidate.mjs";
+import { clientFiles, operatorGuides, snapshotInputs, recordBuild } from "./candidate.mjs";
 
 // Run in the project root. Package only the named runtime entry points and fixtures.
 const read = path => readFileSync(path, "utf8");
@@ -14,7 +14,7 @@ const playwright = root.devDependencies.playwright;
 if (playwright !== "1.61.1") throw new Error("Expected Playwright 1.61.1");
 
 const output = "dist";
-const assets = ["examples/web/poster/index.html", "examples/web/settings/index.html", ...clientFiles];
+const assets = ["examples/web/poster/index.html", "examples/web/settings/index.html", ...clientFiles, ...operatorGuides];
 if (JSON.parse(read("plugins/hecue/plugin.json")).version !== version) throw new Error("Plugin version differs from VERSION");
 const metadata = {
   name: "hecue", description: "Outcome-Driven Agent Framework", version, private: true, type: "module", license: "MIT",
@@ -40,7 +40,7 @@ await build({ ...options, entryPoints: { writer: "tools/runtime/writer.ts", sdk:
 chmodSync(join(output, "cli.mjs"), 0o755);
 writeFileSync(join(output, "sdk.d.mts"), declaration.outputText);
 const guide = read(new URL("./archive-readme.md", import.meta.url));
-writeFileSync(join(output, "README.md"), guide.replaceAll("{{VERSION}}", version));
+writeFileSync(join(output, "README.md"), guide.replaceAll("{{VERSION}}", version).replaceAll("](../docs/", "](docs/"));
 for (const file of ["LICENSE", "VERSION", ...assets]) {
   mkdirSync(join(output, dirname(file)), { recursive: true });
   copyFileSync(file, join(output, file));

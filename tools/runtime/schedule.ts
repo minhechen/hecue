@@ -1,4 +1,4 @@
-import { needsJudgment, planningStep, totals, type State } from "@hecue/kernel";
+import { canFund, needsJudgment, planningStep, totals, type State } from "@hecue/kernel";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkReceipt } from "./evidence.ts";
@@ -55,6 +55,7 @@ export function schedule(root: string, state: State, now = Date.now()) {
   }
   if (limit && model) {
     if (limit.hardLimitMicros !== undefined) return stop("currency-limit");
+    if (!canFund(state, step)) return stop("allocation-limit");
     if (limit.maxTokens !== undefined && accounting.totalTokens >= limit.maxTokens) return stop("token-limit");
     const required = step === "candidate" && plan.outcomeReview ? 2 : 1;
     if (accounting.calls + required > limit.maxCalls) return stop("call-limit");

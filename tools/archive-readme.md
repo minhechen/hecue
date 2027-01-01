@@ -4,11 +4,17 @@
 
 **Outcome-Driven Agent Framework**
 
-Hecue checks a proposed change against an original project and records the evidence behind each result. This private development archive contains the CLI, two offline examples and a read-only report SDK.
+Hecue checks a proposed change against an original project and records the evidence behind each result. This archive contains the CLI, two offline examples and a read-only report SDK.
+
+Tested on Apple silicon macOS with Node.js 24.16.0 and Chromium 149.0.7827.55. Managed Codex execution is experimental and requires the signed CLI 0.180.0-alpha.5.1 bundled with ChatGPT for macOS. The examples need no model or account.
+
+[Install, upgrade, roll back or uninstall](../docs/installation.md) · [Limit model work](../docs/allocation.md) · [Reconcile costs](../docs/cost.md)
 
 ## Install the archive
 
-Use Node.js 24 and npm in a new directory containing the trusted archive. The browser demo also requires Git and the `diff` command. The commands below use a POSIX shell. Installation may download pinned dependencies.
+Check the trusted digest of `SHA256SUMS` before installing. Run `shasum -a 256 -c SHA256SUMS` alongside the archive and `manifest.json`. Stop if either file fails verification. A preview manifest identifies a local test build.
+
+Use Node.js 24 and npm in a new directory containing the verified archive. The browser demo also requires Git and the `diff` command. The commands below use a POSIX shell. Installation may download pinned dependencies.
 
 ```sh
 npm install --ignore-scripts --no-audit --no-fund ./hecue-{{VERSION}}.tgz

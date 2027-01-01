@@ -411,6 +411,13 @@ const intent = record({
 export type Intent = Snapshot<Static<typeof intent>>;
 
 const modelName = Type.String({ pattern: "^[a-z][a-z0-9._-]{1,63}$" });
+const launchRate = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+const allocation = record({
+  currency: Type.Literal("USD"), limitMicros: integer, overheadMicros: integer,
+  writerMicros: launchRate, reviewerMicros: launchRate,
+});
+export const parseAllocation = parser(allocation);
+
 const planSchema = record({
   recheck: Type.Optional(Type.Literal("once")),
   outcomeReview: Type.Optional(record({ writer: modelName, reviewer: modelName, guidance: Type.Optional(Type.Union([Type.Literal("targeted-v1"), Type.Literal("targeted-v2"), Type.Literal("targeted-v3")])) })),
@@ -438,6 +445,7 @@ const planSchema = record({
     hostVersion: Type.Optional(id),
     maxTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
     hardLimitMicros: Type.Optional(integer),
+    allocation: Type.Optional(allocation),
   })),
   writerId: id,
   memory: Type.Optional(record({
@@ -456,6 +464,8 @@ const readPlan = parser(planSchema);
 
 export function parsePlan(input: unknown): Plan {
   const plan = readPlan(input);
+  const funds = plan.modelLimit?.allocation;
+  if (funds && funds.overheadMicros > funds.limitMicros) throw new TypeError("Task overhead exceeds the allocation");
   if ((plan.mode === "project") !== Boolean(plan.project)) throw new TypeError("Project scope mismatch");
   if (plan.reviewPolicy && !plan.project) throw new TypeError("Review policy requires a project");
   const intent = plan.intent;

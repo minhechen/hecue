@@ -76,6 +76,7 @@ export async function dispatch(root: string, initial: History, args: string[]) {
     ...(measured && { remeasurement: history.state.remeasurements!.at(-1) }),
     ...(plan.project?.requires && { coverage: effectCoverage(plan) }),
     ...(meter && { usage: { calls: meter.calls, limit: meter.limit.maxCalls, complete: meter.usageComplete,
+      ...(meter.allocation && { allocation: meter.allocation }),
       totalTokens: meter.totalTokens, budget: meter.limit, recipient: meter.recipient, inputs: meter.inputs,
       ...(plan.outcomeReview && { writer: plan.outcomeReview.writer, reviewer: plan.outcomeReview.reviewer }) } }),
   };
@@ -104,6 +105,7 @@ export async function dispatch(root: string, initial: History, args: string[]) {
     : decision.reason === "missing-evidence" ? "inspect-evidence"
     : undefined;
   const next = restore ? "Use automatic dispatch to remeasure missing evidence on the same build without editing."
+    : decision.reason === "allocation-limit" ? "Insufficient internal allocation for the next operation and any required review."
     : action !== "auto" && !canContinue
     ? "Stop here. Report the current result and any work outside this selection."
     : decision.reason === "repeated-action" ? stalledAdvice

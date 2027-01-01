@@ -6,13 +6,19 @@
 
 Give Hecue a plain-language request and a trusted local project. It maps the relevant files, designs acceptance checks and looks for missed cases. After measuring the original behavior, it can ask an agent for a scoped edit. Hecue runs the same checks on a fresh copy and records the evidence behind each verdict. Your original project stays untouched.
 
-**[0.0.1](VERSION) is in development.** Run from source. No package has been released. Hecue supports self-contained static websites, Node.js programs, exported functions and local HTTP services with optional SQLite checks. A pass covers the declared checks. Usability, design quality and release readiness require separate evidence.
+**[0.0.1](VERSION)** was tested on Apple silicon macOS with Node.js 24.16.0 and Chromium 149.0.7827.55. The optional Codex integration is experimental and requires the signed CLI 0.180.0-alpha.5.1 bundled with ChatGPT for macOS.
+
+Hecue supports self-contained static websites, Node.js programs, exported functions and local HTTP services with optional SQLite checks. A pass covers the declared checks. Usability, design quality and release readiness require separate evidence.
 
 [Quick start](#try-the-wrong-file-example) · [Use Hecue in chat](#choose-hecue-in-chat) · [Start with a request](#start-with-a-request) · [Bring your own checks](#run-a-project) · [Supported execution](#supported-execution) · [Manage Codex usage](#run-an-approved-codex-task) · [Project memory](#use-project-memory) · [Local writer](#run-a-local-writer) · [Report SDK](#read-a-report-with-the-sdk)
+
+[Install a verified archive](#install-a-verified-archive) · [Upgrade, roll back or uninstall](docs/installation.md) · [Set a task budget](docs/allocation.md) · [Reconcile costs](docs/cost.md)
 
 ## Try the wrong-file example
 
 The download succeeds and the filename looks right, but the visitor receives a 320 × 480 preview. This demo applies a predefined repair and checks that the saved file matches the 1600 × 2400 original, including after a failed request.
+
+The commands below use the current development branch. For a reproducible source install, check out the exact commit recorded in a trusted release manifest before running `npm ci`.
 
 Use Node.js 24, npm, Git and the `diff` command in a POSIX shell. Install dependencies in a fresh checkout. Skip the first two lines if you already have one. Installation may need network access.
 
@@ -147,7 +153,7 @@ codex plugin add hecue@hecue-local
 
 This updates your user configuration. Keep the source available. You can also install `hecue` from `hecue-local` in Plugins after registering the source. Restart the client and open a new chat. Look for `@hecue` in the plugin picker and `$hecue:plan` in the skill picker. Some clients also list the general skill as `hecue:hecue`. The plugin supplies instructions. It does not install Node, the CLI or a connection to your files.
 
-For another project, see [the private archive setup](tools/archive-readme.md#choose-hecue-in-chat). The project shortcuts depend on Git preserving symbolic links. The archive includes regular skill files for clients that require a copy.
+For another project, see [the archive setup](tools/archive-readme.md#choose-hecue-in-chat). The project shortcuts depend on Git preserving symbolic links. The archive includes regular skill files for clients that require a copy.
 
 ## Personalize client icons
 
@@ -571,8 +577,11 @@ Hecue measures the baseline, requests a scoped edit only after an observed failu
 | --- | --- |
 | Invocation limit | Set 3–5 total launches for a request-based task including planning and review, 4–8 with `--outcome-review`, or 1–3 for an existing specification or example. Every dispatched attempt counts, including a failed edit. Reapproval and restart preserve the ledger. |
 | Token stop | `--stop-tokens N` checks the measured total before the next launch. A single invocation can exceed this threshold. Cached input is part of the input total. |
+| Internal allocation | [`--allocation FILE.json`](docs/allocation.md) commits fixed per-role charges against a task budget before launch. A required follow-up review must also fit. |
 | Currency requirement | `--hard-limit-micros N` declares a mandatory monetary cap. This host cannot enforce a per-task cash limit. Approval is refused even when N is zero. |
 | Unknown usage | An unresolved launch blocks further dispatch. Reports preserve known usage separately. A missing bill stays unknown. |
+
+For [cost per successful delivery](docs/cost.md), use `cost template ID...` and reconcile the journal with invoices and externally accepted build IDs. Unknown costs remain pending. Internal allocations are separate from provider bills.
 
 This is a per-task limit on local CLI launches. A launch can make multiple service requests. Only the account provider determines the actual bill. Use the offline demo if you require zero account usage. A failed task cannot fall back to a fixture repair. The example approval flag cannot authorize project code.
 
@@ -685,9 +694,11 @@ To constrain a local repair to a single conditional return, start an authored re
 
 The local provider fee is zero. Compute cost is unknown. The meter counts evaluated prompt tokens and sampled output excluding the stop token. Incomplete accounting blocks further dispatch. The call and token limits apply between invocations. Mandatory currency caps still block approval.
 
-## Use a private development archive
+## Install a verified archive
 
-If you received a trusted local archive, start in an empty directory containing the archive. You can skip the source checkout and its installation steps.
+Use a new directory containing `hecue-0.0.1.tgz`, `manifest.json` and `SHA256SUMS`. Compare `shasum -a 256 SHA256SUMS` with the digest from the trusted release record. Then run `shasum -a 256 -c SHA256SUMS` and require both files to pass. A preview is for local testing. Follow the [installation and recovery guide](docs/installation.md) to keep builds and task histories separate.
+
+For a first installation, use the verified archive directly. This installation does not require a registry release of Hecue.
 
 ```sh
 npm install --ignore-scripts --no-audit --no-fund ./hecue-0.0.1.tgz
@@ -701,7 +712,7 @@ With the pinned dependencies and matching platform binaries in the npm cache, ad
 
 ## Read a report with the SDK
 
-Install the [private archive](#use-a-private-development-archive) in a separate Node 24 project. The reader needs no browser, Hecue task directory, model, account or network. Save this file as `read-result.mjs` in that project.
+Install the [verified archive](#install-a-verified-archive) in a separate Node 24 project. The reader needs no browser, Hecue task directory, model, account or network. Save this file as `read-result.mjs` in that project.
 
 ```js
 import { readFileSync } from "node:fs";

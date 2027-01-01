@@ -23,6 +23,7 @@
     "test:self": "node tools/check-self.ts",
     "test:package": "npm run build && node tools/check-package.mjs",
     "qualify": "node tools/qualify.mjs",
+    "release:local": "node tools/release.mjs",
     "check:all": "npm run check && npm run test:web && npm run test:self && npm run test:package"
   },
   "devDependencies": {

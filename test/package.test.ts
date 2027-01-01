@@ -28,6 +28,7 @@ test("a private distribution exposes only a read-only report reader to a separat
     `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
   ]);
   const assets = [
+    "docs/installation.md", "docs/allocation.md", "docs/cost.md",
     ...actionNames.map(name => `plugins/hecue/skills/${name}/assets/icon.png`),
     ...["appearance.html", "avatar-20.png", "logo-02.svg", "logo-01.png", "logo-02.png", "logo-03.png", "logo-04.png", "logo-05.png"]
       .map(file => "plugins/hecue/skills/hecue/assets/" + file),

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parsePlan, parseReview, type Plan } from "@hecue/contracts";
-import { replay, totals, transition, type Event, type Limit, type Usage } from "@hecue/kernel";
+import { allocationBalance, canFund, replay, totals, transition, type Event, type Limit, type Usage } from "@hecue/kernel";
 import { append, load, recordEffect, sameDispatch, type History } from "../tools/runtime/journal.ts";
 import { makePlan } from "../tools/runtime/plans.ts";
 
@@ -50,6 +50,56 @@ function running(plan: Plan = managed()): Event[] {
   return [{ type: "planned", plan }, approve, start("base", 1000, true),
     receive(plan, "base", true), start("repair", 1500)];
 }
+
+const rates = { currency: "USD", limitMicros: 110, overheadMicros: 10, writerMicros: 100, reviewerMicros: 40 } as const;
+const allocated = (limitMicros: number) => parsePlan({ ...managed(), modelLimit: {
+  maxCalls: 3, allocation: { ...rates, limitMicros },
+} });
+
+test("a fixed allocation blocks an unaffordable launch before any effect and survives failure, replay and revision", () => {
+  assert.throws(() => allocated(9), /overhead/);
+  assert.throws(() => replay(running(allocated(109))), /allocation/);
+  const plan = allocated(110);
+  const before = running(plan);
+  const held = replay([...before, reserve("repair", 1501)]);
+  assert.equal(allocationBalance(held)?.remainingMicros, 0);
+  assert.equal(allocationBalance(held)?.launches[0]?.status, "reserved");
+  const unused = transition(held, { type: "unlaunched", operationId: "repair" });
+  assert.equal(allocationBalance(unused)?.remainingMicros, 100);
+  const uncertain = transition(held, measured("repair", null));
+  assert.equal(allocationBalance(uncertain)?.committedMicros, 110);
+  const later = transition(uncertain, measured("repair"));
+  assert.equal(allocationBalance(later)?.committedMicros, 110);
+  const stopped = replay([...before, reserve("repair", 1501), measured("repair"), stop("repair")]);
+  const revision = { type: "revised", actor: "dev", reason: "Fresh assessment",
+    plan: parsePlan({ ...plan, revision: 2 }) } as const;
+  assert.throws(() => transition(stopped, { ...revision,
+    plan: parsePlan({ ...allocated(111), revision: 2 }) }), /limits/);
+  const reapproved = transition(transition(stopped, revision), approve);
+  assert.deepEqual(allocationBalance(reapproved), allocationBalance(later));
+  assert.equal(canFund(reapproved, "baseline"), true);
+  assert.equal(canFund(reapproved, "candidate"), false);
+});
+
+test("paired planning and repair retain room for the required reviewer without arithmetic overflow", () => {
+  const initial = replay([{ type: "planned", plan: allocated(150) }]);
+  const account = { ...initial, plan: { ...initial.plan, outcomeReview: { writer: "w", reviewer: "r" } } };
+  assert.equal(canFund(account, "design"), true);
+  assert.equal(canFund(account, "candidate"), true);
+  assert.equal(canFund(initial, "design"), false);
+  const short = { ...account, plan: { ...account.plan, modelLimit: allocated(149).modelLimit! } };
+  assert.equal(canFund(short, "design"), false);
+  assert.equal(canFund(short, "candidate"), false);
+  const pair = { ...account, attempts: [
+    { ...start("a", 1).operation, kind: "design" as const },
+    { ...start("b", 2).operation, kind: "challenge" as const },
+  ], charges: ["a", "b"].map(attemptId => ({ attemptId, status: "settled" as const, usage })) };
+  assert.deepEqual(allocationBalance(pair)?.launches.map(row => row.micros), [100, 40]);
+  assert.equal(canFund(pair, "judge"), false);
+  const huge = { ...account, plan: { ...account.plan, modelLimit: { maxCalls: 4,
+    allocation: { ...rates, limitMicros: Number.MAX_SAFE_INTEGER, writerMicros: Number.MAX_SAFE_INTEGER - 10 } } } };
+  assert.equal(canFund(huge, "candidate"), false);
+});
 
 test("only explicit model approval allows a reservation, and a mandatory money cap blocks approval", () => {
   const planned = replay([{ type: "planned", plan: managed() }]);
