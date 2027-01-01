@@ -1,0 +1,12 @@
+{
+  "name": "hecue-local",
+  "interface": { "displayName": "hecue-local" },
+  "plugins": [
+    {
+      "name": "hecue",
+      "source": { "source": "local", "path": "./plugins/hecue" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

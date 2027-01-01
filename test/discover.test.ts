@@ -56,6 +56,15 @@ test("static web discovery follows HTML, scripts, lazy imports, styles and local
   assert.deepEqual(result.external, []);
 });
 
+test("web discovery distinguishes object URLs in scripts from CSS file references", t => {
+  const script = "<script>link.href = URL.createObjectURL(blob); URL.revokeObjectURL(link.href)</script>";
+  const scan = (css: string) => discover(project(t, {
+    "index.html": "<style>" + css + "</style>" + script,
+  }), "Save the original download");
+  assert.doesNotMatch(scan("").warnings.join(" "), /unresolved/i);
+  assert.match(scan("body { background: url('./missing.png') }").warnings.join(" "), /unresolved/i);
+});
+
 test("package metadata identifies CLI entrypoints and scripts by name, leaving metadata immutable", t => {
   const root = project(t, {
     "tools/package.json": JSON.stringify({ main: "./src/index.cjs", bin: { normalize: "bin/normalize.cjs" },
@@ -159,4 +168,16 @@ test("a goal naming a deep module selects its owning entry rather than unrelated
   const result = discover(root, "Fix whitespace in lib/tokenize.js");
   assert.deepEqual(result.entries, [{ path: "tools/start.js", kind: "node" }]);
   assert.deepEqual(result.files, ["tools/start.js", "tools/run.js", "lib/tokenize.js"]);
+});
+
+test("an explicitly requested exported function remains callable alongside its importing module", t => {
+  const root = project(t, {
+    "index.js": "const convert = require('./lib/convert'); exports.format = convert",
+    "lib/convert.js": "module.exports = require('./hidden')",
+    "lib/hidden.js": "module.exports = x => x",
+  });
+  const result = discover(root, "Add a CommonJS export in index.js and another function in lib/convert.js.");
+  assert.deepEqual(result.entries.map(e => e.path).sort(), ["index.js", "lib/convert.js"]);
+  assert.deepEqual(result.entries.map(e => e.kind), ["module", "module"]);
+  assert.deepEqual(result.files.sort(), ["index.js", "lib/convert.js", "lib/hidden.js"]);
 });

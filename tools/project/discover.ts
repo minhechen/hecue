@@ -124,7 +124,8 @@ function references(path: string, text: string): Reference[] {
     collect(/<(?:script|link|img|source)\b[^>]*?\s(?:src|href)\s*=\s*["']?([^\s"'>]+)/gi, "file");
   }
   if (html.test(path) || path.endsWith(".css")) {
-    collect(/(?:@import\s+|url\(\s*)["']?([^\s"'();]+)/gi, "file");
+    // Embedded scripts can also contain createObjectURL() and revokeObjectURL().
+    collect(/(?:@import\s+|\burl\(\s*)["']?([^\s"'();]+)/gi, "file");
   }
   if (html.test(path) || /\.[cm]?[jt]sx?$/.test(path)) {
     if (html.test(path)) text = [...text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)].map(m => m[1]).join("\n");
@@ -229,8 +230,12 @@ export function discover(root: string, request: string): RepositoryMap {
       || (!exported && !cli && /(?:^|\/)(?:service|server|api|handler)\./i.test(path))
       || (hints.service.test(request) && /node:http/.test(source.text));
     const kind = html.test(path) ? "web" : service ? "service" : exported && !cli ? "module" : "node";
-    if (kind !== "web" && importers.has(path) && !entrypoints.has(path) && !listener && !cli) continue;
     const named = request.includes(path);
+    // A public export can also be a dependency of another named entry.
+    // Keep internal implementation references on their owning surface.
+    const directExport = kind === "module" && named && hints.module.test(request) &&
+      request.split(/[^\w./-]+/).some(word => word.replace(/^\.\//, "").replace(/\.$/, "") === path);
+    if (kind !== "web" && importers.has(path) && !entrypoints.has(path) && !listener && !cli && !directExport) continue;
     let score = named ? 100 : owners.has(path) ? 50 : 0;
     score += (hints[kind].test(request) ? 16 : 0) + (entrypoints.get(path) ?? 0);
     score += kind === "service" ? (listener ? 10 : 6) : kind === "web" ? (posix.basename(path) === "index.html" ? 9 : 6) : cli ? 7 : 0;

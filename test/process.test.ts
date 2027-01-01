@@ -72,8 +72,11 @@ test("an overproducing host is stopped immediately and its abort listener is rem
 function tree(t: TestContext, leave = false) {
   const child = fixture(t, `
     const { spawn } = require("node:child_process");
+    const fs = require("node:fs");
     const worker = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], {stdio:"inherit"});
-    require("node:fs").writeFileSync("ready", JSON.stringify([process.pid, worker.pid]));
+    // The parent aborts as soon as "ready" exists. Publish both PIDs atomically.
+    fs.writeFileSync("pids.tmp", JSON.stringify([process.pid, worker.pid]));
+    fs.renameSync("pids.tmp", "ready");
     if (${leave}) process.exit(0);
     setTimeout(() => {}, 10000);
   `);

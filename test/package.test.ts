@@ -24,12 +24,16 @@ test("a private distribution exposes only a read-only report reader to a separat
   assert.equal(existsSync(dist), false);
 
   for (const file of ["VERSION", "README.md", "LICENSE", "tools/sdk.ts", "tools/runtime/writer.ts",
+    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
+    "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml",
     "examples/web/poster/index.html", "examples/web/settings/index.html"]) copy(file);
+  writeFileSync(join(root, "plugins/hecue/private.md"), "excluded");
   writeFileSync(join(root, "tools/cli.ts"), 'console.log(new URL("./writer.mjs", import.meta.url).pathname)');
   writeFileSync(join(root, "examples/web/poster/local-only.txt"), "excluded");
   const result = pack();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(join(dist, "examples/web/poster/local-only.txt")), false);
+  assert.equal(existsSync(join(dist, "plugins/hecue/private.md")), false);
   const metadata = JSON.parse(readFileSync(join(dist, "package.json"), "utf8"));
   assert.equal(metadata.private, true);
   assert.deepEqual(metadata.bin, { hecue: "cli.mjs" });

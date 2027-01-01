@@ -32,7 +32,7 @@ function decode(body: string): Event {
   if (version !== 1) throw new Error("Unsupported event version");
   if (event.type === "planned" || event.type === "revised" || event.type === "prepared") event.plan = parsePlan(event.plan);
   if (event.type === "received") event.receipt.review = parseReview(event.receipt.review);
-  if (event.type === "reviewed") event.review = parseReview(event.review);
+  if (event.type === "reviewed" || event.type === "judged") event.review = parseReview(event.review);
   return event;
 }
 
@@ -65,7 +65,7 @@ export async function append(root: string, history: History | undefined, event: 
 }
 
 // Only retry recording an already observed effect. A stale reservation must never be retried.
-type Effect = Extract<Event, { type: "metered" | "unlaunched" | "stopped" | "received" }>;
+type Effect = Extract<Event, { type: "metered" | "unlaunched" | "stopped" | "received" | "judged" }>;
 export async function recordEffect(root: string, event: Effect, basis?: History) {
   let history = basis ?? await load(root);
   for (let i = 0; ; i++) {

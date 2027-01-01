@@ -189,3 +189,29 @@ test("request tasks require their own sharing grant and charge nothing for local
   assert.match(denied("prepare", "titles"), /Approve/);
   assert.equal(run("inspect", "titles").meter.calls, 0);
 });
+
+test("only an explicit outcome grant allows separate model roles and rendered evidence", t => {
+  const { run, denied, home } = operator(t);
+  writeFileSync(join(home, "index.html"), "<button>Save</button>");
+  const task = ["task", "outcome", home, "Show that the last edit was saved.", "codex"];
+  const option = ["--outcome-review", "model-a", "model-b"];
+  assert.match(denied(...task, "4", "--outcome-review", "model-a", "model-a"), /distinct/);
+  for (const n of ["3", "9"]) assert.match(denied(...task, n, ...option), /limits/);
+  const first = run(...task, "6", ...option, "--strict-review");
+  assert.equal(first.plan.reviewPolicy, "strict-v1");
+  assert.deepEqual(first.plan.outcomeReview, { writer: "model-a", reviewer: "model-b", guidance: "targeted-v3" });
+  assert.match(first.meter.inputs, /screenshots/);
+  assert.equal(first.plan.intent.browserControls, "native-v1");
+  assert.doesNotMatch(first.meter.inputs, /pressed states/);
+  const accessible = run("task", "filters", home, "Expose the current selection to assistive technology.",
+    "codex", "4", ...option);
+  assert.equal(accessible.plan.intent.browserControls, "pressed-v1");
+  assert.match(accessible.meter.inputs, /pressed states/);
+  assert.equal(first.meter.calls, 0);
+  assert.match(denied("approve", "outcome", "--send-task"), /approval/);
+  assert.match(denied("approve", "outcome", "--send-project"), /approval/);
+  const approved = run("approve", "outcome", "--send-outcomes");
+  assert.equal(approved.grant.model, true);
+  assert.equal(approved.meter.calls, 0);
+  assert.match(denied("extend", "outcome", "8", "--send-outcomes"), /eligible/);
+});

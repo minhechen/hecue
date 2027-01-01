@@ -1,5 +1,7 @@
 export type Usage = Readonly<{ inputTokens: number; outputTokens: number; cachedInputTokens?: number }>;
-export type Limit = Readonly<{ maxCalls: number; includesPlanning?: true; maxTokens?: number; hardLimitMicros?: number }>;
+export type Limit = Readonly<{
+  maxCalls: number; includesPlanning?: true; judging?: true; maxTokens?: number; hardLimitMicros?: number;
+}>;
 export type Charge = Readonly<{
   attemptId: string;
   usage: Usage | null;
@@ -66,7 +68,11 @@ function snapshot(charges: readonly Charge[]): Charge[] {
 export function reserve(charges: readonly Charge[], attemptId: string, limit: Limit): Charge[] {
   checkId(attemptId);
   if ("hardLimitMicros" in limit) throw new Error("A hard spending limit cannot be enforced");
-  if (count(limit.maxCalls, limit.includesPlanning === true ? 3 : 1) > (limit.includesPlanning === true ? 5 : 3)) throw new Error("Invalid call limit");
+  if (limit.judging === true) {
+    if (limit.includesPlanning !== true || count(limit.maxCalls, 4) > 8) throw new Error("Invalid judgment call limit");
+  } else if (count(limit.maxCalls, limit.includesPlanning === true ? 3 : 1) > (limit.includesPlanning === true ? 5 : 3)) {
+    throw new Error("Invalid call limit");
+  }
   const known = totals(charges);
   if (charges.some(c => c.attemptId === attemptId)) throw new Error("Duplicate charge");
   if (!known.usageComplete) throw new Error("Reconcile unresolved usage before dispatch");

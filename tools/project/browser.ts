@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page } from "playwright";
 import type { WebCheck } from "@hecue/contracts";
 import { observerContext } from "../web/context.ts";
+import { clickWithNativeLabel } from "./label.ts";
 
 const origin = "https://project.invalid";
 const maxReading = 65_536;
@@ -23,32 +24,115 @@ const headers = {
   "x-dns-prefetch-control": "off",
 };
 
+const targetStates = ["missing", "multiple", "transparent", "hidden", "covered", "unconfirmed"] as const;
+type TargetState = typeof targetStates[number];
+
 export type WebReading = {
+  buttonDisabled?: true;
+  targetState?: TargetState;
   completed: number;
   blockedRequests: number;
   errors: number;
   failure: "entry" | "action" | "assertion" | null;
   actual: string | null;
+  acknowledgement?: string;
+  visiblePeers?: { matchingText: string; count: number };
 };
 
 function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+// A selector such as "ul li:only-child label" tests both text and
+// uniqueness. Only a simple, positive occurrence is safe to decompose.
+// Nested negations, attributes, lists and arbitrary pseudo-classes opt out.
+function uniqueness(check: WebCheck, result: WebReading) {
+  const step = check.actions[result.completed];
+  const target = result.failure === "action" && step?.action === "waitForText"
+    ? { selector: step.selector, equals: step.value }
+    : result.failure === "assertion" && check.assertion.property === "text" ? check.assertion : null;
+  if (!target?.equals.trim()) return;
+  const match = /^([.#\w\s>-]+):only-child((?:[.#][\w-]+)*)(?:\s+([.#\w-]+))?$/.exec(target.selector);
+  if (!match || !/[\w-]$/.test(match[1]!)) return;
+  return { original: target.selector, peers: match[1]!, modifier: match[2]!, label: match[3] ?? "", equals: target.equals };
+}
+
+async function countPeers(page: Page, check: WebCheck, result: WebReading, signal: AbortSignal) {
+  const target = uniqueness(check, result);
+  if (!target) return;
+  const { equals, ...selectors } = target;
+  let prior = 0;
+  for (let i = 0; i < 3; i++) {
+    if (i) await delay(75, undefined, { signal });
+    const sample = await page.evaluate(({ original, peers, modifier, label }) => {
+      if (document.querySelector(original)) return null;
+      const rows = Array.from(document.querySelectorAll(peers));
+      if (rows.length < 2 || rows.length > 128 || rows.some(r => r.parentElement !== rows[0]!.parentElement)) return null;
+      const labels: string[] = [];
+      let visible = 0, length = 0;
+      for (const row of rows) {
+        if (label && row.querySelectorAll(label).length > 1) return null;
+        const node = label ? row.querySelector(label) : row;
+        if (!(node instanceof HTMLElement) || !node.innerText.trim() ||
+            !node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height || !node.contains(document.elementFromPoint(
+          rect.left + rect.width / 2, rect.top + rect.height / 2))) continue;
+        visible++;
+        if (!modifier || row.matches(modifier)) {
+          if ((length += node.innerText.length) > 65_536) return null;
+          labels.push(node.innerText);
+        }
+      }
+      return { visible, labels };
+    }, selectors);
+    if (!sample || sample.visible < 2 || (i && prior !== sample.visible) ||
+        sample.labels.filter(text => text === equals).length !== 1) return;
+    prior = sample.visible;
+  }
+  return { matchingText: equals, count: prior };
+}
+
 export function judgeWeb(check: WebCheck, reading: unknown): boolean {
   if (!reading || typeof reading !== "object" || Array.isArray(reading)
-      || Object.keys(reading).sort().join() !== "actual,blockedRequests,completed,errors,failure") {
+      || Object.keys(reading).sort().join() !==
+        (Object.hasOwn(reading, "acknowledgement") ? "acknowledgement," : "") + "actual,blockedRequests," +
+        (Object.hasOwn(reading, "buttonDisabled") ? "buttonDisabled," : "") + "completed,errors,failure" +
+        (Object.hasOwn(reading, "targetState") ? ",targetState" : "") +
+        (Object.hasOwn(reading, "visiblePeers") ? ",visiblePeers" : "")) {
     throw new Error("Invalid web reading");
   }
   const { completed, blockedRequests, errors, failure, actual } = reading as WebReading;
   const steps = check.actions.length;
+  if ("targetState" in reading && (failure !== "assertion" || "visiblePeers" in reading ||
+      !targetStates.some(state => state === reading.targetState))) throw new Error("Invalid failure diagnosis");
+  if ("visiblePeers" in reading) {
+    const target = uniqueness(check, reading as WebReading);
+    const proof = (reading as WebReading).visiblePeers;
+    if (!target || !proof || "acknowledgement" in reading || Object.keys(proof).sort().join() !== "count,matchingText" ||
+        proof.matchingText !== target.equals || !count(proof.count) || proof.count < 2 || proof.count > 128) {
+      throw new Error("Invalid visible peer count");
+    }
+  }
+  if ("acknowledgement" in reading) {
+    const step = check.actions[completed];
+    if (failure !== "action" || step?.action !== "waitForText" || typeof reading.acknowledgement !== "string" ||
+        reading.acknowledgement.length > maxReading || reading.acknowledgement === step.value) {
+      throw new Error("Invalid web acknowledgement");
+    }
+  }
   if (!count(completed) || completed > steps || !count(blockedRequests) || !count(errors)
       || ![null, "entry", "action", "assertion"].includes(failure)
       || (failure === "entry" ? completed !== 0 : failure === "action" ? completed >= steps : completed !== steps)
+      || (check.assertion.property === "emptyList" && actual !== null && actual !== "true" && actual !== "false")
       || (failure === null ? typeof actual !== "string" || actual.length > maxReading : actual !== null)) {
     throw new Error("Invalid web reading");
   }
-  return !failure && !blockedRequests && !errors && actual === check.assertion.equals;
+  if ("buttonDisabled" in reading && (reading.buttonDisabled !== true || failure ||
+      check.assertion.property !== "buttonReady" || actual !== check.assertion.equals)) {
+    throw new Error("Invalid disabled button evidence");
+  }
+  return !failure && !blockedRequests && !errors && !("buttonDisabled" in reading) && actual === check.assertion.equals;
 }
 
 // Resolve only operator-selected files before the browser starts. No request ever becomes a filesystem path.
@@ -107,16 +191,29 @@ async function painted(page: Page, probes: InkProbe[], signal: AbortSignal) {
   return true;
 }
 
-async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: AbortSignal) {
-  const target = page.locator("css=" + assertion.selector);
+async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: AbortSignal,
+                          confirmMismatch = false, buttonName?: string, reading?: WebReading) {
+  const scope = page.locator("css=" + assertion.selector);
+  // A wait for a named button still needs a single exposed match with
+  // that exact rendered text. The name alone cannot satisfy the wait.
+  const named = assertion.property === "buttonReady";
+  const target = named ? scope.getByRole("button", { name: assertion.equals, exact: true })
+    : buttonName ? scope.and(page.getByRole("button", { name: buttonName, exact: true })) : scope;
+  const disabled = named && await target.isDisabled();
+  if (named && !disabled) await target.click({ trial: true });
   const deadline = performance.now() + 2_000;
   // Require consecutive visible samples so a brief optimistic message is insufficient.
   // The page never receives the expected value.
   let matches = 0;
+  let prior: string | null = null;
+  let repeats = 0;
+  // A replacement node with the same selector cannot confirm an earlier list sample.
+  const list = ["emptyList", "listText"].includes(assertion.property) ? await target.elementHandle() : null;
   for (;;) {
     signal.throwIfAborted();
-    await target.waitFor({ state: "visible" });
-    const sample = await target.evaluate((element, property) => {
+    await target.waitFor({ state: assertion.property === "visible" || list ? "attached" : "visible" });
+    if (named && await target.isDisabled() !== disabled) throw new Error("Button state changed");
+    const sample = await target.evaluate((element, { property, list }) => {
       // Follow the reader's vertical scroll path. scrollIntoView can also reveal
       // clipped content inside overflow:hidden, which a reader cannot scroll to.
       if (property !== "fits" && property !== "touchTargets") {
@@ -139,10 +236,62 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
             rect.width < 1 || rect.height < 1) return false;
         return [0.1, 0.5, 0.9].every(fraction => {
           const hit = document.elementFromPoint(rect.left + rect.width * fraction, rect.top + rect.height / 2);
-          return hit === owner || (hit !== null && owner.contains(hit));
+          // An action button can cover a direct text node in the same row.
+          // Its hit cannot certify the underlying record.
+          return hit === owner || (property !== "listText" && hit !== null && owner.contains(hit));
         });
       };
       const rect = element.getBoundingClientRect();
+      if (property === "emptyList") {
+        if (element !== list || !element.isConnected ||
+            !(element instanceof HTMLUListElement || element instanceof HTMLOListElement) ||
+            rect.width < 1 || rect.left < 0 || rect.right > document.documentElement.clientWidth ||
+            rect.top < 0 || rect.top >= innerHeight || rect.bottom > innerHeight) return null;
+        const suppressed = '[hidden], [inert], [aria-hidden="true" i]';
+        if (element.closest(suppressed) ||
+            !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })) return null;
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          const style = getComputedStyle(node);
+          if (style.visibility !== "visible" || style.contentVisibility === "hidden" ||
+              style.clipPath !== "none" || style.clip !== "auto") return null;
+          const box = node.getBoundingClientRect();
+          const left = box.left + node.clientLeft, top = box.top + node.clientTop;
+          if (style.overflowX !== "visible" && (rect.left < left || rect.right > left + node.clientWidth)) return null;
+          if (style.overflowY !== "visible" && (rect.top < top || rect.top >= top + node.clientHeight ||
+              rect.bottom > top + node.clientHeight)) return null;
+        }
+        // With collapsed margins the next heading may start on this exact
+        // boundary. Require exposed surrounding content on at least one side.
+        if (rect.height === 0) {
+          if (![rect.top, rect.top - 1].some(y => [0.1, 0.5, 0.9].every(f =>
+            document.elementFromPoint(rect.left + rect.width * f, y)?.contains(element)))) return null;
+        } else if (!exposed(element, rect)) return null;
+        const rows = element.querySelectorAll('li, [role="listitem" i]');
+        if (!rows.length && !element.textContent?.trim()) return "true";
+        // A stale hidden row prevents proof of emptiness. It cannot prove a
+        // populated result either unless a row is actually observable.
+        if (!rows.length) return element.innerText.trim() ? "false" : null;
+        for (const row of rows) {
+          if (!row.closest(suppressed) && exposed(row, row.getBoundingClientRect())) return "false";
+        }
+        return null;
+      }
+      if (property === "visible") {
+        if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+            rect.width < 1 || rect.height < 1) return "false";
+        return exposed(element, rect) ? "true" : null;
+      }
+      if (property === "expanded") {
+        const state = element.getAttribute("aria-expanded");
+        if (!exposed(element, rect) || (state !== "true" && state !== "false")) return null;
+        const id = element.getAttribute("aria-controls");
+        if (id) {
+          const region = document.getElementById(id);
+          if (!region || String(region.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+              region.getBoundingClientRect().width >= 1 && region.getBoundingClientRect().height >= 1) !== state) return null;
+        }
+        return state;
+      }
       if (property === "touchTargets") {
         const selector = 'button, [role="button"], input[type="submit"], input[type="button"], input[type="reset"]';
         const buttons = Array.from(element.querySelectorAll(selector));
@@ -181,7 +330,8 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
           (scrollable || element.scrollWidth <= element.clientWidth + 1) &&
           document.documentElement.scrollWidth <= viewport + 1);
       }
-      if (property !== "text") {
+      if (property === "buttonReady" && (!exposed(element, rect) || element.closest("[inert]"))) return null;
+      if (property !== "text" && property !== "buttonReady" && property !== "listText") {
         if (!exposed(element, rect)) return null;
         if (property === "focused") return String(document.activeElement === element);
         if (property === "checked") {
@@ -191,6 +341,25 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
         if (element instanceof HTMLInputElement && element.type === "password") return null;
         return element instanceof HTMLInputElement || element instanceof HTMLSelectElement ||
           element instanceof HTMLTextAreaElement ? element.value : null;
+      }
+      // Measure rows independently of wrapping and action labels. Never
+      // infer an empty state or button usability from record contents.
+      const rows = new Map<Element, string[]>();
+      if (property === "listText") {
+        if (element !== list || !(element instanceof HTMLUListElement || element instanceof HTMLOListElement) ||
+            !element.isConnected || element.closest('[hidden],[inert],[aria-hidden="true" i]') ||
+            element.querySelector("ol, ul") || element.children.length > 512) return null;
+        let top = -Infinity;
+        for (const row of element.children) {
+          if (row.tagName !== "LI") return null;
+          if (getComputedStyle(row).display === "none") continue;
+          const box = row.getBoundingClientRect();
+          if (box.top < top || box.width < 1 || box.height < 1 ||
+              !row.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+          rows.set(row, []);
+          top = box.top;
+        }
+        if (!rows.size) return null;
       }
       const probes: InkProbe[] = [];
       // Pointer-transparent covers are invisible to elementFromPoint. If one
@@ -208,13 +377,22 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
       const range = document.createRange();
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent?.trim() || !node.parentElement) continue;
+        if (property === "listText") {
+          const row = node.parentElement.closest("li");
+          if (!row || row.parentElement !== element) return null;
+          if (!rows.has(row) || node.parentElement.closest('button,[role="button" i]')) continue;
+          if (node.parentElement.closest('[hidden],[inert],[aria-hidden="true" i]') ||
+              !node.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+          rows.get(row)!.push(node.textContent.trim().replace(/\s+/gu, " "));
+        }
         const fill = getComputedStyle(node.parentElement).webkitTextFillColor;
         if (/^rgba\(.*,[ ]*0\)$/.test(fill)) return null;
         range.selectNodeContents(node);
         const lines = Array.from(range.getClientRects()).filter(line => line.width && line.height);
+        if (property === "listText" && !lines.length) return null;
         count += lines.length;
         if (count > 4096) return null;
-        if (!checkPaint && lines.every(line => exposed(node.parentElement!, line))) continue;
+        if (property !== "listText" && !checkPaint && lines.every(line => exposed(node.parentElement!, line))) continue;
         // A visible prefix must not stand in for a covered value later in the line.
         for (const word of node.textContent.matchAll(/\S+/gu)) {
           range.setStart(node, word.index);
@@ -234,10 +412,17 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
           }
         }
       }
+      if (property === "listText") {
+        // A probe for the whole container cannot attest a particular row.
+        if (probes.length || [...rows.values()].some(parts => !parts.length)) return null;
+        return [...rows.values()].map(parts => parts.join(" ")).join("\n");
+      }
       if (!count && !exposed(element, rect)) return null;
       return element instanceof HTMLElement ? { text: element.innerText, probes } : null;
-    }, assertion.property);
+    }, { property: assertion.property, list });
     const actual = typeof sample === "string" ? sample : sample?.text ?? null;
+    repeats = actual === prior ? repeats + 1 : 1;
+    prior = actual;
     if (actual !== null) {
       if (actual.length > maxReading) throw new Error("Web reading exceeds limit");
       if (actual === assertion.equals) {
@@ -249,11 +434,24 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
               continue;
             }
           }
+          if (named && (await target.isDisabled() !== disabled || !await target.isVisible())) {
+            throw new Error("Button became unavailable");
+          }
+          if (disabled) {
+            if (!reading) throw new Error("Missing button reading");
+            reading.buttonDisabled = true;
+          }
           return actual;
         }
       } else {
         matches = 0;
-        if (performance.now() >= deadline) return actual;
+        if (performance.now() >= deadline) {
+          if (confirmMismatch && (repeats < 3 || (sample && typeof sample === "object" && sample.probes.length &&
+              (!await painted(page, sample.probes, signal) || await target.innerText() !== actual)))) {
+            throw new Error("Unconfirmed result");
+          }
+          return actual;
+        }
       }
     } else matches = 0;
     if (performance.now() >= deadline) throw new Error("No stable visible result");
@@ -261,8 +459,114 @@ async function readTarget(page: Page, assertion: WebCheck["assertion"], signal: 
   }
 }
 
+export type PressedButton = { name: string; pressed: boolean };
+
+// Record actual acknowledgements, omitting the test's expected strings.
+// Traverse the next few controls only after the terminal screenshot. The
+// programmatic focus used by press cannot establish keyboard reachability.
+export type Journey = {
+  messages: { step: number; text: string }[];
+  tabs: { name: string; inRegion: boolean; visible: boolean }[];
+  pressed?: PressedButton[];
+};
+
+// Read Chromium's computed button name and state, never an accessible-tree
+// dump. A role search for pressed:false alone also matches ordinary buttons.
+async function pressedButtons(page: Page): Promise<PressedButton[]> {
+  const session = await page.context().newCDPSession(page);
+  const buttons: PressedButton[] = [];
+  try {
+    const { root } = await session.send("DOM.getDocument", { depth: 0 });
+    const { nodeIds } = await session.send("DOM.querySelectorAll", {
+      nodeId: root.nodeId,
+      selector: ':is(button,[role~="button" i]):not(input,textarea,select):is([aria-pressed="true" i],[aria-pressed="false" i])',
+    });
+    for (const nodeId of nodeIds.slice(0, 32)) {
+      const tree = await session.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false });
+      const node = tree.nodes[0];
+      if (!node || node.ignored || node.role?.value !== "button" || typeof node.name?.value !== "string") continue;
+      const value = node.properties?.find(p => p.name === "pressed")?.value;
+      if (value?.type !== "tristate" || (value.value !== "true" && value.value !== "false")) continue;
+      const name = node.name.value.replace(/\s+/gu, " ").trim();
+      if (!name || name.length > 96 || !name.isWellFormed() || /[\p{Cc}\p{Cf}]/u.test(name) ||
+          buttons.some(button => button.name === name)) continue;
+      // Cross-check the live control. Skip ambiguous names, stale states and
+      // controls outside the final viewport without changing scroll or focus.
+      const state = await page.getByRole("button", { name, exact: true }).evaluateAll(matches => {
+        // Chromium can derive a name from a hidden label or the current
+        // value of an embedded or referenced field. Keep those names local.
+        const fields = 'input,textarea,select,[contenteditable],[role="textbox" i],[role="combobox" i],[role="spinbutton" i]';
+        const safe = (el: Element | null) => el && !el.closest(fields + ',[hidden],[inert],[aria-hidden="true" i]') &&
+          !el.querySelector(fields + ",[aria-labelledby]") &&
+          el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true });
+        const visible = matches.filter(el => {
+          if (!safe(el)) return false;
+          const ids = el.getAttribute("aria-labelledby")?.trim().split(/\s+/) ?? [];
+          if (ids.length > 8 || ids.some(id => !safe(document.getElementById(id)))) return false;
+          if (el instanceof HTMLButtonElement && Array.from(el.labels).some(label => !safe(label))) return false;
+          const rect = el.getBoundingClientRect();
+          return rect.width >= 1 && rect.height >= 1 && rect.left >= 0 && rect.top >= 0 &&
+            rect.right <= innerWidth && rect.bottom <= innerHeight &&
+            el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+        });
+        return visible.length === 1 ? visible[0]!.getAttribute("aria-pressed")?.toLowerCase() : null;
+      });
+      if (state !== value.value) continue;
+      buttons.push({ name, pressed: value.value === "true" });
+      if (buttons.length === 8) break;
+    }
+    return buttons;
+  } finally { await session.detach(); }
+}
+
+async function followDisclosure(page: Page, journey: Journey) {
+  const region = await page.evaluate(() => {
+    const active = document.activeElement;
+    return active?.getAttribute("aria-expanded") === "true" && active.getAttribute("aria-controls");
+  });
+  if (!region) return;
+  for (let i = 0; i < 4; i++) {
+    await page.keyboard.press("Tab");
+    const focus = await page.evaluate(id => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLElement) || el === document.body) return;
+      const rect = el.getBoundingClientRect();
+      return {
+        name: (el.getAttribute("aria-label") || el.innerText || el.tagName).trim().slice(0, 96),
+        inRegion: !!document.getElementById(id)?.contains(el),
+        visible: el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+          el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)),
+      };
+    }, region);
+    if (!focus) break;
+    journey.tabs.push(focus);
+    if (focus.inRegion) break;
+  }
+}
+
+// Take a diagnostic sample only after the assertion failed. A later sample
+// cannot make an unobservable outcome pass or prove a behavioral difference.
+async function diagnoseTarget(page: Page, assertion: WebCheck["assertion"]): Promise<TargetState> {
+  const scope = page.locator("css=" + assertion.selector);
+  const target = assertion.property === "buttonReady" ? scope.getByRole("button", { name: assertion.equals, exact: true }) : scope;
+  return target.evaluateAll((targets): TargetState => {
+    if (!targets.length) return "missing";
+    if (targets.length > 1) return "multiple";
+    const el = targets[0]!;
+    const rect = el.getBoundingClientRect();
+    if (!el.checkVisibility({ checkVisibilityCSS: true }) || rect.width < 1 || rect.height < 1) return "hidden";
+    if (!el.checkVisibility({ checkOpacity: true })) return "transparent";
+    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    return !hit || !el.contains(hit) ? "covered" : "unconfirmed";
+  });
+}
+
 export async function observeWeb(browser: Browser, check: WebCheck, work: string, files: readonly string[],
-                                 screenshotPath: string, signal: AbortSignal, requiredScript?: string): Promise<WebReading> {
+                                 screenshotPath: string | undefined, signal: AbortSignal, requiredScript?: string,
+                                 visit?: (page: Page, step: number) => Promise<void>,
+                                 mode: "legacy" | "review" | "comparison" = "legacy", journey?: Journey,
+                                 nativeLabels = false): Promise<WebReading> {
+  const captureMismatch = mode !== "legacy";
   signal.throwIfAborted();
   const resources = loadFiles(work, files);
   if (!resources.has("/" + check.entry)) throw new Error("Missing web entry");
@@ -294,16 +598,26 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
     page.on("pageerror", () => { result.errors++; });
     page.on("console", message => { if (message.type() === "error") result.errors++; });
     page.on("dialog", dialog => { result.errors++; void dialog.dismiss().catch(() => {}); });
+    let sampling = false;
+    async function sample() {
+      sampling = true;
+      await visit!(page, result.completed);
+      sampling = false;
+    }
     try {
       await page.goto(origin + "/" + check.entry);
       result.failure = "action";
+      if (visit && check.actions.length) await sample();
       for (const step of check.actions) {
         signal.throwIfAborted();
         if (step.action === "reload") await page.reload();
         else {
-          const target = page.locator("css=" + step.selector);
+          const scope = page.locator("css=" + step.selector);
+          const target = step.action === "pressButton" || step.action === "clickButton"
+            ? scope.getByRole("button", { name: step.name, exact: true }) : scope;
           switch (step.action) {
             case "fill": await target.fill(step.value); break;
+            case "pressButton":
             case "press":
               await target.waitFor({ state: "visible" });
               if (!await target.isEnabled()) throw new Error("Disabled key target");
@@ -315,30 +629,46 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
               await page.keyboard.press(step.key);
               break;
             case "doubleClick": await target.dblclick(); break;
-            case "click": await target.click(); break;
+            case "click": await (nativeLabels ? clickWithNativeLabel(target) : target.click()); break;
             case "clickButton":
-              await target.getByRole("button", { name: step.name, exact: true }).click();
+              await target.click();
               break;
             case "waitForText": {
               const acknowledgement = await readTarget(page,
-                { selector: step.selector, property: "text", equals: step.value }, signal);
-              if (acknowledgement !== step.value) throw new Error("Visible acknowledgement missing");
+                { selector: step.selector, property: "text", equals: step.value }, signal, captureMismatch,
+                nativeLabels && step.selector.trim() === "button" ? step.value : undefined);
+              if (acknowledgement !== step.value) {
+                if (captureMismatch) result.acknowledgement = acknowledgement;
+                throw new Error("Visible acknowledgement missing");
+              }
+              journey?.messages.push({ step: result.completed, text: acknowledgement.slice(0, 300) });
               break;
             }
           }
         }
         result.completed++;
+        if (visit && result.completed < check.actions.length) await sample();
       }
       result.failure = "assertion";
-      result.actual = await readTarget(page, check.assertion, signal);
+      result.actual = await readTarget(page, check.assertion, signal, captureMismatch, undefined, result);
       result.failure = null;
+      if (visit) await sample();
     } catch (error) {
       signal.throwIfAborted();
-      if (page.isClosed() || !browser.isConnected()) throw error;
-      // Missing controls and inaccessible results are observed failures. Keep the last rendered state.
+      if (sampling || page.isClosed() || !browser.isConnected()) throw error;
+      if (journey && result.failure === "assertion" && mode === "review") {
+        result.targetState = await diagnoseTarget(page, check.assertion);
+      }
+      // Missing controls alone supply no evidence of a behavioral difference.
+      if (mode === "comparison" && result.acknowledgement === undefined) {
+        const peers = await countPeers(page, check, result, signal);
+        if (peers) result.visiblePeers = peers;
+      }
     }
-    await page.screenshot({ path: screenshotPath, type: "png", timeout: 5_000 });
+    if (screenshotPath) await page.screenshot({ path: screenshotPath, type: "png", timeout: 5_000 });
     signal.throwIfAborted();
+    if (journey?.pressed && !result.failure) journey.pressed = await pressedButtons(page);
+    if (journey && !result.failure && check.actions.some(s => s.action === "press" || s.action === "pressButton")) await followDisclosure(page, journey);
     if (!loaded) result.errors++;
     return result;
   } finally {

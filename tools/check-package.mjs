@@ -10,6 +10,7 @@ import { join, resolve } from "node:path";
 const version = readFileSync("VERSION", "utf8").trim();
 const stage = mkdtempSync(join(tmpdir(), "hecue-package-check-"));
 const prefix = join(stage, "consumer");
+const installed = join(prefix, "node_modules/hecue");
 const user = join(stage, "home");
 const tasks = join(stage, "tasks");
 const cli = join(prefix, "node_modules/.bin/hecue");
@@ -39,6 +40,35 @@ function uninstall() {
   assert.deepEqual(remaining.filter(name => name !== ".bin" && name !== ".package-lock.json" && name !== "@esbuild"), []);
 }
 
+function checkTypes() {
+  // Resolve the public export from an unrelated NodeNext consumer using the development compiler.
+  const client = join(prefix, "consumer.mts");
+  writeFileSync(client, `
+    import { readReport, type ReportSummary, type BuildSummary } from "hecue/sdk";
+    declare const input: unknown;
+    const report = readReport(input);
+    const checked: ReportSummary = report;
+    const latest: ReportSummary = readReport(input, { latestOnly: true });
+    // @ts-expect-error Consumers must opt in with a boolean.
+    readReport(input, { latestOnly: "yes" });
+    const first: BuildSummary | undefined = checked.builds[0];
+    const status: "pending" | "failed" | "passed" | undefined = report.status ?? first?.status;
+    // @ts-expect-error Reports are read-only.
+    report.phase = "finished";
+    // @ts-expect-error Consumers cannot add history.
+    report.builds.push({ buildId: "new", status: "passed" });
+    // @ts-expect-error Build summaries are read-only.
+    if (first) first.status = "passed";
+    // @ts-expect-error The SDK does not expose authorizations.
+    report.grant;
+  `);
+  run(process.execPath, [
+    resolve("node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--noUncheckedIndexedAccess",
+    "--exactOptionalPropertyTypes", "--verbatimModuleSyntax", "--module", "NodeNext", "--target", "ES2024", client,
+  ]);
+  rmSync(client);
+}
+
 try {
   mkdirSync(prefix);
   mkdirSync(user);
@@ -52,28 +82,78 @@ try {
     assert.equal(dep.version, name.includes("esbuild") ? "0.27.4" : "1.61.1");
     dependencies[name] = "file:" + join(deps, dep.filename);
   }
-  const [archive] = JSON.parse(npm("pack", dist, "--json", "--pack-destination", stage));
+  const [archive] = JSON.parse(npm("pack", dist, "--json", "--pack-destination", prefix));
   const tarball = "hecue-" + version + ".tgz";
   assert.equal(archive.filename, tarball);
+  assert.equal(archive.name, "hecue");
+  assert.equal(archive.version, version);
   assert.deepEqual(archive.files.map(file => file.path).sort(), [
     "LICENSE", "README.md", "VERSION", "package.json", "cli.mjs", "writer.mjs", "sdk.mjs", "sdk.d.mts",
     "examples/web/poster/index.html", "examples/web/settings/index.html",
+    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
+    "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml",
   ].sort(), "Unexpected archive contents");
 
   function install() {
     writeFileSync(join(prefix, "package.json"), JSON.stringify({
-      name: "local-consumer", private: true, dependencies: { ...dependencies, hecue: "file:" + join(stage, tarball) },
+      name: "local-consumer", private: true, dependencies,
     }));
-    npm("install", "--omit=optional");
+    npm("install", "--omit=optional", "./" + tarball);
+    for (const { path } of archive.files) {
+      assert.ok(lstatSync(join(installed, path)).isFile(), path);
+      assert.deepEqual(readFileSync(join(installed, path)), readFileSync(join(dist, path)), path);
+    }
   }
   install();
-  const metadata = JSON.parse(readFileSync(join(prefix, "node_modules/hecue/package.json"), "utf8"));
+  const catalog = JSON.parse(readFileSync(join(installed, ".agents/plugins/marketplace.json"), "utf8"));
+  const [entry] = catalog.plugins;
+  assert.equal(entry.name, "hecue");
+  assert.equal(entry.source.path, "./plugins/hecue");
+  const plugin = join(installed, entry.source.path);
+  const descriptor = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8"));
+  assert.equal(descriptor.name, entry.name);
+  assert.equal(descriptor.version, version);
+  assert.equal(descriptor.extensions["com.openai"].interface.displayName, entry.name);
+  assert.equal(catalog.interface.displayName, catalog.name);
+  const skill = join(plugin, "skills", entry.name, "SKILL.md");
+  assert.deepEqual(readFileSync(skill), readFileSync("plugins/hecue/skills/hecue/SKILL.md"));
+  const skillDirs = [".agents", ".cursor", ".claude", ".github"];
+  for (const dir of skillDirs) assert.ok(!existsSync(join(prefix, dir)), dir);
+  const help = run(cli, ["--help"]);
+  for (const selector of ["$hecue", "@hecue", "/hecue"]) assert.ok(help.includes(selector));
+  assert.equal(existsSync(tasks), false);
+  const metadata = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
   assert.deepEqual(metadata.dependencies, { playwright: "1.61.1", esbuild: "0.27.4" });
   assert.equal(metadata.private, true);
-  run(cli, ["plan", "poster", "my-task"]);
-  const initial = JSON.parse(run(cli, ["inspect", "my-task"]));
+  assert.equal(metadata.engines.node, ">=24 <25");
+  assert.deepEqual(metadata.exports, { "./sdk": { types: "./sdk.d.mts", import: "./sdk.mjs" } });
+  const docs = readFileSync(join(installed, "README.md"), "utf8");
+  const setup = docs.split("## Choose Hecue in chat")[1]?.match(/```sh\n([\s\S]*?)\n```/)?.[1];
+  assert.ok(setup, "Expected project skill setup in installed README");
+  for (const dir of skillDirs) {
+    assert.ok(docs.includes("`" + dir + "/skills`"), dir);
+    const args = ["-eu", "-c", setup.replace("skills=.agents/", "skills=" + dir + "/")];
+    run("/bin/sh", args);
+    const local = join(prefix, dir, "skills/hecue/SKILL.md");
+    assert.deepEqual(readFileSync(local), readFileSync(skill));
+    assert.deepEqual(readFileSync(join(prefix, dir, "skills/hecue/agents/openai.yaml")),
+      readFileSync("plugins/hecue/skills/hecue/agents/openai.yaml"));
+    writeFileSync(local, "customized");
+    assert.throws(() => run("/bin/sh", args));
+    assert.equal(readFileSync(local, "utf8"), "customized");
+    rmSync(join(prefix, dir), { recursive: true });
+  }
+  assert.ok(docs.includes("npm install --ignore-scripts --no-audit --no-fund ./" + tarball));
+  assert.doesNotMatch(docs, /\{\{VERSION\}\}|node tools\//);
+  const start = docs.split("## Quick start")[1]?.match(/```sh\n([\s\S]*?)\n```/)?.[1];
+  assert.ok(start, "The installed README needs an offline quick start");
+  const output = run("/bin/sh", ["-eu", "-c", start]);
+  assert.equal(output.split("\n")[0], version);
+  assert.match(output, /my-task · PENDING/);
+  const initial = JSON.parse(readFileSync(join(prefix, "report.json"), "utf8"));
   assert.equal(initial.taskId, "my-task");
   assert.equal(initial.phase, "planning");
+  assert.equal(initial.status, "pending");
   assert.deepEqual(initial.builds, []);
   const database = join(tasks, "my-task/state.sqlite");
   assert.ok(lstatSync(database).isFile());
@@ -81,8 +161,8 @@ try {
   assert.deepEqual(readFileSync(join(tasks, "my-task/input/index.html")), readFileSync("examples/web/poster/index.html"));
   const schema = JSON.parse(run(cli, ["schema"]));
   assert.ok(schema.required.includes("checks"));
-  const docs = readFileSync(join(prefix, "node_modules/hecue/README.md"), "utf8");
-  const [spec, web, service] = [...docs.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const sourceDocs = readFileSync("README.md", "utf8");
+  const [spec, web, service] = [...sourceDocs.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
   const project = join(stage, "titles");
   const recipe = join(project, "outcome.json");
   mkdirSync(join(project, "bin"), { recursive: true });
@@ -115,39 +195,71 @@ try {
   assert.deepEqual(JSON.parse(run(cli, ["replay", "normalize"])), requestTask);
   assert.deepEqual(replay(), initial);
   assert.deepEqual(replay(), initial);
+  checkTypes();
   run(process.execPath, ["--input-type=module", "--eval", `
     import assert from "node:assert/strict";
     import { readFileSync } from "node:fs";
-    import { readReport } from "hecue/sdk";
+    import * as sdk from "hecue/sdk";
+    assert.deepEqual(Object.keys(sdk), ["readReport"]);
+    const { readReport } = sdk;
     const report = JSON.parse(readFileSync(0, "utf8"));
     const summary = readReport(report);
     assert.equal(summary.taskId, "my-task");
     assert.throws(() => { summary.phase = "finished" }, TypeError);
     assert.throws(() => readReport({ ...report, protocolVersion: 2 }), /protocol/);
+    const history = {
+      protocolVersion: 1, mode: "project", taskId: "titles", phase: "canceled", status: "pending",
+      builds: [{ buildId: "original", status: "failed" }, { buildId: "candidate", status: "passed" }],
+    };
+    const original = structuredClone(history);
+    original.grant = { model: true };
+    original.releaseApproved = true;
+    original.builds[1].evidence = ["private"];
+    const before = structuredClone(original);
+    const result = readReport(original);
+    assert.deepEqual(result, history);
+    assert.deepEqual(readReport(original, { latestOnly: false }), history);
+    const latest = readReport(original, { latestOnly: true });
+    assert.deepEqual(latest, { ...history, builds: [history.builds[1]] });
+    assert.ok(Object.isFrozen(latest) && Object.isFrozen(latest.builds) && Object.isFrozen(latest.builds[0]));
+    assert.deepEqual(readReport(report, { latestOnly: true }), summary);
+    const historical = { ...history, phase: "review" };
+    delete historical.status;
+    assert.deepEqual(readReport(historical, { latestOnly: true }), { ...historical, builds: [history.builds[1]] });
+    assert.throws(() => readReport({ ...history, builds: [null, history.builds[1]] }, { latestOnly: true }), /record/);
+    assert.throws(() => readReport(original, { latestOnly: "yes" }), /latestOnly/);
+    assert.deepEqual(original, before);
+    assert.ok(Object.isFrozen(result) && Object.isFrozen(result.builds) && result.builds.every(Object.isFrozen));
+    original.builds[1].status = "failed";
+    assert.equal(result.builds[1].status, "passed");
+    assert.equal(latest.builds[0].status, "passed");
   `], JSON.stringify(initial));
 
   // Execute the documented reader from the installed archive, outside the checkout.
-  const section = docs.split("## Read a report with the SDK")[1];
-  const example = section?.match(/```js\n([\s\S]*?)\n```/)?.[1];
-  assert.ok(example, "The packaged README needs a runnable report reader");
+  const examples = [docs, sourceDocs].map(guide =>
+    guide.split("## Read a report with the SDK")[1]?.match(/```js\n([\s\S]*?)\n```/)?.[1]);
+  assert.ok(examples.every(Boolean), "Each README needs a runnable report reader");
   const program = join(prefix, "read-result.mjs");
   const input = join(prefix, "report.json");
-  writeFileSync(program, example);
-  writeFileSync(input, JSON.stringify(initial));
-  assert.equal(run(process.execPath, [program, input]).trim(), "my-task planning pending");
-  writeFileSync(input, JSON.stringify({ ...initial, protocolVersion: 2 }));
-  assert.throws(() => run(process.execPath, [program, input]), error =>
-    error.status === 1 && !error.stdout && /Unsupported report protocol version/.test(error.stderr));
+  for (const example of new Set(examples)) {
+    writeFileSync(program, example);
+    writeFileSync(input, JSON.stringify(initial));
+    assert.equal(run(process.execPath, [program, input]).trim(), "my-task planning pending");
+    writeFileSync(input, JSON.stringify({ ...initial, protocolVersion: 2 }));
+    assert.throws(() => run(process.execPath, [program, input]), error =>
+      error.status === 1 && !error.stdout && /Unsupported report protocol version/.test(error.stderr));
+  }
   rmSync(input);
   rmSync(program);
 
   uninstall();
+  rmSync(join(prefix, tarball));
   rmSync(tasks, { recursive: true });
   assert.deepEqual(readdirSync(user), []);
   assert.deepEqual(readdirSync(prefix).sort(), ["node_modules", "package-lock.json", "package.json"]);
-  assert.deepEqual(readdirSync(stage).sort(), ["cache", "consumer", "dependencies", "home", tarball].sort());
+  assert.deepEqual(readdirSync(stage).sort(), ["cache", "consumer", "dependencies", "home"]);
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }
 assert.equal(existsSync(stage), false);
-console.log("Verified the private Hecue " + version + " archive, offline reinstall, two replays, SDK and cleanup.");
+console.log("Verified the private Hecue " + version + " archive, offline quick start, reinstall, replay, TypeScript SDK and cleanup.");

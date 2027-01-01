@@ -88,13 +88,54 @@ function reason(error: unknown) {
 
 type LocalRequest = ModelRequest & { files: ProjectFiles };
 
+// For an explicitly located insertion the host owns the unchanged bytes.
+// This keeps the small writer from transcribing unrelated string escapes.
+function localInsertion(options: Pick<LocalRequest, "request" | "files">) {
+  let goal: unknown;
+  try { goal = JSON.parse(options.request).goal; } catch { return; }
+  if (typeof goal !== "string") return;
+  const match = /^Insert a guard before line (\d+)\b/i.exec(goal);
+  if (!match) return;
+  const targets = options.files.filter(f => f.writable);
+  const target = targets[0];
+  if (targets.length !== 1 || !target) throw new Error("A guard requires one writable file");
+  if (!/\.[cm]?[jt]s$/.test(target.path)) throw new Error("A guard requires JavaScript or TypeScript");
+  const rows = target.content.split("\n");
+  const index = Number(match[1]) - 1;
+  const anchor = rows[index];
+  if (!anchor?.trim() || anchor.replace(/\r$/, "").includes("\r")) throw new Error("Invalid guard line");
+  const prefix = rows.slice(0, index).join("\n") + (index ? "\n" : "");
+  const indent = anchor.match(/^[ \t]*/)![0];
+  const newline = anchor.endsWith("\r") || prefix.endsWith("\r\n") ? "\r\n" : "\n";
+  return {
+    path: target.path, index, goal,
+    grammar: 'root ::= "if (" [^\\r\\n();{}]+ ") return " ("false" | "true" | "null" | "undefined") ";"',
+    apply(text: string) {
+      if (!/^if \([^\r\n\u2028\u2029();{}]+\) return (?:false|true|null|undefined);$/u.test(text)) {
+        throw new Error("Expected a single guard statement");
+      }
+      const after = prefix + indent + text + newline + target.content.slice(prefix.length);
+      return projectEdits(JSON.stringify({ edits: [{ path: target.path, before: target.content, after }] }), options.files, true);
+    },
+  };
+}
+
 export function localInput(options: Pick<LocalRequest, "request" | "files">) {
   const { writable, files } = projectInputs(options);
-  const contents = files.map(f => (f.writable ? "Edit " : "Read only ") + f.path + ":\n" + f.content).join("\n");
+  const insertion = localInsertion({ files, request: options.request });
+  const contents = files.map(f => {
+    if (insertion && insertion.path === f.path) {
+      const lines = f.content.split("\n");
+      lines.splice(insertion.index, 0, "<INSERT>");
+      return "Edit " + f.path + ":\n" + lines.join("\n");
+    }
+    return (f.writable ? "Edit " : "Read only ") + f.path + ":\n" + f.content;
+  }).join("\n");
   const prompt = [
     "<|im_start|>system",
+    insertion ? "Fill <INSERT> with the missing JavaScript if statement. Output just that single statement, no explanation.<|im_end|>" :
     "Correct the failed behavior. Answer with JSON containing edits. For each file to edit, supply path, before (full file), and after (the complete corrected file). Preserve unrelated code.<|im_end|>",
-    "<|im_start|>user", options.request, contents + "<|im_end|>", "<|im_start|>assistant", "",
+    "<|im_start|>user", insertion?.goal ?? options.request, contents + "<|im_end|>", "<|im_start|>assistant", "",
   ].join("\n");
   if (Buffer.byteLength(prompt) > 3200) throw new Error("Offline prompt exceeds 3200 bytes");
   // A forced original lets the model concentrate on the replacement without
@@ -102,7 +143,7 @@ export function localInput(options: Pick<LocalRequest, "request" | "files">) {
   const targets = files.filter(f => f.writable).map(f => f.content);
   const schema = responseSchema(writable);
   Object.assign(schema.properties.edits.items.properties.before, { enum: [...new Set(targets)] });
-  return { prompt, files, schema };
+  return { prompt, files, schema, insertion };
 }
 
 export async function proposeLocally(options: LocalRequest, version: string) {
@@ -113,12 +154,12 @@ export async function proposeLocally(options: LocalRequest, version: string) {
   const { signal } = options;
   signal.throwIfAborted();
   const deadline = performance.now() + options.timeoutMs;
-  const { files, prompt, schema } = localInput(options);
+  const { files, prompt, schema, insertion } = localInput(options);
   const cwd = mkdtempSync(join(tmpdir(), "hecue-local-"));
   try {
     const { host, weights } = await preflight(cwd, signal).catch(error => { throw new Error(reason(error)); });
     writeFileSync(join(cwd, "input"), prompt, { flag: "wx", mode: 0o600 });
-    writeFileSync(join(cwd, "format"), JSON.stringify(schema), { flag: "wx", mode: 0o600 });
+    writeFileSync(join(cwd, "format"), insertion?.grammar ?? JSON.stringify(schema), { flag: "wx", mode: 0o600 });
     signal.throwIfAborted();
     if (performance.now() >= deadline) throw new Error("Host timeout before dispatch");
     await options.beforeLaunch();
@@ -130,7 +171,7 @@ export async function proposeLocally(options: LocalRequest, version: string) {
     const response = await runProcess({ ...host, args: [...host.args, "--offline", "--no-conversation",
       "--no-display-prompt", "--simple-io", "--no-escape", "--perf", "--no-warmup", "--device", "none",
       "-ngl", "0", "-c", "4096", "-t", "4", "-n", "768", "--no-log-prefix", "--no-log-timestamps",
-      "--temp", "0", "--seed", "1", "-m", weights, "-f", "input", "--json-schema-file", "format"],
+      "--temp", "0", "--seed", "1", "-m", weights, "-f", "input", insertion ? "--grammar-file" : "--json-schema-file", "format"],
       signal, timeoutMs, input: "", strictUtf8: true, maxBytes: 256 * 1024 });
     const output = response.stdout.trimEnd();
     const complete = output.endsWith(marker);
@@ -138,6 +179,7 @@ export async function proposeLocally(options: LocalRequest, version: string) {
     await options.onUsage(usage);
     if (!usage) throw new Error("Missing or invalid offline usage. Additional dispatch is blocked.");
     if (response.code !== 0 || !complete) throw new Error("Offline proposal failed or was truncated");
-    return { usage, replacements: projectEdits(output.slice(0, -marker.length), files, true) };
+    const proposal = output.slice(0, -marker.length);
+    return { usage, replacements: insertion ? insertion.apply(proposal) : projectEdits(proposal, files, true) };
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 }

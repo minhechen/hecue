@@ -55,6 +55,7 @@ function namePattern(name: string): RegExp {
 
 export function checkBoundaries(root: string, reserved: readonly string[] = []): string[] {
   const files = globSync(['*.md', 'package.json', 'tsconfig.json', 'playwright.config.ts',
+    '.agents/plugins/marketplace.json', 'plugins/**/*.{json,md,yaml,svg}',
     '{packages,tools,test,browser,examples,docs}/**/*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,md,html}'],
     { cwd: root, exclude: ['**/node_modules/**', '**/dist/**'] })
     .map(file => file.split(sep).join('/')).sort();

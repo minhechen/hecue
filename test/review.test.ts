@@ -9,6 +9,7 @@ import { manifest } from "../tools/host/workspace.ts";
 import { checkReceipt, describe, sha } from "../tools/runtime/evidence.ts";
 import { append, load, type History } from "../tools/runtime/journal.ts";
 import { makePlan } from "../tools/runtime/plans.ts";
+import { report, summary } from "../tools/runtime/report.ts";
 import { attachReview, template } from "../tools/runtime/review.ts";
 
 // A synthetic receipt exercises intake separately from the offline Chromium suite.
@@ -118,6 +119,8 @@ test("four unaided completions and two complete layouts pass within the syntheti
   const [user, visual] = receipt.artifacts.slice(-2);
   assert.deepEqual(JSON.parse(readFileSync(join(root, user!.file), "utf8")), users(history));
   assert.deepEqual(JSON.parse(readFileSync(join(root, visual!.file), "utf8")), design(observed));
+  assert.match(summary(report(root, history, true)), /recruit a fresh group/);
+  assert.match(summary(report(root, finished, true)), /Preference A/);
   assert.match(receipt.review.evidence.at(-2)!.detail, /4\/5 unaided/);
   assert.match(receipt.review.evidence.at(-1)!.detail, /Preference A/);
   writeFileSync(join(root, user!.file), "changed");
@@ -135,6 +138,9 @@ test("a mistaken completion fails U1 even at four successes and clipped retry te
   const receipt = result.state.receipts.at(-1)!;
   assert.deepEqual(checkReceipt(root, receipt).findings.filter(f => f.status === "failed")
     .map(f => f.criterionId), ["U1", "V1"]);
+  const details = summary(report(root, result, true));
+  assert.match(details, /first action/);
+  assert.match(details, /390px layout.*clipped/);
   assert.match(receipt.review.evidence.at(-1)!.detail, /390px layout.*clipped/);
 });
 
@@ -146,6 +152,7 @@ test("independent reviewers with conflicting observations keep V1 open", async t
   const finding = checkReceipt(root, second.state.receipts.at(-1)!).findings.find(f => f.criterionId === "V1");
   assert.equal(finding?.status, "pending");
   assert.match(finding!.reason, /conflicting/);
+  assert.match(summary(report(root, second, true)), /independent adjudication/);
 });
 
 test("intake requires verified saved bytes, intact evidence and the current build", async t => {

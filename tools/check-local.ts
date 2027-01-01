@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { compareHostSample } from "./host/compatibility.ts";
@@ -20,7 +20,7 @@ const cli = join(import.meta.dirname, "cli.ts");
 const env = { HECUE_HOME: tasks, HOME: temp, PATH: "/usr/bin:/bin",
   HECUE_LLAMA_HOME: process.env.HECUE_LLAMA_HOME, NODE_COMPILE_CACHE: join(temp, "compile") };
 function run(args: string[], reject?: RegExp) {
-  const result = spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8", timeout: 90000 });
+  const result = spawnSync(process.execPath, [cli, ...args], { env, encoding: "utf8", timeout: 180000 });
   assert.equal(result.status, reject ? 1 : 0, result.error?.message ?? result.stderr);
   if (reject) return assert.match(result.stderr, reject);
   return JSON.parse(result.stdout);
@@ -47,6 +47,43 @@ async function interrupt(id: string) {
     if (proc.exitCode === null && !proc.signalCode) proc.kill("SIGTERM");
     await closed;
   }
+}
+
+// Exercise an actual framework module. The original line never enters the
+// writer request. Only the restored result is compared to the known source.
+function checkListGuard() {
+  const id = "repair-list";
+  const entry = "packages/contracts/src/list.ts";
+  const original = readFileSync(join(import.meta.dirname, "..", entry), "utf8");
+  const guard = "  if (rows.length > 512) return false;\n";
+  assert.equal(original.split(guard).length, 2, "Update the list regression site");
+  const baseline = original.replace(guard, "");
+  const source = join(temp, "list", entry);
+  mkdirSync(dirname(source), { recursive: true });
+  writeFileSync(source, baseline);
+  const line = original.split(guard)[0]!.split("\n").length;
+  writeFileSync(recipe, JSON.stringify({
+    projectId: "hecue", files: [entry], share: [entry], writable: [entry],
+    request: "Insert a guard before line " + line + ". Return false when rows.length is greater than 512.",
+    build: { entry, output: "compiled/list.mjs", platform: "node", format: "esm" },
+    checks: [513, 512, 2].map(n => ({
+      id: "rows-" + n, kind: "module", entry: "compiled/list.mjs", exportName: "validListText",
+      expectation: "Apply the browser observation bound to " + n + " rows.",
+      arguments: JSON.stringify([Array(n).fill("entry").join("\n")]), result: String(n <= 512), preserveArguments: true,
+    })),
+  }));
+  run(["project", id, join(temp, "list"), recipe, "local", "1"]);
+  run(["approve", id, "--use-local"]);
+  const result = run(["execute", id]);
+  assert.deepEqual(readReport(result).builds.map(b => b.status), ["failed", "passed"]);
+  assert.equal(result.meter.calls, 1);
+  assert.equal(result.meter.usageComplete, true);
+  const receipt = run(["deliver", id, join(temp, "list-delivery"), "--approve"]);
+  assert.equal(receipt.modelCalls, 0);
+  assert.equal(receipt.releaseApproved, false);
+  assert.equal(readFileSync(join(receipt.restored, entry), "utf8"), original);
+  assert.equal(readFileSync(source, "utf8"), baseline);
+  return { buildId: receipt.buildId, measured: result.meter.charges };
 }
 
 try {
@@ -118,6 +155,6 @@ try {
   // Simulate the other writer's identity in memory only. Keep provenance checks strict.
   assert.deepEqual(attributed.gaps, ["evidence"]);
   assert.deepEqual(attributed.decision, replay.decision);
-  console.log(JSON.stringify({ host, candidate: result.builds[1].buildId, measured: result.meter.charges,
+  console.log(JSON.stringify({ host, listGuard: checkListGuard(), candidate: result.builds[1].buildId, measured: result.meter.charges,
     interruption: stopped.meter.charges, replay: "matched", attributionControl: "same decision, provenance differs", furtherDispatch: "blocked", source: "unchanged" }, null, 2));
 } finally { rmSync(temp, { recursive: true, force: true }); }

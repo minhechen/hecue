@@ -1,7 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ServiceCheck } from "@hecue/contracts";
+import { initialRequest } from "../tools/host/service.ts";
 import { judgeService, type ServiceReading } from "../tools/project/service.ts";
+
+test("a bound socket can start listening after the first connection is refused", async () => {
+  let attempts = 0;
+  let writes = 0;
+  const result = await initialRequest(async () => {
+    if (++attempts === 1) throw Object.assign(new Error(), { code: "ECONNREFUSED", syscall: "connect" });
+    return ++writes;
+  }, AbortSignal.timeout(3_000));
+  assert.deepEqual([result, attempts, writes], [1, 2, 1]);
+});
+
+test("startup never retries ambiguous writes or continues after cancellation", async () => {
+  for (const [code, syscall] of [
+    ["ECONNRESET", "read"], ["EPIPE", "write"], ["ECONNREFUSED", "write"], ["ETIMEDOUT", "connect"],
+  ]) {
+    const error = Object.assign(new Error("request failed"), { code, syscall });
+    let tries = 0;
+    await assert.rejects(initialRequest(async () => { tries++; throw error; }, AbortSignal.timeout(500)),
+      cause => cause === error);
+    assert.equal(tries, 1);
+  }
+  const controller = new AbortController();
+  let attempts = 0;
+  await assert.rejects(initialRequest(async () => {
+    attempts++;
+    controller.abort();
+    throw Object.assign(new Error(), { code: "ECONNREFUSED", syscall: "connect" });
+  }, controller.signal), { name: "AbortError" });
+  assert.equal(attempts, 1);
+});
 
 const check: ServiceCheck = {
   kind: "service", id: "persist", expectation: "Reopen a saved task.", entry: "server.cjs",

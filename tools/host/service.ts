@@ -37,6 +37,21 @@ function read(socketPath: string, input: RequestInput, signal: AbortSignal) {
   });
 }
 
+// A Unix socket can appear between bind and listen. Retry only a refused
+// connection, before the server could have received any part of the request.
+export async function initialRequest<T>(send: () => Promise<T>, startup: AbortSignal): Promise<T> {
+  for (;;) {
+    startup.throwIfAborted();
+    try {
+      return await send();
+    } catch (error) {
+      const failure = error as NodeJS.ErrnoException;
+      if (failure?.code !== "ECONNREFUSED" || failure.syscall !== "connect") throw error;
+      await delay(15, undefined, { signal: startup });
+    }
+  }
+}
+
 // Each restart uses a distinct process. The only listener is a private Unix
 // socket. No TCP bind, DNS, outbound connection, or inherited credentials.
 export async function withService(
@@ -80,7 +95,12 @@ export async function withService(
       await delay(15, undefined, { signal: active });
     }
     const connected = AbortSignal.any([signal, exited.signal]);
-    await interact(input => read(socket, input, connected));
+    let first = true;
+    await interact(input => {
+      if (!first) return read(socket, input, connected);
+      first = false;
+      return initialRequest(() => read(socket, input, connected), active);
+    });
     connected.throwIfAborted();
   } finally {
     // An acknowledged mutation must be durable before an abrupt process restart.

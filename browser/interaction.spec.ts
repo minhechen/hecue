@@ -12,7 +12,7 @@ test.beforeAll(async () => { browser = await launchObserver(); });
 test.afterAll(async () => { await browser?.close(); });
 
 async function play(html: string, actions: WebCheck["actions"], equals: string,
-                    target: Pick<WebCheck["assertion"], "selector" | "property"> = { selector: "output", property: "text" }) {
+                    target: Pick<WebCheck["assertion"], "selector" | "property"> = { selector: "output", property: "text" }, controls = false) {
   const entry = "index.html";
   const check: WebCheck = {
     id: "notes", kind: "web", entry, width: 390, height: 844,
@@ -25,7 +25,7 @@ async function play(html: string, actions: WebCheck["actions"], equals: string,
   try {
     writeFileSync(join(root, entry), "<!doctype html>" + html);
     const reading = await observeWeb(browser, check, root, [entry], join(root, "capture.png"),
-      new AbortController().signal);
+      new AbortController().signal, undefined, undefined, "legacy", undefined, controls);
     expect(reading).toMatchObject({ errors: 0, blockedRequests: 0 });
     return { ...reading, passed: judgeWeb(check, reading) };
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -229,4 +229,32 @@ test("a partially covered text run cannot confirm a hidden order number", async 
   const page = `<output style="font:16px monospace">Order number 9501893</output>
     <aside style="position:fixed;inset:0 0 0 58px;background:white"></aside>`;
   expect(await play(page, [], "Order number 9501893")).toMatchObject({ passed: false, failure: "assertion" });
+});
+
+test("a native button wait requires one visible match with both the accessible name and rendered text", async () => {
+  const wait = [{ action: "waitForText" as const, selector: "button", value: "Recover" }];
+  const sample = (extra: string, controls: boolean) =>
+    play("<button>Save</button><button hidden>Cancel</button>" + extra + "<output>Ready</output>",
+      wait, "Ready", undefined, controls);
+  expect((await sample("<button>Recover</button>", true)).passed).toBe(true);
+  for (const invalid of ["<button>Recover</button><button>Recover</button>",
+    '<button aria-label="Recover">Something else</button>', '<button aria-label="Other">Recover</button>']) {
+    expect((await sample(invalid, true)).passed).toBe(false);
+  }
+  expect((await sample("<button>Recover</button>", false)).passed).toBe(false);
+});
+
+test("a requested action can be ready after the application hides its empty collection", async () => {
+  const target = { selector: "body", property: "buttonReady" } as const;
+  const read = (content: string) => play("<main hidden><ul></ul></main>" + content, [], "Recover", target);
+  const ready = await read('<button>Save</button><button onclick="throw Error()">Recover</button>');
+  expect(ready.passed).toBe(true);
+  expect(ready.actual).toBe("Recover");
+  const disabled = await read('<button disabled>Recover</button>');
+  expect(disabled).toMatchObject({ actual: "Recover", buttonDisabled: true, failure: null, passed: false });
+  for (const invalid of ['<button aria-disabled="true">Recover</button>', '<button hidden>Recover</button>',
+    '<button aria-label="Recover">Forget</button>', '<button>Recover</button><button>Recover</button>',
+    '<button style="opacity:0">Recover</button>', '<span>Recover</span>']) {
+    expect((await read(invalid)).passed).toBe(false);
+  }
 });

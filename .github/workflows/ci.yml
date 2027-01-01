@@ -35,6 +35,8 @@ jobs:
         run: npx --no-install playwright install chromium
       - name: Test browser interactions and isolated project execution
         run: npm run test:web
+      - name: Exercise a withheld regression on the framework's own usage meter
+        run: npm run test:self
       - name: Verify the archive, offline reinstall and report SDK
         run: npm run test:package
       - name: Verify the checkout stayed clean

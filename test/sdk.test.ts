@@ -44,3 +44,21 @@ test("a historical build cannot stand in for current task status", () => {
   assert.equal(Reflect.set(result.builds, 0, null), false);
   assert.equal(reported.builds[0]!.status, "passed");
 });
+
+test("latestOnly filters by recorded order after validating every build", () => {
+  const builds = [{ buildId: "z", status: "failed" }, { buildId: "a", status: "passed", grant: true }];
+  const input = { ...sample, status: "pending", builds };
+  const result = readReport(input, { latestOnly: true });
+  assert.deepEqual(result, { ...input, builds: [{ buildId: "a", status: "passed" }] });
+  assert.deepEqual(readReport(input, { latestOnly: false }), readReport(input));
+  assert.equal(readReport(input).builds.length, 2);
+  assert.deepEqual(readReport({ ...sample, builds: [] }, { latestOnly: true }).builds, []);
+  assert.equal("status" in readReport(sample, { latestOnly: true }), false);
+  builds[1]!.status = "pending";
+  assert.equal(result.builds[0]!.status, "passed");
+  for (const item of [result, result.builds, result.builds[0]]) assert(Object.isFrozen(item));
+  for (const records of [[null, builds[1]], [{ buildId: "a", status: "ok" }, builds[1]], [, builds[1]]]) {
+    assert.throws(() => readReport({ ...sample, builds: records }, { latestOnly: true }), /Invalid/);
+  }
+  assert.throws(() => Reflect.apply(readReport, null, [input, { latestOnly: "false" }]), /latestOnly/);
+});

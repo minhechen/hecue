@@ -32,9 +32,13 @@ function result(status: unknown, level: "task" | "build") {
 /**
  * Read a parsed version 1 report with `import { readReport } from "hecue/sdk"`.
  * Returns an immutable display summary detached from the input. Throws on incompatible
- * records. No fields in this summary authorize an action or certify the evidence.
+ * records. Setting latestOnly to true selects the final build in recorded order
+ * after validating every build. The task status remains independent.
+ * No fields in this summary authorize an action or certify the evidence.
  */
-export function readReport(input: unknown): ReportSummary {
+export function readReport(input: unknown, options: Readonly<{ latestOnly?: boolean }> = {}): ReportSummary {
+  const { latestOnly = false } = record(options);
+  if (typeof latestOnly !== "boolean") throw new Error("Invalid latestOnly option");
   const report = record(input);
   if (report.protocolVersion !== 1) throw new Error("Unsupported report protocol version");
   const { mode, phase, taskId } = report;
@@ -53,6 +57,6 @@ export function readReport(input: unknown): ReportSummary {
   return Object.freeze({
     protocolVersion: 1, mode, taskId: label(taskId), phase,
     ...(Object.hasOwn(report, "status") && { status: result(report.status, "task") }),
-    builds: Object.freeze(builds),
+    builds: Object.freeze(latestOnly ? builds.slice(-1) : builds),
   });
 }

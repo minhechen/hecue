@@ -230,3 +230,18 @@ test("a requested view survives reload before another view is selected", () => {
     assert.equal(plan.project!.checks.length, 3);
   }
 });
+
+test("recovery plans measure the requested action without assuming a visible empty container", t => {
+  const dir = mkdtempSync(join(tmpdir(), "hecue-design-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "index.html"), "<main hidden><ul></ul></main><button>Recover</button>");
+  const schema = (request: string) => JSON.stringify(planningInput(mapped("index.html", "web", request), dir).schema);
+  const recovery = schema("Let me recover a deleted item even when the list is empty.");
+  assert.match(recovery, /buttonReady/);
+  assert.doesNotMatch(recovery, /emptyList/);
+  assert.match(schema("Keep the empty list visible after deletion."), /emptyList/);
+  const named = { ...target, assertion: { property: "buttonReady", selector: "body", equals: "Recover" } };
+  assert.doesNotThrow(() => refinePlan(initial, { ...primary, checks: [named, control] }));
+  assert.throws(() => refinePlan(initial, { ...primary,
+    checks: [{ ...named, assertion: { ...named.assertion, equals: " " } }, control] }), /button name/);
+});

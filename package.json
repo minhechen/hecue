@@ -19,8 +19,10 @@
     "test:web": "playwright test",
     "test:local": "node tools/check-local.ts",
     "build": "node tools/package.mjs",
+    "test:self": "node tools/check-self.ts",
     "test:package": "npm run build && node tools/check-package.mjs",
-    "check:all": "npm run check && npm run test:web && npm run test:package"
+    "qualify": "node tools/qualify.mjs",
+    "check:all": "npm run check && npm run test:web && npm run test:self && npm run test:package"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

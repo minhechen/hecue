@@ -53,6 +53,34 @@ test("offline modules run in fresh read-only processes with literal arguments an
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("preserving arguments checks nested values and options even when the return value is correct", async () => {
+  const root = mkdtempSync(join(tmpdir(), "hecue-module-inputs-"));
+  try {
+    writeFileSync(join(root, check.entry), `
+      export const copy = input => [...input.values].sort();
+      export const inPlace = input => input.values.sort();
+      export const changeOption = async (input, options) => {
+        await Promise.resolve();
+        delete options.enabled;
+        return copy(input);
+      };
+    `);
+    const args = { ...check, arguments: '[{"values":[2,1]},{"enabled":true}]', result: "[1,2]" };
+    for (const exportName of ["copy", "inPlace", "changeOption"]) {
+      const guarded: ModuleCheck = { ...args, exportName, preserveArguments: true };
+      const reading = await observeModule(guarded, root, signal);
+      expect(reading).toEqual({ result: args.result, argumentsUnchanged: exportName === "copy" });
+      expect(judgeModule(guarded, reading)).toBe(exportName === "copy");
+      expect(() => judgeModule(guarded, { result: args.result })).toThrow("argument observation");
+      expect(() => judgeModule({ ...args, exportName }, reading)).toThrow("argument observation");
+    }
+    const ordinary = { ...args, exportName: "inPlace" };
+    const reading = await observeModule(ordinary, root, signal);
+    expect(reading).toEqual({ result: args.result });
+    expect(judgeModule(ordinary, reading)).toBe(true);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("missing, throwing, interrupted and lossy exports cannot satisfy an expected null", async () => {
   const root = mkdtempSync(join(tmpdir(), "hecue-module-errors-"));
   try {
@@ -111,5 +139,40 @@ test("built TypeScript module results survive repair and independent evidence re
     record.reading.result = "8";
     writeFileSync(file, JSON.stringify(record));
     expect(() => verifyProject(root, candidate, state.plan)).toThrow("disagrees with project evidence");
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("format comparisons use the unchanged original twice and preserve its evidence through repair", async () => {
+  const home = mkdtempSync(join(tmpdir(), "hecue-reference-"));
+  try {
+    const root = join(home, "format");
+    function sample(name: string, formatter: string) {
+      const dir = join(home, name);
+      mkdirSync(dir);
+      writeFileSync(join(dir, "index.mjs"), "export default values => " + formatter);
+      return dir;
+    }
+    const comparison = { ...check, expectation: "Keep separators when entries are removed.",
+      arguments: '[[1,null,2]]', referenceArguments: "[[1,2]]", result: "", preserveArguments: true as const };
+    const plan = await createProject(home, "format", sample("before", 'values.join("  |  ")'), {
+      projectId: "lists", request: "Skip missing entries while preserving the original formatting.",
+      files: ["index.mjs"], writable: ["index.mjs"], share: [], checks: [comparison],
+    });
+    const granted = await append(root, plan, { type: "approved", grant: "local", expires: Date.now() + 120000 });
+    const baseline = await perform(root, granted);
+    // A constant implementation must not be compared with itself.
+    const constant = await perform(root, baseline, { kind: "handoff", directory: sample("constant", '"wrong"') });
+    await perform(root, constant, { kind: "handoff", directory: sample("after", 'values.filter(x => x !== null).join("  |  ")') });
+    const { state } = await load(root);
+    expect(state.phase).toBe("finished");
+    expect(state.receipts.map(r => r.review.evidence[0]!.outcome)).toEqual(["violated", "violated", "met"]);
+    for (const receipt of state.receipts) verifyProject(root, receipt, state.plan);
+    const candidate = state.receipts[2]!;
+    const file = join(root, candidate.review.task.attemptId, "evidence/add.json");
+    const record = JSON.parse(readFileSync(file, "utf8"));
+    expect(record.reference).toEqual({ inputDigest: state.plan.inputDigest, result: '"1  |  2"', repeat: '"1  |  2"' });
+    record.reference.repeat = '"1 | 2"';
+    writeFileSync(file, JSON.stringify(record));
+    expect(() => verifyProject(root, candidate, state.plan)).toThrow("original module reference");
   } finally { rmSync(home, { recursive: true, force: true }); }
 });

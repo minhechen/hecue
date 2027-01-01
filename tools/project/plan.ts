@@ -1,6 +1,9 @@
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { localInput } from "../host/local.ts";
+import { experienceAdvice, experienceCodes, type ExperienceCode } from "./experience.ts";
+import type { repairBrief } from "./repair.ts";
+import { guidance, type Judgment } from "./judgment.ts";
 import { selected } from "./files.ts";
 import { discover } from "./discover.ts";
 import { preflight } from "./preflight.ts";
@@ -19,43 +22,53 @@ export function environment(checks: ProjectSpec["checks"], build?: ProjectSpec["
 }
 
 export function projectPlan(taskId: string, inputDigest: string, spec: ProjectSpec, modelLimit?: Plan["modelLimit"],
-                            intent?: Intent, memory?: Plan["memory"]) {
+                            intent?: Intent, memory?: Plan["memory"], reviewPolicy?: Plan["reviewPolicy"],
+                            outcomeReview?: Plan["outcomeReview"]) {
   const { files, share, checks, writable, request, projectId, build } = spec;
-  const outcomes = projectCriteria(spec);
+  const outcomes = projectCriteria(spec, reviewPolicy, !!outcomeReview);
+  const method = (id: string) => outcomeReview && id === "outcome-review" ? "design-review" : "artifact";
   return parsePlan({
     protocolVersion: 1, mode: "project", taskId, projectId, request, inputDigest, revision: 1,
     project: { files, share, checks, ...(build && { build }) }, writable, environmentId: environment(checks, build),
-    ...(memory && { memory }),
+    ...(memory && { memory }), ...(reviewPolicy && { reviewPolicy }), ...(outcomeReview && { outcomeReview }),
     writerId: modelLimit?.hostVersion ? "local-writer" : modelLimit ? "codex-writer" : "handoff-writer", ...(modelLimit && { modelLimit }), ...(intent && { intent }),
     goals: outcomes.map(c => c.id),
     criteria: outcomes.map(({ id, reviewer, expectation }) => ({
-      id, expectation, required: true, method: "artifact", reviewerIds: [reviewer],
+      id, expectation, required: true, method: method(id), reviewerIds: [reviewer],
     })),
-    steps: outcomes.map(({ id }) => ({ id, goal: id, criterionId: id, skill: "artifact",
-      after: build && id !== "compile" ? ["compile"] : [] })),
+    steps: outcomes.map(({ id }) => ({ id, goal: id, criterionId: id, skill: method(id),
+      after: method(id) === "design-review" ? outcomes.slice(0, -1).map(c => c.id) : build && id !== "compile" ? ["compile"] : [] })),
     budget: { totalMs: 1800000, reserveMs: 300000, maxBuilds: 3 },
   });
 }
 
 export function createProject(home: string, taskId: string, directory: string, input: unknown,
-                              modelLimit?: Plan["modelLimit"], memory?: Plan["memory"]) {
-  return register(home, taskId, directory, parseProject(input), modelLimit, undefined, memory);
+                              modelLimit?: Plan["modelLimit"], memory?: Plan["memory"],
+                              reviewPolicy: NonNullable<Plan["reviewPolicy"]> = "observe-v1") {
+  return register(home, taskId, directory, parseProject(input), modelLimit, undefined, memory, reviewPolicy);
 }
 
 export async function createIntent(home: string, taskId: string, directory: string, request: string,
-                                   limit: NonNullable<Plan["modelLimit"]>, memory?: Plan["memory"]) {
+                                   limit: NonNullable<Plan["modelLimit"]>, memory?: Plan["memory"],
+                                   reviewPolicy: NonNullable<Plan["reviewPolicy"]> = "observe-v1",
+                                   outcomeReview?: Plan["outcomeReview"]) {
   const { files, writable, ...map } = discover(directory, request);
   if (!map.entries.length || !writable.length) throw new Error("No supported project entry. Run scan to inspect the scope.");
   if (map.external.length) throw new Error("Unresolved external packages. Prepare a self-contained entry or use a narrower scope.");
   const spec = { projectId: memory?.scope.projectId ?? taskId, request, files, writable, share: files, checks: [] };
-  return register(home, taskId, directory, spec, { ...limit, includesPlanning: true },
-    { ...map, stage: "mapped", primaryCount: 0, assumptions: [], categories: [], risks: [] }, memory);
+  const browserControls = outcomeReview?.guidance === "targeted-v3" && map.entries.some(e => e.kind === "web")
+    ? /\b(?:assistive technolog\w*|screen readers?|aria-pressed|accessible (?:selection|state))\b/i.test(request)
+      ? "pressed-v1" as const : "native-v1" as const
+    : undefined;
+  return register(home, taskId, directory, spec, { ...limit, includesPlanning: true, ...(outcomeReview && { judging: true }) },
+    { ...map, ...(browserControls && { browserControls }), stage: "mapped", primaryCount: 0, assumptions: [], categories: [], risks: [] }, memory, reviewPolicy, outcomeReview);
 }
 
 async function register(home: string, taskId: string, directory: string, spec: ProjectSpec,
-                        modelLimit?: Plan["modelLimit"], intent?: Intent, memory?: Plan["memory"]) {
+                        modelLimit?: Plan["modelLimit"], intent?: Intent, memory?: Plan["memory"], reviewPolicy?: Plan["reviewPolicy"],
+                        outcomeReview?: Plan["outcomeReview"]) {
   if (!/^[a-z][a-z0-9-]{0,63}$/.test(taskId)) throw new Error("Invalid task ID");
-  projectPlan(taskId, "0".repeat(64), spec, modelLimit, intent, memory);
+  projectPlan(taskId, "0".repeat(64), spec, modelLimit, intent, memory, reviewPolicy, outcomeReview);
   const files = selected(directory, spec.files);
   if (intent) preflight(intent, files);
   if (files.some(file => spec.writable.includes(file.path) && !(file.mode & 0o200))) {
@@ -72,7 +85,7 @@ async function register(home: string, taskId: string, directory: string, spec: P
       writeFileSync(dest, content, { flag: "wx", mode: 0o600 });
       chmodSync(dest, mode);
     }
-    const plan = projectPlan(taskId, manifest(source), spec, modelLimit, intent, memory);
+    const plan = projectPlan(taskId, manifest(source), spec, modelLimit, intent, memory, reviewPolicy, outcomeReview);
     if (modelLimit) {
       const payload = projectPayload(plan, source);
       if (modelLimit.hostVersion) localInput(payload);
@@ -89,19 +102,48 @@ export function applyHandoff(plan: Plan, work: string, proposal: string) {
   if (manifest(proposal) !== manifest(work)) throw new Error("Unexpected proposal files or mode");
 }
 
+// Report the interaction family when a regression follows a change. Keep
+// selectors, keys, values and expected outcomes private.
+function interactionGuidance(plan: Plan, previous?: Receipt) {
+  if (!plan.outcomeReview || !previous?.patch) return [];
+  const failed = new Set(previous.review.evidence.filter(e => e.outcome === "violated").map(e => e.criterionId));
+  const checks = plan.project!.checks.filter(c => failed.has(c.id));
+  const hints = new Set<string>();
+  for (const check of checks) {
+    if (check.kind !== "web") continue;
+    if (check.actions.some(a => a.action === "press" || a.action === "pressButton")) {
+      hints.add("Recheck keyboard behavior after the edit. Preserve ordinary keyboard activation and form submission " +
+        "without requiring a new modifier or shortcut. Where the original form submitted with plain Enter, " +
+        "keep that behavior in replacement editors too. Allow Shift+Enter for line breaks, respect composition " +
+        "and keep displayed keyboard instructions accurate. Check global handlers and focus changes.");
+    }
+    if (check.actions.some(a => a.action === "reload")) {
+      hints.add("Recheck state after a reload. Preserve pending edits until success and avoid restoring stale data.");
+    }
+  }
+  return [...hints];
+}
+
 // This projection is the entire data boundary with the writer. Keep private inputs,
 // assertions, runtime output, local paths and the journal on the observer side.
-export function projectPayload(plan: Plan, work: string, previous?: Receipt) {
+export function projectPayload(plan: Plan, work: string, previous?: Receipt, issues: readonly ExperienceCode[] = [], judgment?: Judgment,
+                               repair?: ReturnType<typeof repairBrief>) {
   if (!plan.project || !plan.modelLimit) throw new Error("Missing managed project");
   const files = selected(work, plan.project.share).map(({ path, content }) =>
     ({ path, content, writable: plan.writable.includes(path) }));
+  const hints = repair ? [] : judgment ? guidance(judgment, plan) : interactionGuidance(plan, previous);
   const request = JSON.stringify({
     goal: plan.request,
+    ...(repair && { repair }),
+    ...(hints.length && { outcomeGuidance: hints }),
+    ...(plan.reviewPolicy === "strict-v1" && issues.length > 0 && {
+      guidance: experienceCodes.filter(code => issues.includes(code)).map(code => experienceAdvice[code]),
+    }),
     ...(plan.intent && { build: plan.project.build ?? null }),
     outcomes: plan.criteria.map((rule, i) => ({
-
       // Never relay model-authored case text to a writer. It may contain an answer.
-      expectation: plan.intent ? rule.id === "compile" ? "Compile successfully." :
+      expectation: plan.intent && i < plan.project!.checks.length + Number(!!plan.project!.build)
+        ? rule.id === "compile" ? "Compile successfully." :
         plan.intent.categories[i - Number(!!plan.project!.build)] + " behavior" : rule.expectation,
       result: previous?.review.evidence.find(e => e.criterionId === rule.id)?.outcome ?? "unknown",
     })),

@@ -70,11 +70,12 @@ async function runNode(
 }
 
 const failures = ["import-failed", "missing-export", "not-callable", "threw", "non-json", "no-result"] as const;
-export type ModuleReading = { result: string } | { failure: typeof failures[number] };
+export type ModuleReading = { result: string; argumentsUnchanged?: boolean } | { failure: typeof failures[number] };
 
 function validateModule(value: unknown): asserts value is ModuleReading {
   if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype &&
-      Object.keys(value).length === 1) {
+      (Object.keys(value).length === 1 || ("result" in value && "argumentsUnchanged" in value &&
+        typeof value.argumentsUnchanged === "boolean" && Object.keys(value).length === 2))) {
     if ("result" in value && typeof value.result === "string" && Buffer.byteLength(value.result) <= maxBytes) return;
     if ("failure" in value && failures.some(reason => reason === value.failure)) return;
   }
@@ -85,7 +86,10 @@ export function judgeModule(check: ModuleCheck, reading: unknown): boolean {
   validateModuleArguments(check.arguments);
   validateModule(reading);
   const expected = parseModuleJson(check.result);
-  return "result" in reading && isDeepStrictEqual(parseModuleJson(reading.result), expected);
+  if ("result" in reading && !!check.preserveArguments !== Object.hasOwn(reading, "argumentsUnchanged")) {
+    throw new Error("Missing or unexpected module argument observation");
+  }
+  return "result" in reading && reading.argumentsUnchanged !== false && isDeepStrictEqual(parseModuleJson(reading.result), expected);
 }
 
 // This fixed program receives only the public entry and function inputs. Frame
@@ -94,7 +98,7 @@ const moduleRunner = String.raw`
   import { readFileSync } from "node:fs";
   import { pathToFileURL } from "node:url";
   import { isDeepStrictEqual } from "node:util";
-  const { frame, name, input } = JSON.parse(readFileSync(0, "utf8"));
+  const { frame, name, input, preserve } = JSON.parse(readFileSync(0, "utf8"));
   const args = JSON.parse(input);
   const write = process.stdout.write.bind(process.stdout);
   const stringify = JSON.stringify;
@@ -120,7 +124,9 @@ const moduleRunner = String.raw`
         return item;
       });
       // Reject lossy conversions such as undefined fields and NaN becoming null.
-      if (result !== undefined && isDeepStrictEqual(value, parse(result))) return { result };
+      if (result !== undefined && isDeepStrictEqual(value, parse(result))) {
+        return preserve ? { result, argumentsUnchanged: isDeepStrictEqual(args, parse(input)) } : { result };
+      }
     } catch {}
     return { failure: "non-json" };
   }
@@ -133,7 +139,7 @@ export async function observeModule(
   validateModuleArguments(check.arguments);
   const frame = randomUUID() + " ";
   // Transport the original JSON text. Re-encoding the parsed array loses -0.
-  const input = JSON.stringify({ frame, name: check.exportName, input: check.arguments });
+  const input = JSON.stringify({ frame, name: check.exportName, input: check.arguments, preserve: check.preserveArguments });
   const result = await runNode(check.entry, ["--input-type=module", "--eval", moduleRunner, "--", check.entry],
     input, work, signal, expectedDigest);
   const frames = result.stdout.split("\n").filter(line => line.startsWith(frame));

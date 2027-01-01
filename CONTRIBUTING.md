@@ -25,9 +25,21 @@ The integration tests use local pages, temporary profiles, isolated Node command
 
 For request-based tasks, test discovery without executing source, invalid or repeated checks, a failing preservation control and at least one omission found on review. For service changes, verify a successful response, a restart and the committed rows separately. Include a case that acknowledges a write and loses the data. Test each change against its visible behavior. For downloads, inspect the actual saved bytes and source. For persistence, reopen the value in another session and check an unaffected account. A screenshot alone cannot establish either result. When changing decisions or storage, include a frozen replay, a failure path and a check that missing evidence keeps the relevant criterion open.
 
+## Use Hecue on its own changes
+
+Create a private working directory with `mkdir -p .local`. Run `npm run test:self` on supported macOS. It copies the project's real usage meter to a temporary workspace, drops unknown calls from the total in the copy and verifies that Hecue detects the undercount. It also checks preview rejection, a known-good handoff, a separate mixed ledger and replay. Pass a new directory with `npm run test:self -- .local/meter-evidence` to retain the private records. This is a deterministic regression exercise with no model calls.
+
+For a new change, choose a self-contained module and write a [project specification](README.md#run-a-project) with positive, negative and unchanged cases. Include an explicit build for TypeScript. Keep at least one behavior out of the repair task. Capture the failing baseline, repair in a separate workspace, then use [local delivery](README.md#retrieve-the-measured-result). Verify the withheld behavior on the restored files and compare the patch before copying any changes into the checkout. Run the surrounding type, integration and consumer tests separately. The selected module cannot establish the behavior of the entire repository.
+
+## Check a private candidate
+
+On Apple silicon with Node 24, the locked dependencies and matching Chromium installed, use `npm run qualify -- .local/candidate-check` with a new destination. Keep that directory private. The command runs the engineering, browser, self-use and package checks offline. It packs the development archive, fingerprints its actual contents, inputs, tooling and logs, then verifies the fingerprint. Supply `--reserved FILE` after the destination to check a private name list against both the source and the distribution. Without it the name check is omitted.
+
+An input change during the checks invalidates the run. Preserve the exact archive and logs together. A matching fingerprint records file consistency. Review the results and any skipped tests before using the archive. Human research, independent evaluation and publication remain separate decisions.
+
 ## Check managed execution safely
 
-The default test suite never launches a live model. The separate `npm run test:local` exercise requires the [pinned offline runtime](README.md#run-a-local-writer) and runs only on Apple silicon. It makes a real local repair and interrupts another local inference. Never add it to the default test path.
+The default test suite never launches a live model. The separate `npm run test:local` exercise requires the [pinned offline runtime](README.md#run-a-local-writer) and runs only on Apple silicon. It generates repairs for an arithmetic example and a temporary copy of the framework’s list validator, and tests interruption of a separate inference. Never add it to the default test path.
 
 For Codex tests, use a process double. The browser integration replaces the adapter inside a disposable test process. The normal executable has no mock switch. Exercise cancellation, budget persistence and recovery with `node --test test/process.test.ts test/meter.test.ts test/managed-budget.test.ts`. Validate unmeasured and invalid responses separately from the happy path. Keep live smoke tests out of automated runs. Use a separately authorized synthetic task with an explicit account usage allowance.
 

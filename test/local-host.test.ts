@@ -126,3 +126,26 @@ test("an approved local project cannot change writers or reserve a different hos
   assert.equal(totals(state.charges).calls, 0);
   assert.equal(totals(transition(state, { ...reserve, hostVersion: localVersion }).charges).reserved, 1);
 });
+
+test("a requested local line insertion cannot rewrite adjacent bytes or choose another file", () => {
+  const source = "function check(value) {\r\n\treturn /\\w/.test(value);\r\n}\r\n";
+  const goal = "Insert a guard before line 2. Handle missing values.";
+  const request = JSON.stringify({ goal, outcomes: [] });
+  const input = [{ ...files[0], content: source }, files[1]];
+  const { insertion, prompt } = localInput({ request, files: input });
+  assert(insertion);
+  assert.match(prompt, /<INSERT>/);
+  const edit = (line: string) => insertion.apply(line);
+  assert.deepEqual(edit("if (!value) return false;"), [{
+    path: files[0].path, content: source.replace("\treturn", "\tif (!value) return false;\r\n\treturn"),
+  }]);
+  for (const value of ["if (a) return 9;", "if (a) return false; extra", " ", "x\ny", "x\ry", "x\u2028y", "x\0y"]) {
+    assert.throws(() => edit(value), /single guard statement|Invalid host edit/);
+  }
+  assert.throws(() => insertion.apply(JSON.stringify({ path: "cli.mjs", line: "x" })), /single guard statement/);
+  assert.throws(() => localInput({ request, files: [...input, { ...input[0]!, path: "other.ts" }] }), /one writable/);
+  for (const n of [0, 4, 5, 888888]) {
+    assert.throws(() => localInput({ request: JSON.stringify({ goal: "Insert a guard before line " + n }), files: input }), /line/);
+  }
+  assert.equal(localInput({ request: JSON.stringify({ goal: "Edit a method", outcomes: [goal] }), files: input }).insertion, undefined);
+});

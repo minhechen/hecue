@@ -1,5 +1,6 @@
 import { Type, type Static, type TProperties, type TSchema } from "@sinclair/typebox";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import { validListText } from "./list.ts";
 
 const record = <T extends TProperties>(fields: T) =>
   Type.Object(fields, { additionalProperties: false });
@@ -153,7 +154,7 @@ const nodeCheck = record({
 const moduleCheck = record({
   ...common, kind: Type.Literal("module"),
   exportName: Type.String({ pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,127}$" }),
-  arguments: text, result: text,
+  arguments: text, result: text, referenceArguments: Type.Optional(text), preserveArguments: Type.Optional(Type.Literal(true)),
 });
 const selector = Type.String({ pattern: "\\S", maxLength: 256 });
 const dimension = Type.Integer({ minimum: 240, maximum: 2048 });
@@ -166,13 +167,16 @@ const webCheck = record({
       Type.Literal("Enter"), Type.Literal("Escape"), Type.Literal("Tab"), Type.Literal("Space"),
     ]) }),
     record({ action: Type.Literal("doubleClick"), selector }),
+    record({ action: Type.Literal("pressButton"), selector, name: Type.String({ pattern: "\\S", maxLength: 160 }),
+      key: Type.Union([Type.Literal("Enter"), Type.Literal("Space")]) }),
     record({ action: Type.Literal("clickButton"), selector, name: Type.String({ pattern: "\\S", maxLength: 160 }) }),
     record({ action: Type.Literal("waitForText"), selector, value: Type.String({ pattern: "\\S", maxLength: 16384 }) }),
     record({ action: Type.Literal("reload") }),
   ]), { maxItems: 24 }),
   assertion: record({
     selector, property: Type.Union([Type.Literal("text"), Type.Literal("value"), Type.Literal("checked"),
-      Type.Literal("focused"), Type.Literal("fits"), Type.Literal("touchTargets")]), equals: text,
+      Type.Literal("focused"), Type.Literal("visible"), Type.Literal("expanded"), Type.Literal("emptyList"), Type.Literal("listText"), Type.Literal("buttonReady"),
+      Type.Literal("fits"), Type.Literal("touchTargets")]), equals: text,
   }),
 });
 const sqlName = Type.String({ pattern: "^[A-Za-z_][A-Za-z0-9_]{0,62}$" });
@@ -250,11 +254,21 @@ function validateProject({ files, writable, share, checks, build }: Omit<Project
     const extension = check.kind === "web" ? /\.html?$/ : /\.[cm]?[jt]s$/;
     if ((!files.includes(check.entry) && !(build?.platform === "node" && build.output === check.entry)) ||
         !extension.test(check.entry)) throw new TypeError("Invalid entry file");
-    if (check.kind === "web" && ["checked", "focused", "fits", "touchTargets"].includes(check.assertion.property) &&
+    if (check.kind === "web" && check.assertion.property === "listText" &&
+        !validListText(check.assertion.equals)) {
+      throw new TypeError("Expected one nonempty normalized line per list row");
+    }
+    if (check.kind === "web" && check.assertion.property === "buttonReady" &&
+        (!check.assertion.equals.trim() || check.assertion.equals.length > 160)) throw new TypeError("Expected a button name");
+    if (check.kind === "web" && ["checked", "focused", "visible", "expanded", "emptyList", "fits", "touchTargets"].includes(check.assertion.property) &&
         !["true", "false"].includes(check.assertion.equals)) throw new TypeError("Expected a boolean web result");
     if (check.kind === "module") {
       validateModuleArguments(check.arguments);
-      parseModuleJson(check.result);
+      if (check.referenceArguments === undefined) parseModuleJson(check.result);
+      else {
+        if (build || check.result !== "") throw new TypeError("An original reference requires an unbuilt module and no literal result");
+        validateModuleArguments(check.referenceArguments);
+      }
     }
     if (check.kind === "service") {
       const db = check.database;
@@ -267,9 +281,25 @@ function validateProject({ files, writable, share, checks, build }: Omit<Project
   }
 }
 
-export function projectCriteria(scope: Pick<ProjectSpec, "build" | "checks">) {
+export function projectCriteria(scope: Pick<ProjectSpec, "build" | "checks">, policy?: Plan["reviewPolicy"], independent = false) {
   const outcomes = scope.checks.map(({ id, expectation, kind }) => ({ id, expectation, reviewer: kind + "-observer" }));
   if (scope.build) outcomes.unshift({ id: "compile", expectation: "Build the selected entry successfully.", reviewer: "builder" });
+  if (policy === "strict-v1" && scope.checks.length) {
+    if (scope.checks.some(c => ["experience-review", "acceptance-review"].includes(c.id.toLowerCase()))) {
+      throw new TypeError("Reserved review criterion");
+    }
+    if (scope.checks.some(c => c.kind === "web")) outcomes.push({
+      id: "experience-review", reviewer: "experience-observer",
+      expectation: "Keep buttons named, visible and reachable, avoid horizontal overflow and match the heading to the editor mode. At phone widths use 44px buttons with 8px gaps.",
+    });
+    outcomes.push({ id: "acceptance-review", reviewer: "acceptance-observer",
+      expectation: "Repeat the checks and show that changing inputs can change the required outcome." });
+  }
+  if (independent && scope.checks.length) {
+    if (scope.checks.some(c => c.id.toLowerCase() === "outcome-review")) throw new TypeError("Reserved outcome criterion");
+    outcomes.push({ id: "outcome-review", reviewer: "outcome-judge",
+      expectation: "Verify the requested experience from independent observations and cite any remaining friction." });
+  }
   return outcomes;
 }
 
@@ -289,17 +319,25 @@ const intent = record({
     { minItems: 1, maxItems: 128 }),
   imports: Type.Array(record({ from: path, to: path }), { maxItems: 4096 }),
   browserBuild: Type.Optional(record({ entry: path, output: path })),
+  browserControls: Type.Optional(Type.Union([Type.Literal("native-v1"), Type.Literal("pressed-v1")])),
   sqlite: Type.Optional(Type.Boolean()),
   external: Type.Array(description, { maxItems: 512 }), scripts: Type.Array(description, { maxItems: 512 }),
   omitted: integer, warnings: Type.Array(description, { maxItems: 512 }),
   primaryCount: Type.Integer({ minimum: 0, maximum: 31 }),
   assumptions: notes, risks: notes,
+  questionSources: Type.Optional(Type.Array(id, { minItems: 1, maxItems: 6 })),
+  questions: Type.Optional(Type.Array(Type.String({ pattern: "\\S", maxLength: 480 }),
+    { minItems: 1, maxItems: 6, uniqueItems: true })),
+  explorations: Type.Optional(Type.Array(record({ id, kind: id, reason: description }), { maxItems: 4 })),
   categories: Type.Array(Type.Union([Type.Literal("target"), Type.Literal("control"), Type.Literal("boundary"),
     Type.Literal("failure"), Type.Literal("persistence"), Type.Literal("recovery")]), { maxItems: 32 }),
 });
 export type Intent = Snapshot<Static<typeof intent>>;
 
+const modelName = Type.String({ pattern: "^[a-z][a-z0-9._-]{1,63}$" });
 const planSchema = record({
+  outcomeReview: Type.Optional(record({ writer: modelName, reviewer: modelName, guidance: Type.Optional(Type.Union([Type.Literal("targeted-v1"), Type.Literal("targeted-v2"), Type.Literal("targeted-v3")])) })),
+  reviewPolicy: Type.Optional(Type.Union([Type.Literal("observe-v1"), Type.Literal("strict-v1")])),
   ...envelope,
   taskId: id,
   projectId: id,
@@ -317,7 +355,8 @@ const planSchema = record({
     maxBuilds: Type.Integer({ minimum: 1, maximum: 3 }),
   }),
   modelLimit: Type.Optional(record({
-    maxCalls: Type.Integer({ minimum: 1, maximum: 5 }),
+    maxCalls: Type.Integer({ minimum: 1, maximum: 8 }),
+    judging: Type.Optional(Type.Literal(true)),
     includesPlanning: Type.Optional(Type.Literal(true)),
     hostVersion: Type.Optional(id),
     maxTokens: Type.Optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
@@ -341,8 +380,31 @@ const readPlan = parser(planSchema);
 export function parsePlan(input: unknown): Plan {
   const plan = readPlan(input);
   if ((plan.mode === "project") !== Boolean(plan.project)) throw new TypeError("Project scope mismatch");
+  if (plan.reviewPolicy && !plan.project) throw new TypeError("Review policy requires a project");
   const intent = plan.intent;
   const mapped = intent?.stage === "mapped";
+  const independent = plan.outcomeReview;
+  if (Boolean(independent) !== Boolean(plan.modelLimit?.judging) ||
+      (independent ? !intent || !plan.reviewPolicy || independent.writer === independent.reviewer ||
+        (plan.modelLimit?.maxCalls ?? 0) < 4 || plan.memory?.selection : (plan.modelLimit?.maxCalls ?? 0) > 5)) {
+    throw new TypeError("Independent review requires distinct models, an isolated task and 4 to 8 calls");
+  }
+  if (intent?.browserControls && (independent?.guidance !== "targeted-v3" || !intent.entries.some(e => e.kind === "web"))) {
+    throw new TypeError("Unexpected browser control policy");
+  }
+  const pinned = independent?.guidance === "targeted-v3" && intent?.stage === "locked";
+  if (Boolean(intent?.questionSources) !== pinned || (intent?.questionSources &&
+      (intent.questionSources.length !== intent.questions?.length ||
+        intent.questionSources.some(source => !/^(primary|additional)-[1-9]\d*$/.test(source) ||
+          !plan.project?.checks.some(c => c.id === source))))) {
+    throw new TypeError("Invalid outcome question sources");
+  }
+  if (Boolean(intent?.questions) !== Boolean(independent && intent?.stage === "locked") ||
+      (intent?.explorations && (!independent || intent.stage !== "locked" ||
+        intent.explorations.some((item, i) => item.id !== "explore-" + (i + 1) ||
+          plan.project?.checks.at(i - intent.explorations!.length)?.id !== item.id)))) {
+    throw new TypeError("Invalid outcome review scope");
+  }
   if (plan.memory && (!plan.project || plan.memory.scope.projectId !== plan.projectId ||
       (plan.memory.selection && !intent))) throw new TypeError("Invalid project memory scope");
   if (Boolean(intent?.lessonDecision) !== Boolean(plan.memory?.selection && !mapped)) {
@@ -371,11 +433,11 @@ export function parsePlan(input: unknown): Plan {
         (plan.modelLimit && !plan.writable.every(file => plan.project!.share.includes(file)))) {
       throw new TypeError("Project writer lacks explicit file scope");
     }
-    const outcomes = projectCriteria(plan.project);
+    const outcomes = projectCriteria(plan.project, plan.reviewPolicy, !!independent);
     if (plan.criteria.length !== outcomes.length || outcomes.some((check, i) => {
       const rule = plan.criteria[i]!;
       return check.id !== rule.id || check.expectation !== rule.expectation || !rule.required ||
-        rule.method !== "artifact" || rule.reviewerIds.length !== 1 || rule.reviewerIds[0] !== check.reviewer;
+        rule.method !== (independent && check.id === "outcome-review" ? "design-review" : "artifact") || rule.reviewerIds.length !== 1 || rule.reviewerIds[0] !== check.reviewer;
     })) throw new TypeError("Checks must match the project criteria");
   } else if (plan.writable.some(file => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(file))) {
     throw new TypeError("Invalid rehearsal file");

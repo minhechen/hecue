@@ -1,15 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, lstatSync, realpathSync, mkdirSync, readFileSync } from "node:fs";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { parsePlan, projectSchema } from "@hecue/contracts";
-import { planningStep, replay } from "@hecue/kernel";
+import { needsJudgment, planningStep, replay } from "@hecue/kernel";
+import { challengeProject } from "./project/challenge.ts";
 import { discover } from "./project/discover.ts";
 import { createIntent, createProject } from "./project/plan.ts";
 import { localVersion, probeLocal } from "./host/local.ts";
 import { probeCodex } from "./host/index.ts";
 import { append, load, upgradeCopy, type History } from "./runtime/journal.ts";
+import { deliverProject } from "./runtime/deliver.ts";
 import { report, exportBundle, verifyBundle, summary } from "./runtime/report.ts";
 import { template, attachReview } from "./runtime/review.ts";
 import { memoryBinding, memoryCommand } from "./memory/service.ts";
@@ -19,23 +21,36 @@ const examples = join(import.meta.dirname, import.meta.url.endsWith(".ts") ? "..
 const home = resolve(process.env.HECUE_HOME || ".hecue");
 const help = `Hecue 0.0.1 · Outcome-Driven Agent Framework
 
+In chat, type the lowercase name and select hecue from the suggestions.
+  Codex CLI or IDE skill    $hecue
+  ChatGPT desktop plugin    @hecue  (after installation)
+  Cursor Agent              /hecue
+  VS Code Copilot Chat      /hecue
+  Claude Code               /hecue
+If the picker is unavailable, ask "Use Hecue to check whether settings survive a reload."
+The client needs access to the CLI and project. Selection does not approve a run.
+
+In a terminal, use hecue COMMAND with no chat prefix.
+
   doctor
   schema
   scan ROOT "REQUEST"
-  task ID ROOT "REQUEST" codex TOTAL_CALLS [LIMIT] [--scope PROJECT VERSION CATEGORY [--lesson ID]]
+  task ID ROOT "REQUEST" codex TOTAL_CALLS [LIMIT] [--strict-review] [--outcome-review WRITER REVIEWER] [--scope PROJECT VERSION CATEGORY [--lesson ID]]
   prepare ID
   demo poster|settings ID
   plan poster|settings ID [handoff]
   revise ID PLAN.json ACTOR REASON
   plan poster|settings ID codex MAX_CALLS [--stop-tokens N | --hard-limit-micros N]
-  project ID ROOT SPEC.json [(codex | local) MAX_CALLS [LIMIT]] [--scope PROJECT VERSION CATEGORY]
+  project ID ROOT SPEC.json [(codex | local) MAX_CALLS [LIMIT]] [--strict-review] [--scope PROJECT VERSION CATEGORY]
+  challenge ID REFERENCE REJECTED NEW_DIRECTORY --approve
   memory record TASK CRITERION LESSON.json EXPIRES_UTC --consent
   memory inspect|revoke ID
   memory suggest TASK
   memory correct ID LESSON.json
   memory export ID FILE --approve
   memory restore FILE
-  approve ID [--use-local | --send-synthetic | --send-project | --send-task | --send-task-with-memory]
+  approve ID [--use-local | --send-synthetic | --send-project | --send-task | --send-task-with-memory | --send-outcomes]
+  extend ID NEW_TOTAL_CALLS --send-outcomes
   execute ID
   run ID
   repair ID [TRUSTED_PROPOSAL_DIRECTORY]
@@ -43,6 +58,7 @@ const help = `Hecue 0.0.1 · Outcome-Driven Agent Framework
   reconcile ID ATTEMPT --confirmed-stopped
   template ID U1|V1
   review ID FORM.json
+  deliver ID NEW_DIRECTORY --approve
   export ID NEW_DIRECTORY --approve
   verify BUNDLE
   reproduce BUNDLE NEW_DIRECTORY
@@ -51,10 +67,16 @@ const help = `Hecue 0.0.1 · Outcome-Driven Agent Framework
 
 Use a fresh lowercase ID. Demo authorizes only an offline example and fixture repair.
 Project mode defaults to offline handoff. Inspect the selected files and checks before approval.
+New projects repeat passing checks and probe altered inputs locally. --strict-review makes review mandatory.
+Challenge runs only the frozen functional checks on two trusted copies. Only a measured detection exits zero.
+Deliver verifies a finished project, reruns all deterministic checks and restores locally. Only receipt.json marks success.
+Delivery calls no model, preserves recorded review opinions and never publishes or approves a release.
 Run only trusted, non-sensitive projects. A project export includes the full selected input and cases.
 The local writer needs HECUE_LLAMA_HOME and authored checks. It runs offline on Apple silicon.
 Codex needs a separate approval. Calls use the signed local ChatGPT client.
-TOTAL_CALLS is 3 to 5 including design and review. Prepare stops before the baseline.
+TOTAL_CALLS is 3 to 5, or 4 to 8 with --outcome-review. The latter requires two distinct model names.
+Only --send-outcomes approves sending rendered screenshots and measured values to the reviewer. Prepare stops before the baseline.
+New outcome tasks send fixed repair hints. Execute can spend a build and a call on one automatic edit correction.
 MAX_CALLS for authored checks is 1 to 3. LIMIT is --stop-tokens N or --hard-limit-micros N.
 A token stop applies between invocations. Money caps block dispatch.
 Memory is off unless scoped. Only a selected risk category may enter planning.`;
@@ -68,10 +90,10 @@ function read(file: string) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-function limits(args: string[], planning = false) {
+function limits(args: string[], planning = false, judging = false) {
   if (args.length !== 1 && args.length !== 3) throw new Error("Check arguments with hecue --help");
   const [count = "", option, amount] = args;
-  if (!(planning ? /^[3-5]$/ : /^[1-3]$/).test(count) || (args.length === 3 && (!option ||
+  if (!(judging ? /^[4-8]$/ : planning ? /^[3-5]$/ : /^[1-3]$/).test(count) || (args.length === 3 && (!option ||
       !["--stop-tokens", "--hard-limit-micros"].includes(option) || !amount ||
       !/^(0|[1-9][0-9]*)$/.test(amount) || !Number.isSafeInteger(Number(amount)) ||
       (option === "--stop-tokens" && !Number(amount))))) throw new Error("Invalid managed limits");
@@ -82,6 +104,12 @@ function limits(args: string[], planning = false) {
 
 async function main([command, ...args]: string[]) {
   if (command === "memory") return memoryCommand(home, args);
+  const reviewAt = command === "task" ? args.indexOf("--outcome-review", 5) : -1;
+  const outcome = reviewAt >= 0 ? args.splice(reviewAt, 3) : undefined;
+  const models = outcome && { writer: outcome[1] ?? "", reviewer: outcome[2] ?? "", guidance: "targeted-v3" as const };
+  const strict = command === "task" || command === "project" ? args.indexOf("--strict-review", 3) : -1;
+  if (strict >= 0) args.splice(strict, 1);
+  const policy = strict >= 0 ? "strict-v1" : "observe-v1";
   const scopeAt = command === "task" || command === "project" ? args.indexOf("--scope", 3) : -1;
   const scope = scopeAt === -1 ? [] : args.splice(scopeAt);
   const [a = "", b = "", c = "", d = ""] = args;
@@ -130,15 +158,15 @@ async function main([command, ...args]: string[]) {
   if (command === "task") {
     requireArgs(args.length > 5 ? 7 : 5);
     if (d !== "codex") throw new Error("Choose codex and a total call limit");
-    return report(root, await createIntent(home, id, resolve(b), c, limits(args.slice(4), true),
-      await memoryBinding(home, resolve(b), scope)));
+    return report(root, await createIntent(home, id, resolve(b), c, limits(args.slice(4), true, !!models),
+      await memoryBinding(home, resolve(b), scope), policy, models));
   }
   if (command === "project") {
     const managed = d === "codex" || d === "local";
     requireArgs(managed ? (args.length > 5 ? 7 : 5) : 3);
     const limit = managed ? { ...limits(args.slice(4)), ...(d === "local" && { hostVersion: localVersion }) } : undefined;
     return report(root, await createProject(home, id, resolve(b), read(c), limit,
-      await memoryBinding(home, resolve(b), scope)));
+      await memoryBinding(home, resolve(b), scope), policy));
   }
   if (create) {
     if (command === "plan" && c === "codex") {
@@ -158,6 +186,15 @@ async function main([command, ...args]: string[]) {
   const { state } = history;
   if (state.plan.taskId !== id) throw new Error("Task identity mismatch");
   switch (command) {
+    case "challenge": {
+      requireArgs(5);
+      if (args[4] !== "--approve") throw new Error("Approve local execution on both trusted snapshots");
+      const output = join(realpathSync(dirname(resolve(d))), basename(resolve(d)));
+      if ((output + sep).startsWith(realpathSync(home) + sep)) throw new Error("Choose an output outside task storage");
+      const result = await challengeProject(state.plan, resolve(b), resolve(c), output, join(root, "input"));
+      if (result.status !== "detected") process.exitCode = 1;
+      return result;
+    }
     case "show":
       requireArgs(1);
       return summary(report(root, history), root);
@@ -171,10 +208,17 @@ async function main([command, ...args]: string[]) {
       history = await executeManaged(root, history, command === "prepare");
       if (process.stdout.isTTY) return summary(report(root, history), root);
       break;
+    case "extend":
+      requireArgs(3);
+      if (c !== "--send-outcomes" || !/^[6-8]$/.test(b) || !state.grant) throw new Error("Explicit approval required for another repair and review");
+      if (report(root, history).builds.some(r => r.missing.length)) throw new Error("Restore missing evidence before extending");
+      history = await append(root, history, { type: "extended", at: Date.now(), maxCalls: Number(b),
+        previousGrant: state.grant.id, grant: randomUUID() });
+      break;
     case "approve":
       requireArgs(state.plan.modelLimit ? 2 : 1);
       if (state.plan.modelLimit && b !== (state.plan.writerId === "local-writer" ? "--use-local"
-          : state.plan.memory?.selection ? "--send-task-with-memory"
+          : state.plan.outcomeReview ? "--send-outcomes" : state.plan.memory?.selection ? "--send-task-with-memory"
           : state.plan.intent ? "--send-task" : state.plan.project ? "--send-project" : "--send-synthetic")) {
         throw new Error("Explicit model approval required for this scope");
       }
@@ -197,6 +241,7 @@ async function main([command, ...args]: string[]) {
       break;
     }
     case "run": case "repair":
+      if (needsJudgment(state)) throw new Error("Use execute for independent outcome review");
       if (planningStep(state.plan)) throw new Error("Use prepare or execute to complete acceptance planning");
       requireArgs(command === "repair" && state.plan.writerId === "handoff-writer" ? 2 : 1);
       if ((command === "repair") !== Boolean(state.receipts.length)) throw new Error("Run once, then repair a measured failure");
@@ -228,6 +273,9 @@ async function main([command, ...args]: string[]) {
       requireArgs(2);
       history = await attachReview(root, history, read(b));
       break;
+    case "deliver":
+      requireArgs(3);
+      return deliverProject(root, history, b, c === "--approve");
     case "export":
       requireArgs(3);
       return exportBundle(root, history, b, c === "--approve");

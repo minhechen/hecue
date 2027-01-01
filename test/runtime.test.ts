@@ -1,6 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -8,6 +8,8 @@ import { parsePlan, parseReview } from "@hecue/contracts";
 import { replay, transition, type Event, type Receipt, type State } from "@hecue/kernel";
 import { append, load, upgradeCopy } from "../tools/runtime/journal.ts";
 import { makePlan } from "../tools/runtime/plans.ts";
+import { report } from "../tools/runtime/report.ts";
+import { describe } from "../tools/runtime/evidence.ts";
 
 const plan = makePlan("settings", "task", "0".repeat(64));
 const init: Event = { type: "planned", plan };
@@ -142,4 +144,22 @@ test("one competing writer wins, replay checks integrity and migration only touc
     await assert.rejects(load(root), /integrity/);
     assert.deepEqual(await load(copy), upgraded);
   } finally { db.close(); }
+});
+
+test("R6 an exhausted non-model task never recommends another repair", t => {
+  const root = temp(t);
+  writeFileSync(join(root, "reading.json"), "{}");
+  const setup: Event = { type: "planned", plan: parsePlan({ ...plan, budget: {
+    ...plan.budget, totalMs: plan.budget.reserveMs + 12000,
+  } }) };
+  const events = [setup, approved, start("A", true)];
+  const observed = receive(replay(events));
+  events.push({ type: "received", receipt: { ...observed.receipt, elapsedMs: 12000,
+    artifacts: [describe(root, "reading.json", "file")] } });
+  const state = replay(events);
+  assert.throws(() => transition(state, start("B")), /Budget exhausted/);
+  const data = report(root, { state, events, rows: [], sequence: events.length, digest: "sample" }, true);
+  assert.equal(data.status, "failed");
+  assert.equal(data.cost.remainingMs, data.cost.reservedMs);
+  assert.match(data.next, /budget exhausted/i);
 });

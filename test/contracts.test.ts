@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseGrantCheck, parseReview } from "@hecue/contracts";
+import { parseGrantCheck, parseProject, parseReview } from "@hecue/contracts";
 
 const binding = {
   projectId: "library", taskId: "task-1", buildId: "b1", attemptId: "a1",
@@ -50,4 +50,19 @@ test("duplicate receipts are idempotent but conflicting reuse is invalid", () =>
   assert.deepEqual(parseReview(duplicate), input);
   assert.throws(() => parseReview({ ...input, evidence: [first, { ...first, outcome: "violated" }] }),
     /Conflicting evidence/);
+});
+
+test("listText admits only normalized nonempty records within the browser observation bound", () => {
+  const parse = (equals: string) => parseProject({
+    projectId: "rows", files: ["index.html"], writable: ["index.html"], share: [],
+    request: "Keep the activity history in order.", checks: [{
+      id: "history", entry: "index.html", kind: "web", width: 390, height: 844, actions: [],
+      expectation: "Records remain visible.", assertion: { selector: "ol", property: "listText", equals },
+    }],
+  });
+  const history = (length: number) => Array.from({ length }, (_, i) => "Entry " + (i % 3)).join("\n");
+  for (const length of [1, 2, 511, 512]) assert.equal(parse(history(length)).checks.length, 1);
+  for (const value of ["", "  ", "A\n", "A\n\nB", "C\tD", "E  F", "X\r\nY", history(513), history(700)]) {
+    assert.throws(() => parse(value), /normalized line/);
+  }
 });
