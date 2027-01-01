@@ -1,67 +1,69 @@
-<img src="plugins/hecue/skills/hecue/assets/logo-02.png" width="64" height="64" alt="">
+# <img src="plugins/hecue/skills/hecue/assets/logo-02.png" width="36" height="36" alt="" align="absmiddle"> Hecue
 
-# Hecue
+**Did your coding agent fix the bug?** Hecue runs the same checks before and after a patch on fresh copies of your project. It shows what changed, saves the evidence and flags what still needs human review.
 
-**Outcome-Driven Agent Framework**
+[**Run the demo**](#try-the-wrong-file-example) · [Use in chat](#choose-hecue-in-chat) · [Check your project](#run-a-project) · [Choose a workflow](#choose-a-workflow)
 
-Give Hecue a plain-language request and a trusted local project. It maps the relevant files, designs acceptance checks and looks for missed cases. After measuring the original behavior, it can ask an agent for a scoped edit. Hecue runs the same checks on a fresh copy and records the evidence behind each verdict. Your original project stays untouched.
+Click **Download original** and the page says “Download started.” Both files look alike and share the name `poster.svg`. Hecue compares the saved bytes with the original and catches the 320 × 480 preview.
 
-**[0.0.1](VERSION)** was tested on Apple silicon macOS with Node.js 24.16.0 and Chromium 149.0.7827.55. The optional Codex integration is experimental and requires the signed CLI 0.180.0-alpha.5.1 bundled with ChatGPT for macOS.
-
-Hecue supports self-contained static websites, Node.js programs, exported functions and local HTTP services with optional SQLite checks. A pass covers the declared checks. Usability, design quality and release readiness require separate evidence.
-
-[Quick start](#try-the-wrong-file-example) · [Use Hecue in chat](#choose-hecue-in-chat) · [Start with a request](#start-with-a-request) · [Bring your own checks](#run-a-project) · [Supported execution](#supported-execution) · [Manage Codex usage](#run-an-approved-codex-task) · [Project memory](#use-project-memory) · [Local writer](#run-a-local-writer) · [Report SDK](#read-a-report-with-the-sdk)
-
-[Install a verified archive](#install-a-verified-archive) · [Upgrade, roll back or uninstall](docs/installation.md) · [Set a task budget](docs/allocation.md) · [Reconcile costs](docs/cost.md)
+[![The same poster.svg goes from a 320 × 480 preview to the correct 1600 × 2400 original after the fix.](docs/poster-check.svg)](#try-the-wrong-file-example)
 
 ## Try the wrong-file example
 
-The download succeeds and the filename looks right, but the visitor receives a 320 × 480 preview. This demo applies a predefined repair and checks that the saved file matches the 1600 × 2400 original, including after a failed request.
+This local demo applies a predefined fix and tests the download on desktop and mobile screen sizes, including a retry after a failed request. **No account, API key or model required.**
 
-The commands below use the current development branch. For a reproducible source install, check out the exact commit recorded in a trusted release manifest before running `npm ci`.
-
-Use Node.js 24, npm, Git and the `diff` command in a POSIX shell. Install dependencies in a fresh checkout. Skip the first two lines if you already have one. Installation may need network access.
+Use Node.js 24, npm, Git and `diff` in a POSIX shell. Skip the first two lines in an existing checkout. Setup may need network access. The demo then runs offline.
 
 ```sh
 git clone https://github.com/minhechen/hecue.git
 cd hecue
 npm ci --ignore-scripts --no-audit --no-fund
-node tools/cli.ts --version
+./node_modules/.bin/playwright install chromium
+node tools/cli.ts demo poster print-check
 ```
 
-Expect `0.0.1`. No account, model, API key or chat plugin is required.
+Look for these lines in your terminal. If you get JSON, run `node tools/cli.ts show print-check` for the summary.
 
-**Preview the checks without a browser.** This optional step stores a local plan and shows its scope.
+```text
+Latest checks · 2 passed · 0 failed · 2 pending
+Failed → passed · F1, F2
+Pending · U1, V1
+```
+
+**Why is the result still `PENDING`?** Hecue verified that one original was saved on the first try (`F1`) and after a retry (`F2`). It still needs evidence that first-time visitors can do it unaided (`U1`) and that the action and recovery states are visually clear (`V1`). This demo accepts synthetic records only. Keep real participant data out of it.
+
+[Read the browser checks](tools/web/poster.ts) · [Inspect the example page](examples/web/poster/index.html) · [Share a bug that passed your tests](CONTRIBUTING.md#share-an-example)
+
+<details>
+<summary>Inspect the evidence, rerun the demo or troubleshoot setup</summary>
+
+Run `node tools/cli.ts inspect print-check` for the JSON record with evidence paths and build IDs. For another run, choose a fresh lowercase task ID such as `print-check-2`. Keep the same working directory or set `HECUE_HOME` to the original task root. The default is `.hecue` in the current directory. Keep evidence private.
+
+Run `node tools/cli.ts --version` and expect `0.0.1`. Run `node tools/cli.ts doctor` and check `node24` and `chromium.installed`. An unavailable model host is fine for this example. The recorded setup uses macOS on Apple silicon, Node.js 24.16.0, Playwright 1.61.1 and Chromium 149.0.7827.55.
+
+These commands use the current development branch. For a reproducible source install, check out the exact commit recorded in a trusted release manifest before running `npm ci`.
+
+</details>
+
+<details>
+<summary>Try it without a browser</summary>
+
+After `npm ci`, preview the checks without installing Chromium. This stores a separate local plan and shows its scope.
 
 ```sh
 node tools/cli.ts plan poster my-task
 node tools/cli.ts dispatch my-task
 ```
 
-Look for four criteria and `"reason": "approval"`. No check has run yet. The browser demo below creates a separate task and needs no further approval.
+Look for four criteria and `"reason": "approval"`. No check has run yet. The browser demo above creates a separate task and needs no further approval. For six synthetic cases without a browser, run `npm run rehearse`.
 
-**Measure the download.** Install the matching browser once, then run the offline demo.
-
-```sh
-./node_modules/.bin/playwright install chromium
-node tools/cli.ts demo poster print-check
-node tools/cli.ts show print-check
-```
-
-| Check | Baseline | Candidate |
-| --- | --- | --- |
-| Save exactly one original on desktop and a narrow screen | Failed | Passed |
-| Detect the failed request and save one original on retry | Failed | Passed |
-| First-time visitors save the original unaided | Pending | Pending |
-| The action and recovery states are visually clear | Pending | Pending |
-
-**Expect `PENDING` after the repair.** The automated checks (`F1` and `F2`) verify the saved bytes and retry behavior. First-use observation (`U1`) and design review (`V1`) still need human evidence. The demo accepts synthetic records only. Keep real participant data out of it. Run `node tools/cli.ts inspect print-check` for the JSON record with evidence paths and build IDs.
-
-**Running again?** Use `node tools/cli.ts show print-check` to revisit a result. A new run needs a fresh lowercase task ID such as `print-check-2`. Keep the same working directory or set `HECUE_HOME` to the original task root. The default is `.hecue` in the current directory. Keep evidence private.
-
-For setup issues, run `node tools/cli.ts doctor` and check `node24` and `chromium.installed`. An unavailable model host is fine for this example. The recorded setup uses macOS on Apple silicon, Node.js 24.16.0, Playwright 1.61.1 and Chromium 149.0.7827.55. For six synthetic cases without a browser, run `npm run rehearse`.
+</details>
 
 ## Choose a workflow
+
+Start with a request and let Hecue map the relevant files, design checks and look for missed cases. After measuring the original behavior, it can ask an agent for a scoped edit. You can also supply your own checks and patch. Your original project stays untouched.
+
+Hecue supports self-contained static websites, Node.js programs, exported functions and local HTTP services with optional SQLite checks. A pass covers the declared checks. Usability, design quality and release readiness require separate evidence.
 
 | Goal | Requirements |
 | --- | --- |
@@ -71,6 +73,17 @@ For setup issues, run `node tools/cli.ts doctor` and check `node24` and `chromiu
 | [Generate edits offline](#run-a-local-writer) | Your own checks and the pinned local runtime and model on Apple silicon. |
 
 Use only trusted, non-sensitive inputs. Hecue executes selected code during verification and stores copies, checks and evidence locally. See [supported execution](#supported-execution) before choosing a project.
+
+The optional Codex integration in [0.0.1](VERSION) is experimental and requires the signed CLI 0.180.0-alpha.5.1 bundled with ChatGPT for macOS.
+
+<details>
+<summary>Installation, budgets and reference guides</summary>
+
+- [Install a verified archive](#install-a-verified-archive) · [Upgrade, roll back or uninstall](docs/installation.md)
+- [Manage Codex usage](#run-an-approved-codex-task) · [Set a task budget](docs/allocation.md) · [Reconcile costs](docs/cost.md)
+- [Use project memory](#use-project-memory) · [Compare and reproduce](#compare-and-reproduce) · [Read reports with the SDK](#read-a-report-with-the-sdk)
+
+</details>
 
 ## Choose Hecue in chat
 

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="222" viewBox="0 0 960 222" role="img" aria-labelledby="title desc">
+  <title id="title">Two downloads named poster.svg</title>
+  <desc id="desc">Before the fix the file is a 320 by 480 preview. After the fix it matches the 1600 by 2400 original.</desc>
+  <rect width="960" height="222" rx="18" fill="#0b1b2c"/>
+
+  <!-- The Summer Exhibition print from tools/web/poster.ts. -->
+  <svg x="36" y="27" width="112" height="168" viewBox="0 0 400 600">
+    <rect width="400" height="600" fill="#80cff3"/>
+    <circle cx="245" cy="242" r="112" fill="#fff4c7"/>
+    <path d="M0 242 Q80 200 160 270 T400 272 V600 H0Z" fill="#073085"/>
+    <path d="M0 312 Q80 250 180 334 T400 310 V420 Q280 460 180 390 T0 391Z" fill="#1388cf"/>
+    <path d="M0 366 Q72 302 180 392 T400 366" stroke="#fff4c7" stroke-width="4" fill="none"/>
+    <g font-family="Georgia,serif" font-size="62" letter-spacing="-3">
+      <text x="24" y="76" fill="#073085">Summer</text>
+      <text x="24" y="555" fill="#fff4c7">Exhibition</text>
+    </g>
+  </svg>
+
+  <g font-family="Menlo,Consolas,monospace" font-size="29" fill="#bed0df">
+    <text x="198" y="62">poster.svg</text>
+    <text x="598" y="62">poster.svg</text>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="650" fill="#fafafa">
+    <g font-size="48" letter-spacing="-1">
+      <text x="195" y="124">320 × 480</text>
+      <text x="595" y="124">1600 × 2400</text>
+    </g>
+    <g font-size="31">
+      <text x="238" y="178" fill="#ffac95">Preview</text>
+      <text x="638" y="178" fill="#58f0b4">Original</text>
+    </g>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M482 109h52m-17-17 17 17-17 17" stroke="#8ba5bc" stroke-width="4"/>
+    <g stroke-width="3.5">
+      <path d="m203 161 15 15m-15 0 15-15" stroke="#ffac95"/>
+      <path d="m599 169 8 8 16-19" stroke="#58f0b4"/>
+    </g>
+  </g>
+</svg>
