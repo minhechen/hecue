@@ -1,0 +1,6 @@
+interface:
+  display_name: "hecue:plan"
+  short_description: "Define observable outcomes and acceptance checks"
+  default_prompt: "$hecue:plan Plan checks for a saved setting that must survive a reload."
+policy:
+  allow_implicit_invocation: false

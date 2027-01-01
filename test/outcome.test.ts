@@ -128,7 +128,8 @@ async function exercise(base: string) {
   const { verifyProject } = await import("../tools/project/observe.ts");
   const { describe } = await import("../tools/runtime/evidence.ts");
   const { append, load } = await import("../tools/runtime/journal.ts");
-  const { executeManaged } = await import("../tools/runtime/run.ts");
+  const { executeManaged, perform } = await import("../tools/runtime/run.ts");
+  const { dispatch } = await import("../tools/runtime/dispatch.ts");
   const { exportBundle, report, verifyBundle } = await import("../tools/runtime/report.ts");
   const home = join(base, "tasks"), project = join(base, "project");
   mkdirSync(project);
@@ -138,12 +139,16 @@ async function exercise(base: string) {
     const mapped = await createIntent(home, id, project, "Trim CLI titles while preserving spelling and punctuation.",
       { maxCalls: guided ? 7 : 6 }, undefined, "observe-v1", guided ? { ...models, guidance: "targeted-v3" } : models);
     const granted = await append(root, mapped, { type: "approved", grant: "approved", model: true, expires: Date.now() + 600_000 });
-    const locked = await executeManaged(root, granted, true);
+    const planning = await dispatch(root, granted, ["--action", "plan", "--run"]);
+    assert.deepEqual(planning.attempts.map(a => a.kind), ["design", "challenge"]);
+    const locked = await load(root);
     assert.deepEqual(locked.state.plan.intent?.questions, questions);
     assert.equal(locked.state.receipts.length, 0);
-    const finished = await executeManaged(root, await load(root));
+    const execution = await dispatch(root, locked, ["--run"]);
+    assert.equal(execution.attempts[0]?.kind, "baseline");
     const history = await load(root);
-    assert.deepEqual(history, finished);
+    assert.equal(execution.digest, history.digest);
+    assert.equal((await dispatch(root, history, ["--run"])).digest, history.digest);
     assert.equal(readFileSync(join(project, entry), "utf8"), original);
     return { root, history, data: report(root, history) };
   }
@@ -155,6 +160,9 @@ async function exercise(base: string) {
   assert.match(data.meter!.inputs, /screenshots/);
   assert.deepEqual(data.meter?.reservations.map(r => r.model), ["writer", "reviewer", "writer", "reviewer", "writer", "reviewer"]);
   assert.deepEqual(data.builds.map(build => build.status), ["failed", "failed", "passed"]);
+  const short = { ...history, state: { ...history.state, phase: "ready" as const, builds: 1,
+    receipts: history.state.receipts.slice(0, 2), charges: history.state.charges.slice(0, 5) } };
+  await assert.rejects(perform(root, short, { kind: "codex" }), /Reserve enough calls/);
   assert.deepEqual(data.builds.map(build => build.review.evidence.find(e => e.criterionId === "outcome-review")?.outcome),
     [undefined, "violated", "met"]);
   const events = history.events.map(event => event.type === "judged" ? { ...event, uncertain: true } : event);

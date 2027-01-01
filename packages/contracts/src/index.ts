@@ -154,7 +154,10 @@ const nodeCheck = record({
 const moduleCheck = record({
   ...common, kind: Type.Literal("module"),
   exportName: Type.String({ pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,127}$" }),
-  arguments: text, result: text, referenceArguments: Type.Optional(text), preserveArguments: Type.Optional(Type.Literal(true)),
+  arguments: text, result: text, referenceArguments: Type.Optional(text),
+  // Omission keeps legacy output-only observations. False records the comparison
+  // for independent review. True also makes non-mutation a pass condition.
+  preserveArguments: Type.Optional(Type.Boolean()),
 });
 const selector = Type.String({ pattern: "\\S", maxLength: 256 });
 const dimension = Type.Integer({ minimum: 240, maximum: 2048 });

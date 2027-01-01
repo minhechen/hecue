@@ -7,8 +7,7 @@ import { describe } from "./evidence.ts";
 import { load, type History } from "./journal.ts";
 import { exportBundle, report, verifyBundle } from "./report.ts";
 
-function eligible(root: string, history: History) {
-  const data = report(root, history);
+export function eligible(root: string, history: History, data = report(root, history)) {
   if (data.mode !== "project" || !data.plan.project || data.taskId !== basename(root)) {
     throw new Error("Delivery requires a project task");
   }

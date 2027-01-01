@@ -71,6 +71,11 @@ test("preserving arguments checks nested values and options even when the return
       const reading = await observeModule(guarded, root, signal);
       expect(reading).toEqual({ result: args.result, argumentsUnchanged: exportName === "copy" });
       expect(judgeModule(guarded, reading)).toBe(exportName === "copy");
+      const observed = { ...guarded, preserveArguments: false };
+      expect(await observeModule(observed, root, signal)).toEqual(reading);
+      expect(judgeModule(observed, reading)).toBe(true);
+      expect(judgeModule({ ...observed, result: "[2,1]" }, reading)).toBe(false);
+      expect(() => judgeModule(observed, { result: args.result })).toThrow("argument observation");
       expect(() => judgeModule(guarded, { result: args.result })).toThrow("argument observation");
       expect(() => judgeModule({ ...args, exportName }, reading)).toThrow("argument observation");
     }

@@ -49,3 +49,29 @@ test("original behavior alone cannot stand in for a new outcome, even with a non
   assert.throws(() => audit("additional-2"), /sources/);
   assert.deepEqual(audit("additional-1").intent?.questionSources, ["additional-1"]);
 });
+
+test("independent review always gets argument evidence while in-place changes remain possible", () => {
+  const mapped = projectPlan("trial", digest, { ...scope, checks: [] },
+    { includesPlanning: true, judging: true, maxCalls: 4 }, {
+      stage: "mapped", entries: [{ path: entry, kind: "module" }], imports: [], external: [], scripts: [],
+      omitted: 0, warnings: [], primaryCount: 0, assumptions: [], risks: [], categories: [],
+    }, undefined, "observe-v1", { writer: "writer", reviewer: "auditor", guidance: "targeted-v3" });
+  const { id: _id, ...rule } = check;
+  const target = { ...rule, category: "target" };
+  const control = { ...rule, category: "control", arguments: "[[3]]", referenceArguments: "", result: '"3"' };
+  const draft = (request: string) => refinePlan({ ...mapped, request },
+    { blocked: "", writable: [entry], notes: ["Keep formatting."], checks: [target, control] });
+  for (const goal of ["Leave the tree and options untouched.", "Do not mutate the supplied rows or options.",
+    "Keep the input arrays intact.", "Sort without modifying the arguments."]) {
+    const plan = draft(goal);
+    const locked = refinePlan(plan, { blocked: "", notes: ["Empty input."],
+      questions: [{ question: "Do the inputs remain intact?", caseId: "additional-1" }],
+      checks: [{ ...control, category: "boundary", arguments: "[[]]", result: '""' }] });
+    assert.ok(locked.project!.checks.every(c => c.kind === "module" && c.preserveArguments === true));
+  }
+  for (const goal of ["Sort the array in place.", "Keep the output unchanged.", "Return the supplied list."]) {
+    assert.ok(draft(goal).project!.checks.every(c => c.kind === "module" && c.preserveArguments === false));
+  }
+  assert.throws(() => refinePlan(mapped, { blocked: "", writable: [entry], notes: ["Keep formatting."],
+    checks: [{ ...target, preserveArguments: false }, control] }), /argument policy/);
+});

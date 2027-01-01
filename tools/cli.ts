@@ -3,6 +3,10 @@ import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, realpathSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
+import { menu, selection } from "./actions.ts";
+import { route } from "./route.ts";
+import { dispatch } from "./runtime/dispatch.ts";
+import { schedule } from "./runtime/schedule.ts";
 import { parsePlan, projectSchema } from "@hecue/contracts";
 import { needsJudgment, planningStep, replay } from "@hecue/kernel";
 import { challengeProject } from "./project/challenge.ts";
@@ -23,10 +27,12 @@ const help = `Hecue 0.0.1 · Outcome-Driven Agent Framework
 
 In chat, type the lowercase name and select hecue from the suggestions.
   Codex CLI or IDE skill    $hecue
-  ChatGPT desktop plugin    @hecue  (after installation)
+  Codex plugin actions      $hecue:  (type a prefix such as $hecue:pl to find $hecue:plan)
+  Codex or ChatGPT plugin   @hecue  (where the plugin picker is available)
   Cursor Agent              /hecue
   VS Code Copilot Chat      /hecue
   Claude Code               /hecue
+Hecue accepts mixed-case shortcuts when forwarded. The client controls picker search.
 If the picker is unavailable, ask "Use Hecue to check whether settings survive a reload."
 The client needs access to the CLI and project. Selection does not approve a run.
 
@@ -34,6 +40,9 @@ In a terminal, use hecue COMMAND with no chat prefix.
 
   doctor
   schema
+  actions
+  route ROOT "REQUEST" [--action NAME]
+  dispatch ID [--action NAME] [--run [--proposal DIRECTORY]]
   scan ROOT "REQUEST"
   task ID ROOT "REQUEST" codex TOTAL_CALLS [LIMIT] [--strict-review] [--outcome-review WRITER REVIEWER] [--scope PROJECT VERSION CATEGORY [--lesson ID]]
   prepare ID
@@ -65,6 +74,8 @@ In a terminal, use hecue COMMAND with no chat prefix.
   restore BUNDLE NEW_DIRECTORY
   migrate ID NEW_JOURNAL_DIRECTORY
 
+Route is a read-only chat preview. Use --action auto when the client already consumed the selector.
+Dispatch previews an existing task. --run advances only approved work. Explicit actions narrow the scope.
 Use a fresh lowercase ID. Demo authorizes only an offline example and fixture repair.
 Project mode defaults to offline handoff. Inspect the selected files and checks before approval.
 New projects repeat passing checks and probe altered inputs locally. --strict-review makes review mandatory.
@@ -118,6 +129,14 @@ async function main([command, ...args]: string[]) {
   }
   if (!command || command === "--help" || command === "help") return help;
   if (command === "--version") return "0.0.1";
+  if (command === "actions") {
+    requireArgs(0);
+    return menu;
+  }
+  if (command === "route") {
+    requireArgs(c === "--action" ? 4 : 2);
+    return route(resolve(a), b, d ? selection(d) : undefined);
+  }
   if (command === "schema") {
     requireArgs(0);
     return projectSchema;
@@ -186,6 +205,8 @@ async function main([command, ...args]: string[]) {
   const { state } = history;
   if (state.plan.taskId !== id) throw new Error("Task identity mismatch");
   switch (command) {
+    case "dispatch":
+      return dispatch(root, history, args.slice(1));
     case "challenge": {
       requireArgs(5);
       if (args[4] !== "--approve") throw new Error("Approve local execution on both trusted snapshots");
@@ -206,6 +227,9 @@ async function main([command, ...args]: string[]) {
       requireArgs(1);
       if (command === "prepare" && !state.plan.intent) throw new Error("Prepare requires a natural-language task");
       history = await executeManaged(root, history, command === "prepare");
+      if ((command === "execute" || planningStep(history.state.plan)) && schedule(root, history.state).reason === "grant-time") {
+        throw new Error("Insufficient grant time. Review permissions before revoking, resuming and approving again.");
+      }
       if (process.stdout.isTTY) return summary(report(root, history), root);
       break;
     case "extend":

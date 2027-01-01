@@ -1,4 +1,4 @@
 interface:
   display_name: "hecue"
-  short_description: "Plan, fix, verify results"
+  short_description: "Plan changes, fix issues and verify real-world outcomes"
   default_prompt: "$hecue Check whether saved settings survive a reload."

@@ -5,13 +5,16 @@ import { existsSync, globSync, lstatSync, readFileSync, readdirSync, readlinkSyn
 import { release } from "node:os";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { actionNames } from "./actions.ts";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const json = file => JSON.parse(read(file));
 const receipt = "dist/.candidate.json";
 export const clientFiles = [
   ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
-  "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml",
+  ...["hecue", ...actionNames].flatMap(name => [
+    `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
+  ]),
 ];
 const artifacts = ["LICENSE", "README.md", "VERSION", "cli.mjs", "examples/web/poster/index.html",
   "examples/web/settings/index.html", "package.json", "sdk.d.mts", "sdk.mjs", "writer.mjs", ...clientFiles].sort();
@@ -94,7 +97,7 @@ function reservedScan(file) {
     return new RegExp("(^|[^a-z0-9])" + words.join("[^a-z0-9]*") + "($|[^a-z0-9])");
   });
   for (const name of artifacts) {
-    const text = normalize(name.endsWith(".png") ? name : name + "\n" + read("dist/" + name));
+    const text = normalize(name + "\n" + read("dist/" + name));
     if (patterns.some(pattern => pattern.test(text))) throw new Error("Reserved name in " + name);
   }
   return { count: names.length, sha256: hash(list) };

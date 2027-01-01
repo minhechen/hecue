@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { ProjectSpec, ServiceCheck, WebCheck } from "@hecue/contracts";
+import type { Plan, ProjectSpec, ServiceCheck, WebCheck } from "@hecue/contracts";
 
 type Check = ProjectSpec["checks"][number];
 type Gap = { check: Check; reason: string; kind: string };
@@ -34,6 +34,110 @@ function persistence(request: string, boundary: RegExp) {
   return request.split(/[.!?;\n\u3002\uff01\uff1f]/).some(part => boundary.test(part) &&
     /\b(remember|preserve|keep|retain|persist\w*|restor\w*|surviv\w*)\b|\u8bb0\u4f4f|\u4fdd\u7559|\u6062\u590d|\u6301\u4e45/i.test(part) &&
     !/\b(not|never|forget|discard|reset|expire\w*|only once|once only|one (?:page )?(?:reload|refresh|restart) only)\b|n't\b|\u4e0d|\u91cd\u7f6e/i.test(part));
+}
+
+type CoverageGap = { kind: string; cases: string[]; suggestion: string };
+
+function example(check: Check) {
+  if (check.kind === "node") return [check.args, check.stdin];
+  if (check.kind === "module") return parsed(check.arguments);
+  return stimulus(check);
+}
+
+// A create can be checked by fetching the new member. An update or delete
+// can be checked by reading its collection. A shared prefix alone is weak.
+function relatedRead(write: ServiceCheck["requests"][number], path: string) {
+  const resource = (value: string) => value.split("?")[0]!.replace(/\/$/, "");
+  const saved = resource(write.path), read = resource(path);
+  if (saved === read) return true;
+  if (!saved || !read) return false;
+  return write.method === "POST" ? read.slice(0, read.lastIndexOf("/")) === saved
+    : saved.slice(0, saved.lastIndexOf("/")) === read;
+}
+
+// Review coverage only. A missing example is neither a failed observation nor
+// permission to change a locked plan. Keep inputs and expected answers private.
+export function gaps(plan: Plan): CoverageGap[] {
+  if (!plan.project || (plan.intent && plan.intent.stage !== "locked")) return [];
+  const { checks } = plan.project;
+  const category = (c: Check) => plan.intent?.categories[checks.indexOf(c)];
+  const result = new Map<string, CoverageGap>();
+  function suggest(kind: string, check: Check, suggestion: string) {
+    const gap = result.get(kind) ?? { kind, cases: [], suggestion };
+    if (!gap.cases.includes(check.id)) gap.cases.push(check.id);
+    result.set(kind, gap);
+  }
+  for (const check of checks) {
+    const peers = checks.filter(c => c.kind === check.kind && c.entry === check.entry &&
+      (check.kind !== "module" || (c.kind === "module" && c.exportName === check.exportName)));
+    if (category(check) === "control") continue;
+    const missingControl = plan.intent
+      ? category(check) === "target" && !peers.some(c => category(c) === "control")
+      : peers.every(c => c === check || isDeepStrictEqual(example(c), example(check)));
+    if (missingControl) {
+      suggest("control", check, "Try a neighboring input with known behavior and check that it stays unchanged.");
+    }
+    const negative = peers.some(c => category(c) === "failure" || category(c) === "recovery");
+    const edge = negative || peers.some(c => category(c) === "boundary");
+    if (check.kind === "node" && !edge && !peers.some(c => c.kind === "node" &&
+        (c.exitCode !== 0 || (!c.args.length && !c.stdin.trim()) || c.args.some(a => !a.trim())))) {
+      suggest("node-edge", check, "Try empty or missing input and specify the expected output, error stream and exit code.");
+    }
+    if (check.kind === "module" && !edge && !peers.some(c => {
+      if (c.kind !== "module") return false;
+      const args: unknown[] = JSON.parse(c.arguments);
+      return !args.length || args.some(a => a === null || a === 0 || a === "" ||
+        (typeof a === "object" && !Object.keys(a).length));
+    })) {
+      suggest("module-edge", check, "Choose a boundary value allowed by the export and check its exact result.");
+    }
+    if (check.kind === "web") {
+      const pages = peers.filter(c => c.kind === "web");
+      for (const action of check.actions) {
+        const edit = action.action === "fill" && action.value.trim();
+        const toggle = ["checked", "expanded"].includes(check.assertion.property) &&
+          (action.action === "click" || action.action === "clickButton" || action.action === "pressButton");
+        if (!edit && !toggle) continue;
+        const changes = (a: WebCheck["actions"][number]) => a.action === action.action &&
+          a.selector === action.selector && (a.action !== "fill" || !!a.value.trim());
+        if (!pages.some(page => {
+          if (page.assertion.selector !== check.assertion.selector ||
+              page.assertion.property !== check.assertion.property) return false;
+          const reload = page.actions.findLastIndex(a => a.action === "reload");
+          const change = page.actions.findLastIndex(changes);
+          const last = page.actions[change];
+          // Another input can mirror the edit, but its default value proves nothing.
+          if (last?.action === "fill" && page.assertion.property === "value" &&
+              page.assertion.selector !== last.selector && page.assertion.equals !== last.value) return false;
+          return change >= 0 && reload > change && page.actions.slice(reload + 1).every(a => a.action === "waitForText") &&
+            !["fits", "touchTargets", "focused"].includes(page.assertion.property);
+        })) {
+          suggest("web-reload", check, "If changes should persist, reload after the interaction and check the restored state before editing again.");
+        }
+        if (edit && !pages.some(page => {
+          if (page.actions.some(a => a.action === "fill" && a.selector === action.selector && !a.value.trim())) return true;
+          return page.actions.some(changes) && (category(page) === "failure" || category(page) === "recovery" ||
+            page.actions.some(a => a.action === "press" && a.key === "Escape"));
+        })) {
+          suggest("web-negative", check, "If clearing or cancelling is supported, try it and check the visible result and any previously saved state.");
+        }
+      }
+    }
+    if (check.kind === "service") {
+      const index = check.requests.findLastIndex(r => r.method !== "GET" && r.status < 300);
+      const write = check.requests[index];
+      if (!write) continue;
+      if (!check.database && !check.requests.slice(index + 1).some(r => r.method === "GET" && relatedRead(write, r.path) &&
+          (r.status < 300 || (write.method === "DELETE" && r.status === 404)))) {
+        suggest("service-readback", check, "If the write changes stored state, read it back in the same scenario and check the resulting data.");
+      }
+      if (!peers.some(c => c.kind === "service" && c.requests.some(r =>
+          r.method === write.method && r.path === write.path && r.status >= 400 && r.status < 500))) {
+        suggest("service-rejection", check, "If the endpoint rejects invalid writes, check the response and verify that prior data stays intact.");
+      }
+    }
+  }
+  return [...result.values()];
 }
 
 // Reuse only existing actions and expected results. These are bounded

@@ -17,6 +17,7 @@
     "rehearse": "node tools/rehearse.ts",
     "hecue": "node tools/cli.ts",
     "test:web": "playwright test",
+    "test:plugin": "node tools/check-plugin.mjs",
     "test:local": "node tools/check-local.ts",
     "build": "node tools/package.mjs",
     "test:self": "node tools/check-self.ts",

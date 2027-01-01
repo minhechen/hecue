@@ -31,7 +31,7 @@ Expect `my-task · PENDING`. Planning creates a task and copies the example into
 
 Type the shortcut in lowercase and choose `hecue` in the suggestions. Use one integration for your client. Installing the archive leaves client settings alone.
 
-Look for **hecue** with the English description “Plan, fix, verify results”. Your client controls the icon and how much of the description appears. The skill follows your request language for replies and defaults to English when no language is clear.
+Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear.
 
 | Client | Shortcut | Project skill directory |
 | --- | --- | --- |
@@ -39,7 +39,8 @@ Look for **hecue** with the English description “Plan, fix, verify results”.
 | Cursor Agent (Grok Build) | `/hecue` | `.cursor/skills` |
 | Claude Code | `/hecue` | `.claude/skills` |
 | VS Code with GitHub Copilot Chat | `/hecue` | `.github/skills` |
-| ChatGPT desktop with local project access | `@hecue` | Install the local plugin below. |
+| Codex or ChatGPT with a plugin picker and local project access | `@hecue` | Install the local plugin below. |
+| Codex skill picker with the plugin installed | `$hecue:` | Choose an action such as `hecue:plan`. |
 
 For a project skill, run this from the directory containing `node_modules`. Change the first line to the directory for your client. The copy stops if a skill named `hecue` already exists.
 
@@ -51,13 +52,31 @@ mkdir -p "$skills" && mkdir "$skills/hecue" &&
 
 Open the project in a new session. In a trusted VS Code workspace, type `/hec` in Chat and press Tab to insert `/hecue`. Chat execution requires model access even when the picker works.
 
-After the quick start above, try “`$hecue` Show the evidence for my-task.” Use your client's shortcut. If the picker is unavailable, try “Use hecue to show the evidence for my-task.” An agent with access to the CLI can run `./node_modules/.bin/hecue show my-task`.
+After the quick start above, try “`$hecue` Show the evidence for my-task.” Use your client's shortcut. If the picker is unavailable, try “Use Hecue to show the evidence for my-task.” An agent with access to the CLI can run `./node_modules/.bin/hecue show my-task`.
 
-If your client reads project instructions and forwards plain text, you can add this rule to your project's instructions to accept either spelling. It cannot change the client's picker.
+If your client reads project instructions and forwards plain text, you can add this rule to your project's instructions. The client controls picker search.
 
-> For a request beginning with the standalone token `$hecue` or `@hecue`, use the Hecue skill once. Keep the rest of the request intact. Mentioning Hecue in an example or question grants no permission to run it.
+> For a request beginning with the standalone token `$hecue`, `@hecue` or `/hecue`, use the Hecue skill once. Accept mixed case and keep the rest of the request intact. Suggest lowercase shortcuts and write Hecue in prose. Mentioning Hecue in an example or question grants no permission to run it.
 
-For the desktop plugin, register the local source with `codex plugin marketplace add ./node_modules/hecue` using a compatible Codex CLI. Restart the desktop app, open Plugins, choose `hecue-local`, install `hecue` and start a new chat. Type `@hecue` and select the plugin. This changes your client configuration. Keep the source installed while registered.
+### Use the plugin across projects
+
+The portable skill above works on its own. For the full menu, use a compatible Codex CLI to register this local source and install the plugin. This changes your client configuration. Keep the source installed while registered.
+
+```sh
+codex plugin marketplace add ./node_modules/hecue
+codex plugin add hecue@hecue-local
+```
+
+Restart the client and start a new chat. Type `@hecue` and select `hecue` for a whole request. To check a specific action, clear the draft, type `$hecue:` and choose `hecue:plan`. You can check both labels without sending a message. Some clients also show the general skill as `hecue:hecue`.
+
+Try “`@hecue` My preferences disappear after a reload. Fix the save flow and check that failed saves keep the previous value.” The agent interprets your goal and limits. Hecue uses the approved scope, remaining budget and measured results to decide each step.
+
+- Start with `$hecue:scan` to map a project or `$hecue:plan` to define observable outcomes.
+- Use `$hecue:gaps` to find missed cases or `$hecue:challenge` to test the checks against a known defect.
+- Try `$hecue:repair` for a measured failure or `$hecue:verify` to check or reproduce a result.
+- Trace a verdict with `$hecue:evidence` or check readiness for local restoration with `$hecue:deliver`.
+
+Use `./node_modules/.bin/hecue actions` for the full menu. After the quick start, `./node_modules/.bin/hecue dispatch my-task` previews the next step without running code. Expect a stop for approval. With an approved task, adding `--run` can continue the entire managed workflow and spend the remaining budget. Include `--action verify` to limit execution to the initial baseline. The `attempts` list records work done by this invocation. The `outcome` field separates passing checks, regressions, missing evidence and open reviews.
 
 Chat prefixes belong to the client. In the terminal use `./node_modules/.bin/hecue --help`. A selection grants no permission to run a project, transmit files or spend model calls.
 

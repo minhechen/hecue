@@ -67,6 +67,25 @@ test('N01 accepts a generic name and flags a reserved alias in a public example'
   assert.match(checkBoundaries(root).join('\n'), /N01.*@hecue\/kernel/);
 });
 
+test('N02 distinguishes brand prose from documented selectors, labels, paths and variables', t => {
+  const { root, write } = fixture(t);
+  const valid = [
+    '# Hecue', 'Use Hecue. Choose `hecue` or `hecue:plan` from the list. From Hecue.',
+    'Use `@hecue`, `/hecue`, `$hecue` or `$hecue:verify`. See [Hecue](https://example.com/hecue).',
+    'Run `hecue --help`. See `@hecue/contracts`, `hecue/sdk`, `.hecue` and `HECUE_HOME`.',
+    '```sh', 'cd hecue', 'hecue actions', '```',
+  ];
+  write('README.md', valid.join('\n'));
+  assert.deepEqual(checkBoundaries(root), []);
+  for (const [i, wrong] of ['Use hecue to verify.', 'Open `@Hecue`.', 'Try `$hecue:Plan`.',
+    'Type `/HECUE`.', 'Select `Hecue`.', 'Choose `Hecue:plan`.', 'Set `hecue_HOME`.'].entries()) {
+    write('docs/new.md', [...valid, wrong].join('\n'));
+    const errors = checkBoundaries(root);
+    assert.equal(errors.length, 1, 'case ' + i);
+    assert.ok(errors[0]!.includes('N02') && errors[0]!.endsWith('docs/new.md:' + (valid.length + 1)));
+  }
+});
+
 test('the CLI distinguishes a skipped name check from a private-list check', t => {
   const { root, write } = fixture(t);
   const tool = fileURLToPath(new URL('../tools/boundaries.ts', import.meta.url));

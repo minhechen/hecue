@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { needsJudgment, totals } from "@hecue/kernel";
+import { outcomeLines } from "./outcomes.ts";
 import { collect } from "./observe.ts";
 import { parsePlan, parseReview } from "@hecue/contracts";
 import { manifest, restorePatch, snapshot } from "../host/index.ts";
@@ -262,7 +263,7 @@ function qualityLines(build: Report["builds"][number]) {
 export function summary(r: Report, root?: string) {
   const lines = [
     r.taskId + " · " + r.status.toUpperCase() + " · " + r.delivery,
-    r.plan.request, "",
+    r.plan.request, ...outcomeLines(r), "",
   ];
   if (r.plan.memory) {
     const { scope, selection } = r.plan.memory;

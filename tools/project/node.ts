@@ -86,10 +86,11 @@ export function judgeModule(check: ModuleCheck, reading: unknown): boolean {
   validateModuleArguments(check.arguments);
   validateModule(reading);
   const expected = parseModuleJson(check.result);
-  if ("result" in reading && !!check.preserveArguments !== Object.hasOwn(reading, "argumentsUnchanged")) {
+  if ("result" in reading && (check.preserveArguments !== undefined) !== Object.hasOwn(reading, "argumentsUnchanged")) {
     throw new Error("Missing or unexpected module argument observation");
   }
-  return "result" in reading && reading.argumentsUnchanged !== false && isDeepStrictEqual(parseModuleJson(reading.result), expected);
+  return "result" in reading && (!check.preserveArguments || reading.argumentsUnchanged === true) &&
+    isDeepStrictEqual(parseModuleJson(reading.result), expected);
 }
 
 // This fixed program receives only the public entry and function inputs. Frame
@@ -125,7 +126,7 @@ const moduleRunner = String.raw`
       });
       // Reject lossy conversions such as undefined fields and NaN becoming null.
       if (result !== undefined && isDeepStrictEqual(value, parse(result))) {
-        return preserve ? { result, argumentsUnchanged: isDeepStrictEqual(args, parse(input)) } : { result };
+        return preserve !== undefined ? { argumentsUnchanged: isDeepStrictEqual(args, parse(input)), result } : { result };
       }
     } catch {}
     return { failure: "non-json" };

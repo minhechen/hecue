@@ -1,5 +1,5 @@
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import { localInput } from "../host/local.ts";
 import { experienceAdvice, experienceCodes, type ExperienceCode } from "./experience.ts";
 import type { repairBrief } from "./repair.ts";
@@ -95,6 +95,42 @@ async function register(home: string, taskId: string, directory: string, spec: P
     rmSync(root, { recursive: true, force: true });
     throw error;
   }
+}
+
+// Catch common copy mistakes before starting a repair. Inspect only the
+// selected inputs and their parent directories. The host still checks the
+// actual files and final manifest when applying the proposal.
+export function preflightHandoff(plan: Plan, input: string, proposal: string) {
+  const files = plan.project!.files;
+  const original = selected(input, files);
+  // Keep the same size limit on the writable batch as applyHandoff.
+  const fixed = files.filter(path => !plan.writable.includes(path));
+  const candidate = new Map([...selected(proposal, plan.writable), ...selected(proposal, fixed)]
+    .map(file => [file.path, file]));
+  const directories = new Set(["."]);
+  let changed = false;
+  for (const before of original) {
+    const path = before.path;
+    const after = candidate.get(path)!;
+    for (let dir = posix.dirname(path); !directories.has(dir); dir = posix.dirname(dir)) directories.add(dir);
+    if (before.mode !== after.mode) {
+      const octal = (mode: number) => mode.toString(8).padStart(4, "0");
+      throw new Error(`Proposal mode mismatch for ${path}. Expected ${octal(before.mode)}, found ${octal(after.mode)}. ` +
+        "Preserve file permissions when copying.");
+    }
+    if (before.content === after.content) continue;
+    if (!plan.writable.includes(path)) throw new Error("Restore the read-only proposal file " + path);
+    changed = true;
+  }
+  for (const dir of directories) {
+    for (const name of readdirSync(join(proposal, dir))) {
+      const path = posix.join(dir, name);
+      if (path !== ".git" && !directories.has(path) && !candidate.has(path)) {
+        throw new Error("Unexpected proposal entry " + JSON.stringify(path) + ". Copy only the selected files.");
+      }
+    }
+  }
+  if (!changed) throw new Error("Writer returned no change");
 }
 
 export function applyHandoff(plan: Plan, work: string, proposal: string) {

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { lessonRisk } from "../memory/service.ts";
 import { collect } from "./observe.ts";
 import { launchObserver } from "../web/context.ts";
-import { applyHandoff, projectPayload, environment, chromiumVersion } from "../project/plan.ts";
+import { applyHandoff, preflightHandoff, projectPayload, environment, chromiumVersion } from "../project/plan.ts";
 import { ProposalError } from "../host/edits.ts";
 import { repairBrief } from "../project/repair.ts";
 import { judgmentInput, saveJudgment } from "../project/judgment.ts";
@@ -14,12 +14,13 @@ import { planWithCodex, proposeProjectWithCodex } from "../host/codex.ts";
 import { proposeLocally } from "../host/local.ts";
 import { pinnedVersion } from "../host/isolation.ts";
 import { parseReview, type Plan } from "@hecue/contracts";
-import { type Artifact, type Attempt, type Receipt, type Usage, needsJudgment, planningStep, totals } from "@hecue/kernel";
+import { type Artifact, type Attempt, type Receipt, type Usage, needsJudgment, planningStep } from "@hecue/kernel";
 import { freezePatch, manifest, proposeWithCodex, restorePatch, snapshot } from "../host/index.ts";
 import { append, load, recordEffect, type History } from "./journal.ts";
 import { checkReceipt, describe, sha } from "./evidence.ts";
 import { verifySources } from "./sources.ts";
 import { makePlan, scenario } from "./plans.ts";
+import { schedule } from "./schedule.ts";
 import { publishCandidate } from "./stage.ts";
 
 export async function createTask(home: string, examples: string, id: string, project: string, writer: Writer["kind"] = "fixture",
@@ -266,11 +267,17 @@ export async function perform(root: string, history: History, writer: Writer = {
     prediction: "Resolve each failure while preserving all other declared outcomes.",
   } : scenario(plan.projectId);
   if (!grant) throw new Error("Approve the plan before dispatch");
+  if (current && !judging && plan.outcomeReview && schedule(root, history.state).reason === "call-limit") {
+    throw new Error("Reserve enough calls for a repair and its independent review");
+  }
   if (plan.project && plan.environmentId !== environment(plan.project.checks, plan.project.build)) throw new Error("Project environment drift");
   if (plan.modelLimit && (!grant.model || writer.kind !== managedWriter(plan).kind)) throw new Error("Model approval required");
   if (current && plan.writerId !== writer.kind + "-writer") throw new Error("Writer outside approved plan");
   if (receipts.some(receipt => checkReceipt(root, receipt, plan.inputDigest).missing.length)) {
     throw new Error("Recheck missing evidence before repair");
+  }
+  if (current && plan.project && writer.kind === "handoff" && schedule(root, history.state).step === "candidate") {
+    preflightHandoff(plan, join(root, "input"), writer.directory);
   }
   const started = Date.now();
   // Leave a full observation window after a long proposal on multi-step sites.
@@ -385,21 +392,11 @@ export async function recover(root: string, history: History) {
 export async function executeManaged(root: string, initial: History, prepareOnly = false) {
   let history = initial;
   for (;;) {
-    const { plan, grant, phase, active, receipts, charges, builds, spentMs } = history.state;
-    const limit = plan.modelLimit;
-    if (!limit || !grant?.model) throw new Error("Approve a managed plan first");
-    const last = receipts.at(-1);
-    if (phase !== "ready" || active || (prepareOnly && !planningStep(plan))) return history;
-    if (grant.expires - Date.now() <= 10000) {
-      throw new Error("Insufficient grant time. Revoke, resume and approve this task again.");
-    }
-    const accounting = totals(charges);
-    if ((last || planningStep(plan)) && (!accounting.usageComplete || accounting.calls >= limit.maxCalls ||
-        (limit.maxTokens !== undefined && accounting.totalTokens >= limit.maxTokens) ||
-        plan.budget.totalMs - spentMs - plan.budget.reserveMs <= 10000)) return history;
-    if (last && !needsJudgment(history.state) && ((plan.outcomeReview && accounting.calls + 2 > limit.maxCalls) ||
-        checkReceipt(root, last, plan.inputDigest).status !== "failed" ||
-        builds >= plan.budget.maxBuilds)) return history;
+    const { plan, grant } = history.state;
+    if (!plan.modelLimit || !grant?.model) throw new Error("Approve a managed plan first");
+    if (prepareOnly && !planningStep(plan)) return history;
+    const decision = schedule(root, history.state);
+    if (decision.step === "stop") return history;
     history = await perform(root, history, managedWriter(plan), true);
   }
 }

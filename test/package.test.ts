@@ -6,6 +6,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { actionNames } from "../tools/actions.ts";
 
 test("a private distribution exposes only a read-only report reader to a separate consumer", t => {
   const root = mkdtempSync(join(tmpdir(), "hecue-package-"));
@@ -23,18 +24,32 @@ test("a private distribution exposes only a read-only report reader to a separat
   const dist = join(root, "dist");
   assert.equal(existsSync(dist), false);
 
+  const skills = ["hecue", ...actionNames].flatMap(name => [
+    `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
+  ]);
   for (const file of ["VERSION", "README.md", "LICENSE", "tools/sdk.ts", "tools/runtime/writer.ts",
-    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
-    "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml",
+    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json", ...skills,
     "examples/web/poster/index.html", "examples/web/settings/index.html"]) copy(file);
   writeFileSync(join(root, "plugins/hecue/private.md"), "excluded");
+  const unlisted = "plugins/hecue/skills/unlisted/SKILL.md";
+  mkdirSync(dirname(join(root, unlisted)));
+  writeFileSync(join(root, unlisted), "excluded");
+  const extra = "plugins/hecue/skills/hecue/assets/draft.png";
+  mkdirSync(dirname(join(root, extra)), { recursive: true });
+  writeFileSync(join(root, extra), "excluded");
   writeFileSync(join(root, "tools/cli.ts"), 'console.log(new URL("./writer.mjs", import.meta.url).pathname)');
   writeFileSync(join(root, "examples/web/poster/local-only.txt"), "excluded");
   const result = pack();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(existsSync(join(dist, "examples/web/poster/local-only.txt")), false);
   assert.equal(existsSync(join(dist, "plugins/hecue/private.md")), false);
+  assert.equal(existsSync(join(dist, unlisted)), false);
+  assert.equal(existsSync(join(dist, extra)), false);
   const metadata = JSON.parse(readFileSync(join(dist, "package.json"), "utf8"));
+  for (const file of skills) {
+    assert.ok(metadata.files.includes(file), file);
+    assert.deepEqual(readFileSync(join(dist, file)), readFileSync(file), file);
+  }
   assert.equal(metadata.private, true);
   assert.deepEqual(metadata.bin, { hecue: "cli.mjs" });
   assert.deepEqual(metadata.dependencies, { playwright: "1.61.1", esbuild: "0.27.4" });

@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { test, type TestContext } from "node:test";
 import { freezePatch, manifest, restorePatch, snapshot } from "../tools/host/index.ts";
 
@@ -88,4 +89,41 @@ test("links and overlapping destinations cannot enter synthetic copies or patche
   assert.throws(() => freezePatch(original, candidate, [path], patch), /links/);
   assert.throws(() => snapshot(candidate, patch), /links/);
   assert.equal(existsSync(patch), false);
+});
+
+test("restoring text patches preserves exact private, public and executable modes across umasks", t => {
+  const { original, path, candidate, patch, restored } = workspace(t);
+  const modes = { [path]: 0o644, other: 0o600, script: 0o755, private: 0o700 };
+  for (const [name, mode] of Object.entries(modes)) {
+    writeFileSync(join(original, name), "before\n");
+    chmodSync(join(original, name), mode);
+  }
+  snapshot(original, candidate);
+  for (const name of Object.keys(modes)) writeFileSync(join(candidate, name), "after\n");
+  const expected = freezePatch(original, candidate, Object.keys(modes), patch);
+  const module = pathToFileURL(join(import.meta.dirname, "../tools/host/workspace.ts")).href;
+  const script = `import { restorePatch } from ${JSON.stringify(module)};
+    const [source, patch, destination, digest] = process.argv.slice(1);
+    restorePatch(source, patch, destination, digest);`;
+  for (const mask of ["077", "022"]) {
+    const target = restored + mask;
+    execFileSync("/bin/sh", ["-c", 'umask "$1" && shift && exec "$@"', "restore", mask,
+      process.execPath, "--input-type=module", "-e", script, original, patch, target, expected]);
+    assert.equal(manifest(target), expected);
+  }
+});
+
+test("a patch cannot request a mode change or replace a file with a link during restore", t => {
+  const { original, path, candidate, patch, restored } = workspace(t);
+  chmodSync(join(original, path), 0o644);
+  snapshot(original, candidate);
+  writeFileSync(join(candidate, path), "changed\n");
+  const expected = freezePatch(original, candidate, [path], patch);
+  const text = readFileSync(patch, "utf8");
+  for (const mode of ["100755", "120000"]) {
+    const directive = `diff --git a/${path} b/${path}\nold mode 100644\nnew mode ${mode}\n`;
+    writeFileSync(patch, text.replace("--- a/", directive + "--- a/"));
+    assert.throws(() => restorePatch(original, patch, restored, expected), /mode/);
+    assert.equal(existsSync(restored), false);
+  }
 });

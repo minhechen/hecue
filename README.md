@@ -10,30 +10,78 @@ Give Hecue a plain-language request and a trusted local project. It maps the rel
 
 ## Choose Hecue in chat
 
-Type the lowercase shortcut, select `hecue` in the suggestions, then describe the result you want. Try this request in a fresh Codex CLI session in this checkout.
+Type shortcuts in lowercase. Select `@hecue` in the plugin picker and describe the result you want. Hecue can choose the steps for you.
 
-> `$hecue` Scan the poster example and tell me how to detect a preview saved as the original. Stop after planning.
+> `@hecue` Our settings page says “Saved” but my changes disappear. Fix it and check that a failed save leaves my previous settings intact.
 
-Look for **hecue** with the English description “Plan, fix, verify results”. Your client controls the icon and how much of the description appears. The skill follows your request language for replies and defaults to English when no language is clear.
+The chat agent interprets the request and its limits. Hecue checks the project scope, permissions and task history before each operation. A useful answer tells you what happened before and after, what still works, and which claims lack evidence. For planning only, try “`$hecue:plan` How would you detect a successful download that saved the wrong file?”
+
+Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear.
 
 | Where you are | What to type | What makes it available |
 | --- | --- | --- |
 | Codex CLI or IDE extension | `$hecue` | Open this trusted checkout. Use `/skills` if you need to find it. |
-| ChatGPT desktop with local project access | `@hecue` | Install `hecue` from `hecue-local` in the Plugins directory, then start a new chat. |
+| Codex skill picker with the plugin installed | `$hecue:` | Pick a specific action such as `hecue:plan` from the [plugin menu](#choose-an-action). |
+| Codex or ChatGPT with a plugin picker and local project access | `@hecue` | Install `hecue` from `hecue-local` in the Plugins directory, then start a new chat. |
 | Cursor Agent (Grok Build) | `/hecue` | In Agent chat, type `/hec` and press Tab. For a separate project, copy the skill to `.cursor/skills/hecue`. |
 | VS Code with GitHub Copilot Chat | `/hecue` | Open a trusted project with skills enabled. Type `/hec` in Chat and press Tab to insert `/hecue`. |
 | Claude Code | `/hecue` | Open this checkout with project skills enabled. |
 | Terminal in this checkout | `node tools/cli.ts --help` | Install the dependencies below. A locally installed package uses `./node_modules/.bin/hecue`. |
 
-These entry points share [one workflow](plugins/hecue/skills/hecue/SKILL.md). Pick one. The desktop plugin is optional for Codex CLI. A plugin installation can also show a namespaced skill alongside the project skill. Choose the project skill for `$hecue`.
+Use the [general skill](plugins/hecue/skills/hecue/SKILL.md) or `@hecue` when you want Hecue to choose the next step. Installing the plugin adds the action menu. The project skill works on its own.
 
-To check an installation without sending a prompt, select the suggestion and check the inserted name. To check execution, ask the agent to run the local CLI with `--version` and report its output. Expect `0.0.1`. Chat execution requires model access even when the picker works.
+To check an installation without sending a prompt, open a new chat. Type `@hecue` and select `hecue`. Clear the draft, type `$hecue:` and choose `hecue:plan`. Check the selected label before sending. If the skill picker shows only the general skill, check that the plugin is installed and enabled. To check execution, ask the agent to run the local CLI with `--version` and report its output. Expect `0.0.1`. Chat execution requires model access even when the picker works.
 
-If a client reads [the project instructions](AGENTS.md) and passes the literal prompt through, either `$hecue` or `@hecue` at the start asks for that workflow. A client can reserve a prefix for files or other tools. If the picker does not offer Hecue, write “Use hecue to check whether saved settings survive a reload.” The agent still needs access to the [skill](plugins/hecue/skills/hecue/SKILL.md), CLI and local project. Selection alone grants no permission to run project code, send files or spend model calls.
+When a client forwards the literal shortcut, Hecue accepts mixed case for the name and action. Your client controls picker search and may reserve a prefix for files or other tools. If the picker is unavailable, try “Use Hecue to check whether saved settings survive a reload.” The agent still needs access to the [skill](plugins/hecue/skills/hecue/SKILL.md), CLI and local project. Selection alone grants no permission to run project code, send files or spend model calls.
+
+### Choose an action
+
+Type `$hecue:` in a Codex skill picker and keep typing to narrow the list. Select one suggestion, then write your request. For example, try “`$hecue:gaps` Could the save confirmation appear even if the setting is lost after a reload?” The colon opens a search in the picker. Leave it out of terminal commands.
+
+| Shortcut | When to use it |
+| --- | --- |
+| `$hecue:scan` | Find the files and entry points involved in a request. |
+| `$hecue:plan` | Define what success looks like and how to observe it. |
+| `$hecue:gaps` | Find broken behavior that could still pass the checks. |
+| `$hecue:repair` | Fix a measured failure and retest the change. |
+| `$hecue:verify` | Measure a baseline, check saved evidence or reproduce a result. |
+| `$hecue:challenge` | Compare a working version with a known defect to test the checks. |
+| `$hecue:evidence` | Trace a verdict to the observations behind it. |
+| `$hecue:deliver` | Check readiness or restore a verified project to a fresh directory. |
+
+### How automatic execution works
+
+The chat agent chooses a scope from the request and respects explicit restrictions such as “only inspect”. The CLI accepts a literal selector or a forwarded Codex mention for this plugin. When the client consumes the selection, pass the remaining request with `--action auto` or the chosen action. A specialist still limits the work if the general mention is also present. The CLI uses recorded task state to decide what can run. Try these read-only commands from the checkout.
+
+```sh
+node tools/cli.ts actions
+node tools/cli.ts route examples/web/settings '@hecue Check whether a saved preference survives a reload.'
+node tools/cli.ts route examples/web/settings '$hecue:scan Find the save handler.'
+```
+
+After creating a [managed task](#start-with-a-request) or a [local project](#run-a-project), replace `ID` with its task ID. Keep its original working directory and task home.
+
+| Command after `node tools/cli.ts` | Execution boundary |
+| --- | --- |
+| `dispatch ID` | Preview the next decision, permissions needed, scope, budget and current evidence. |
+| `dispatch ID --action gaps` | Review coverage and weak checks without changing frozen criteria. Suggestions do not establish a defect. |
+| `dispatch ID --action plan --run` | With managed approval, design checks and review omissions. Stop before measurement. |
+| `dispatch ID --action verify --run` | Measure an approved first baseline only. A second call inspects the record. |
+| `dispatch ID --action repair --run` | Attempt one authorized edit with local checks. Supply `--proposal DIRECTORY` for a handoff. |
+| `dispatch ID --run` | Continue approved work until completion or a stop. A managed task can spend its remaining call budget, including independent judgment when configured. A handoff can measure one supplied proposal. |
+
+Read `effect` and `attempts` to see what actually ran. Read `outcome` for the measured result. An exit code of zero also covers a preview or a safe stop. When `needsProposal` is true, prepare the authorized change in a separate copy and supply it with `--run --proposal DIRECTORY`. Missing evidence, unresolved usage, an interrupted task or an exhausted budget can block further work. A specific action never switches to the full loop. Comparing two trusted copies and delivering files still require separate commands and approval.
 
 ### Set up the desktop plugin
 
-The [local marketplace](.agents/plugins/marketplace.json) is included in the checkout. Restart the desktop app after opening this project. In Plugins, look for `hecue-local`. If the source is missing and you want to register it, run `codex plugin marketplace add .` in this checkout with a compatible Codex CLI, then reopen the app. This adds a local source to your client configuration. Install `hecue` and select it with `@hecue` in a new chat. The plugin supplies instructions. It does not install Node, the CLI or a connection to your files.
+To use Hecue across projects, register the [local marketplace](.agents/plugins/marketplace.json) and install the plugin from this checkout with a compatible Codex CLI. Skip the first command if this source is already registered.
+
+```sh
+codex plugin marketplace add .
+codex plugin add hecue@hecue-local
+```
+
+This updates your user configuration. Keep the source available. You can also install `hecue` from `hecue-local` in Plugins after registering the source. Restart the client and open a new chat. Look for `@hecue` in the plugin picker and `$hecue:plan` in the skill picker. Some clients also list the general skill as `hecue:hecue`. The plugin supplies instructions. It does not install Node, the CLI or a connection to your files.
 
 For another project, see [the private archive setup](tools/archive-readme.md#choose-hecue-in-chat). The project shortcuts depend on Git preserving symbolic links. The archive includes regular skill files for clients that require a copy.
 
@@ -197,11 +245,11 @@ node tools/cli.ts run titles-local
 node tools/cli.ts show titles-local
 ```
 
-Expect `spaces` to fail and `control` to pass. Prepare the proposed change separately and ask Hecue to check it.
+Expect `spaces` to fail and `control` to pass. Copy only the selected files and preserve their permission bits. Hecue checks the proposed paths and modes before spending a repair attempt.
 
 ```sh
 mkdir tmp/edited-copy &&
-  cp -R tmp/my-tool/. tmp/edited-copy/ &&
+  cp -Rp tmp/my-tool/. tmp/edited-copy/ &&
   printf '%s\n' 'export default input => input.trim().replace(/\s+/g, " ");' > tmp/edited-copy/lib/title.mjs
 node tools/cli.ts repair titles-local ./tmp/edited-copy
 node tools/cli.ts show titles-local
@@ -326,7 +374,7 @@ For TypeScript, a top-level `build` object can declare a single bundle. For exam
 | Scope | What runs |
 | --- | --- |
 | Node.js 24 on macOS | A fresh, restricted process per case. Exact UTF-8 stdout, stderr and exit code, including trailing newlines. Five seconds per case and 128 KiB combined output. Local imports only. |
-| Exported function | A fresh restricted Node process calls the named or default export with JSON arguments and compares its JSON result. Set `preserveArguments: true` to compare nested input values after completion. New outcome reviews enable this for recognized instructions such as “Do not mutate inputs.” Inspect the locked checks. Temporary changes reversed before completion are invisible. |
+| Exported function | A fresh restricted Node process calls the named or default export with JSON arguments and compares its JSON result. New outcome reviews also compare nested input values after a successful call. With `preserveArguments: true`, a change fails the check. With `false`, the reviewer sees the comparison and can assess intentional in-place changes. Omitting the field in a manual check skips the comparison. Temporary changes reversed before completion are invisible. |
 | Local HTTP service | Private Unix socket on macOS. Up to 12 requests per case. Response status and body, optional restarts and independent SQLite table and column checks. No live database. |
 | Build | Pinned esbuild 0.27.4, selected local sources and Node built-ins for a Node target. Bundling does not type-check the project. |
 | Static website | Pinned Chromium, fresh offline storage per case and selected files served in memory. [Drive keyboard and pointer interactions](#check-a-website), then check text, form state or layout. Matching requires consecutive samples, no browser errors and no blocked requests. Inspect the screenshot for visual quality. |

@@ -53,9 +53,34 @@ function namePattern(name: string): RegExp {
   return new RegExp(`(^|[^a-z0-9])${words.join('[^a-z0-9]*')}($|[^a-z0-9])`);
 }
 
+// User input is case tolerant. Published examples always show the canonical spelling.
+function checkDocumentation(file: string, text: string, errors: string[]) {
+  let fenced = false;
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    const fail = (expected: string) => errors.push(`N02 expected ${expected} in ${file}:${index + 1}`);
+    for (const [token] of line.matchAll(/[@$/]hecue\b(?::[a-z0-9-]*)?|\bhecue:[a-z0-9-]+\b/gi)) {
+      if (token !== token.toLowerCase()) fail(token.toLowerCase());
+    }
+    for (const [variable] of line.matchAll(/\bhecue_[a-z0-9_]+\b/gi)) {
+      if (variable !== variable.toUpperCase()) fail(variable.toUpperCase());
+    }
+    if (fenced || /^name: /.test(line)) continue;
+    // Inline code holds labels, CLI names and identifiers. Paths and link targets
+    // are separate from the surrounding brand prose.
+    const prose = line.replace(/`[^`]*`|\]\([^)]+\)/g, "");
+    for (const [brand] of prose.matchAll(/(?<![\w.@$/-])hecue\b(?![-/:])/gi)) {
+      if (brand !== "Hecue") fail("Hecue");
+    }
+    for (const [, label] of line.matchAll(/`(hecue)(?=[` /-])/gi)) {
+      if (label !== "hecue") fail("hecue");
+    }
+  }
+}
+
 export function checkBoundaries(root: string, reserved: readonly string[] = []): string[] {
   const files = globSync(['*.md', 'package.json', 'tsconfig.json', 'playwright.config.ts',
-    '.agents/plugins/marketplace.json', 'plugins/**/*.{json,md,yaml,svg}',
+    '.agents/plugins/marketplace.json', 'plugins/**/*.{json,md,yaml,svg,html}',
     '{packages,tools,test,browser,examples,docs}/**/*.{ts,tsx,mts,cts,js,mjs,cjs,jsx,json,md,html}'],
     { cwd: root, exclude: ['**/node_modules/**', '**/dist/**'] })
     .map(file => file.split(sep).join('/')).sort();
@@ -65,9 +90,12 @@ export function checkBoundaries(root: string, reserved: readonly string[] = []):
   const patterns = reserved.map(namePattern);
   for (const file of files) {
     const text = readFileSync(resolve(root, file), 'utf8');
+    if (file.endsWith('.md')) checkDocumentation(file, text, errors);
+    if (file === 'package.json' && JSON.parse(text).name !== 'hecue') errors.push('N02 expected hecue in package.json');
     if (/^packages\/[^/]+\/package\.json$/.test(file)) {
       const { name, exports: entry } = JSON.parse(text);
       if (typeof name !== 'string') errors.push(`Missing package name in ${file}`);
+      else if (!/^@hecue\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) errors.push(`N02 invalid package name in ${file}`);
       else if (entries.has(name)) errors.push(`N01 duplicate package ${name} in ${file}`);
       else if (typeof entry !== 'string') errors.push(`Expected a single workspace entry point in ${file}`);
       else entries.set(name, posix.join(posix.dirname(file), entry));

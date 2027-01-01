@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+import { actionNames } from "../tools/actions.ts";
 
 test("candidate receipt binds new sources and the exact archive while excluding local material", t => {
   const cwd = mkdtempSync(join(tmpdir(), "hecue-receipt-"));
@@ -19,7 +20,10 @@ test("candidate receipt binds new sources and the exact archive while excluding 
   const files = ["LICENSE", "README.md", "VERSION", "cli.mjs", "examples/web/poster/index.html",
     "examples/web/settings/index.html", "package.json", "sdk.d.mts", "sdk.mjs", "writer.mjs",
     ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
-    "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml"];
+    ...["hecue", ...actionNames].flatMap(name => [
+      `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
+    ]),
+  ];
   for (const prefix of ["dist", "package"]) {
     for (const file of files) write(prefix + "/" + file, file);
     chmodSync(join(cwd, prefix, "cli.mjs"), 0o755);
@@ -45,10 +49,13 @@ test("candidate receipt binds new sources and the exact archive while excluding 
   assert.notEqual(first, second);
   write(".local/subdir/report.json", "changed");
   assert.notEqual(second, digest());
-  write("package/writer.mjs", "unrelated");
-  archive();
-  assert.match(verify().stderr, /Archive differs at writer.mjs/);
-  write("package/writer.mjs", "writer.mjs");
+  for (const file of ["writer.mjs", "plugins/hecue/plugin.json",
+    "plugins/hecue/skills/scan/SKILL.md", "plugins/hecue/skills/deliver/agents/openai.yaml"]) {
+    write("package/" + file, "changed");
+    archive();
+    assert.ok(verify().stderr.includes("Archive differs at " + file), file);
+    write("package/" + file, file);
+  }
   archive();
   write("test/untracked.test.ts", "new case");
   assert.match(verify().stderr, /inputs or outputs changed/);

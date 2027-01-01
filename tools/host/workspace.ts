@@ -119,6 +119,11 @@ export function restorePatch(base: string, patch: string, destination: string, e
   if (!stat.isFile() || stat.size > maxPatchBytes) throw new Error("Invalid patch file");
   const contents = readFileSync(patch, "utf8");
   if (!contents.startsWith(header(original.digest))) throw new Error("Input snapshot drift");
+  // freezePatch emits unified text diffs only. Reject Git metadata before
+  // restoring permissions so an explicit mode change can never be masked.
+  if (/\n(?:diff --git |(?:old|new|new file|deleted file) mode )/.test(contents)) {
+    throw new Error("Patch mode changes and Git metadata are unsupported");
+  }
   const staging = mkdtempSync(join(dirname(out), ".hecue-restore-"));
   try {
     if (snapshot(base, staging) !== original.digest) throw new Error("Input changed during restore");
@@ -130,7 +135,19 @@ export function restorePatch(base: string, patch: string, destination: string, e
       },
     });
     if (apply.error || apply.status !== 0) throw new Error("Unable to apply patch to the snapshot");
-    const result = scan(staging);
+    // Git recreates edited files using the caller's umask. Restore the
+    // original permissions only on regular, unlinked, content-edited files.
+    // The full manifest and the permitted changes are still checked below.
+    let result = scan(staging);
+    let adjusted = false;
+    for (const [index, file] of result.files.entries()) {
+      const before = original.files[index];
+      if (before?.path === file.path && before.sha256 !== file.sha256 && before.mode !== file.mode) {
+        chmodSync(join(staging, file.path), before.mode);
+        adjusted = true;
+      }
+    }
+    if (adjusted) result = scan(staging);
     const modified = changes(original, result);
     if (allowed && modified.some(path => !allowed.includes(path))) throw new Error("Out-of-scope restored change");
     if (result.digest !== expectedDigest) throw new Error("Restored manifest differs from the candidate");

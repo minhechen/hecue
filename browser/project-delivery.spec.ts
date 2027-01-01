@@ -45,12 +45,24 @@ test("a new project uses its own checks, delivers to a fresh directory and loses
     const prior = manifest(original);
     run("project", "sum", original, recipe);
     run("approve", "sum");
+    const preview = run("dispatch", "sum");
+    expect(preview).toMatchObject({ effect: "preview", decision: { step: "baseline" }, attempts: [] });
+    expect(run("dispatch", "sum", "--action", "repair", "--run", "--proposal", proposal))
+      .toMatchObject({ digest: preview.digest, effect: "outside-selection", attempts: [] });
     const baseline = run("run", "sum");
+    expect(run("dispatch", "sum", "--action", "verify", "--run")).toMatchObject({
+      effect: "outside-selection", digest: baseline.digest, attempts: [], mayRunWithinSelection: false,
+    });
+    expect(run("dispatch", "sum", "--run")).toMatchObject({ effect: "needs-proposal", digest: baseline.digest });
     expect(baseline.builds[0].findings.map((f: { status: string }) => f.status)).toEqual(["failed", "failed"]);
     expect(execute("show", "sum").stdout).toContain("Unexpected text. See " + baseline.builds[0].attemptId + "/evidence/view.json");
     run("export", "sum", bundle + "-failed", "--approve");
     expect(execute("restore", bundle + "-failed", target).stderr).toMatch(/passing project/);
     const report = run("repair", "sum", proposal);
+    const complete = run("dispatch", "sum", "--run");
+    expect(complete).toMatchObject({ effect: "stopped", decision: { reason: "finished" }, digest: report.digest,
+      outcome: { improved: ["total", "view"], releaseApproved: false } });
+    expect(run("dispatch", "sum", "--action", "deliver").ready).toBe(true);
     expect(report).toMatchObject({ mode: "project", status: "passed", phase: "finished", releaseApproved: false });
     expect(readReport(report).mode).toBe("project");
     expect(run("replay", "sum")).toEqual(report);
@@ -71,6 +83,10 @@ test("a new project uses its own checks, delivers to a fresh directory and loses
     expect(execute("verify", bundle).stderr).toMatch(/drift/);
     expect(execute("restore", bundle, target + "-other").status).toBe(1);
     rmSync(join(home, "sum", file));
+    expect(run("dispatch", "sum", "--action", "deliver").ready).toBe(false);
+    expect(run("dispatch", "sum", "--run")).toMatchObject({
+      effect: "stopped", decision: { reason: "missing-evidence" }, outcome: { improved: [], status: "pending" },
+    });
     expect(run("inspect", "sum")).toMatchObject({ status: "pending", delivery: "preview" });
   } finally {
     rmSync(dir, { recursive: true, force: true });

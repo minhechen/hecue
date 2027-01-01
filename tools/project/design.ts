@@ -8,6 +8,17 @@ const categories = ["target", "control", "boundary", "failure", "persistence", "
 type Category = typeof categories[number];
 type Check = ProjectSpec["checks"][number];
 
+// An explicit non-mutation request is enforced locally. For other wording,
+// always collect the comparison for the independent reviewer without assuming
+// that an in-place operation is a defect.
+function requiresPreservation(request: string) {
+  const text = request.toLowerCase().replace(/\s+/g, " ").replaceAll("’", "'");
+  const object = "(?:(?:the|any|my|our|its|original|supplied|provided|passed|caller-owned|input) ){0,4}" +
+    "(?:inputs?|arguments?|options?|objects?|arrays?|rows?|trees?|lists?|parameters?)\\b";
+  return new RegExp("\\b(?:do not|don't|never|without|must not) (?:mutat(?:e|ing)|chang(?:e|ing)|modify(?:ing)?) " + object).test(text) ||
+    new RegExp("\\b(?:leave|keep) " + object + "(?:(?:, | and | or )" + object + "){0,3} (?:unchanged|untouched|intact|unmodified)\\b").test(text);
+}
+
 function buildFor(plan: Plan): ProjectBuild | undefined {
   const { browserBuild, entries } = plan.intent!;
   if (browserBuild) return { ...browserBuild, platform: "browser", format: "esm" };
@@ -242,9 +253,8 @@ export function refinePlan(plan: Plan, response: unknown, risk?: Risk) {
       if (check.referenceArguments === "") delete check.referenceArguments;
     }
     if ("preserveArguments" in check) throw new Error("Unexpected argument policy");
-    if (check.kind === "module" && plan.outcomeReview?.guidance &&
-        /\b(?:do not|don't|never|without) (?:mutat(?:e|ing)|chang(?:e|ing)|modify(?:ing)?) (?:the )?(?:input|argument|option)s?\b/i.test(plan.request)) {
-      check.preserveArguments = true;
+    if (check.kind === "module" && plan.outcomeReview?.guidance) {
+      check.preserveArguments = requiresPreservation(plan.request);
     }
     labels.push(category as Category);
     if (check.kind === "service" && check.database === null) delete check.database;

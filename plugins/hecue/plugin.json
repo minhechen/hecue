@@ -7,10 +7,12 @@
     "com.openai": {
       "interface": {
         "displayName": "hecue",
-        "shortDescription": "Plan, fix, verify results",
+        "shortDescription": "Plan changes, fix issues and verify real-world outcomes",
         "longDescription": "Define what success looks like, check the original behavior and test a proposed change. Inspect the evidence for each result and see what still needs review.",
         "defaultPrompt": [
-          "@hecue Check whether saved settings survive a reload."
+          "@hecue Fix the settings page so saved preferences survive a reload. Verify what a returning user sees.",
+          "@hecue Find a case where a broken change could still pass our checks. Stop before editing.",
+          "@hecue Show what changed between the original and the latest measured build."
         ]
       }
     }

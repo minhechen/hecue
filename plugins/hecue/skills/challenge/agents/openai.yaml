@@ -1,0 +1,6 @@
+interface:
+  display_name: "hecue:challenge"
+  short_description: "Test whether a known defect escapes detection"
+  default_prompt: "$hecue:challenge Check if my-task detects a version that only pretends to save."
+policy:
+  allow_implicit_invocation: false

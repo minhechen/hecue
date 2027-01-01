@@ -66,7 +66,7 @@ function webSignal(check: Extract<Check, { kind: "web" }>, reading: WebReading):
 function classify(check: Check, reading: Record<string, unknown>): Signal {
   if (check.kind === "web") return webSignal(check, reading as WebReading);
   if (check.kind === "module") {
-    if (reading.argumentsUnchanged === false) return { cause: "mutation", symptom: "arguments changed" };
+    if (check.preserveArguments && reading.argumentsUnchanged === false) return { cause: "mutation", symptom: "arguments changed" };
     if ("failure" in reading) return { cause: "behavior", symptom: "export failed to return a JSON value" };
     const expected: unknown = JSON.parse(check.result);
     const actual: unknown = JSON.parse(String(reading.result));

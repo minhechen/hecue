@@ -18,10 +18,36 @@ const cache = join(stage, "cache");
 const deps = join(stage, "dependencies");
 const dist = resolve("dist");
 const binary = "@esbuild/" + process.platform + "-" + process.arch;
+const skillFiles = ["SKILL.md", "agents/openai.yaml"];
+// Check the shipped plugin against the public picker entries independently of the build list.
+const actions = ["scan", "plan", "gaps", "repair", "verify", "challenge", "evidence", "deliver"];
+const actionFiles = actions.flatMap(name => [
+  `skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`,
+]);
+
+function checkActions(plugin) {
+  assert.deepEqual(readdirSync(join(plugin, "skills")).sort(), ["hecue", ...actions].sort());
+  for (const file of actionFiles) {
+    const path = join(plugin, file);
+    assert.ok(lstatSync(path).isFile(), path);
+    const expected = join("plugins/hecue", file);
+    assert.deepEqual(readFileSync(path), readFileSync(expected), path);
+  }
+}
+
+function checkSkill(folder) {
+  for (const file of skillFiles) {
+    const path = join(folder, file);
+    assert.ok(lstatSync(path).isFile(), path);
+    assert.deepEqual(readFileSync(path), readFileSync(join("plugins/hecue/skills/hecue", file)), path);
+  }
+  const config = readFileSync(join(folder, "agents/openai.yaml"), "utf8");
+  assert.doesNotMatch(config, /^\s*icon_(small|large):/m);
+}
 
 function run(command, args, input) {
   return execFileSync(command, args, {
-    cwd: prefix, env: { HOME: user, HECUE_HOME: tasks, PATH: process.env.PATH, TMPDIR: cache },
+    cwd: prefix, env: { HOME: user, HECUE_HOME: tasks, XDG_CONFIG_HOME: join(cache, "config"), PATH: process.env.PATH, TMPDIR: cache },
     timeout: 60_000, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], input,
   });
 }
@@ -91,7 +117,8 @@ try {
     "LICENSE", "README.md", "VERSION", "package.json", "cli.mjs", "writer.mjs", "sdk.mjs", "sdk.d.mts",
     "examples/web/poster/index.html", "examples/web/settings/index.html",
     ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json",
-    "plugins/hecue/skills/hecue/SKILL.md", "plugins/hecue/skills/hecue/agents/openai.yaml",
+    ...skillFiles.map(file => "plugins/hecue/skills/hecue/" + file),
+    ...actionFiles.map(file => "plugins/hecue/" + file),
   ].sort(), "Unexpected archive contents");
 
   function install() {
@@ -113,14 +140,33 @@ try {
   const descriptor = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8"));
   assert.equal(descriptor.name, entry.name);
   assert.equal(descriptor.version, version);
-  assert.equal(descriptor.extensions["com.openai"].interface.displayName, entry.name);
+  const ui = descriptor.extensions["com.openai"].interface;
+  assert.equal(ui.displayName, entry.name);
+  assert.equal("logo" in ui, false);
+  assert.equal("composerIcon" in ui, false);
   assert.equal(catalog.interface.displayName, catalog.name);
-  const skill = join(plugin, "skills", entry.name, "SKILL.md");
-  assert.deepEqual(readFileSync(skill), readFileSync("plugins/hecue/skills/hecue/SKILL.md"));
+  checkSkill(join(plugin, "skills", entry.name));
+  checkActions(plugin);
   const skillDirs = [".agents", ".cursor", ".claude", ".github"];
   for (const dir of skillDirs) assert.ok(!existsSync(join(prefix, dir)), dir);
   const help = run(cli, ["--help"]);
-  for (const selector of ["$hecue", "@hecue", "/hecue"]) assert.ok(help.includes(selector));
+  for (const selector of ["$hecue", "@hecue", "/hecue", "$hecue:", "dispatch ID"]) assert.ok(help.includes(selector));
+  const menu = JSON.parse(run(cli, ["actions"]));
+  assert.deepEqual(menu.map(item => item.selector), actions.map(name => "$hecue:" + name));
+  const selected = JSON.parse(run(cli, ["route", prefix, "$hecue:evidence Show the latest result."]));
+  assert.equal(selected.action, "evidence");
+  assert.equal(selected.request, "Show the latest result.");
+  const request = "Keep src/SomeFile.ts and Task-ID unchanged.";
+  const route = (...args) => JSON.parse(run(cli, ["route", prefix, ...args]));
+  const automatic = route("@hecue " + request);
+  assert.equal(automatic.request, request);
+  assert.equal(automatic.action, "auto");
+  for (const token of ["@HECUE", "$HeCue", "/hEcUe", "[@Hecue](plugin://hecue@hecue-local)"]) {
+    assert.deepEqual(route(token + " " + request), automatic);
+  }
+  assert.deepEqual(route("$HECuE:PlAn " + request), route(request, "--action", "pLaN"));
+  assert.equal(route("$HECUE:PlAn " + request, "--action", "REPAIR").kind, "conflict");
+  assert.equal(existsSync(join(cache, "config")), false);
   assert.equal(existsSync(tasks), false);
   const metadata = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
   assert.deepEqual(metadata.dependencies, { playwright: "1.61.1", esbuild: "0.27.4" });
@@ -134,10 +180,10 @@ try {
     assert.ok(docs.includes("`" + dir + "/skills`"), dir);
     const args = ["-eu", "-c", setup.replace("skills=.agents/", "skills=" + dir + "/")];
     run("/bin/sh", args);
-    const local = join(prefix, dir, "skills/hecue/SKILL.md");
-    assert.deepEqual(readFileSync(local), readFileSync(skill));
-    assert.deepEqual(readFileSync(join(prefix, dir, "skills/hecue/agents/openai.yaml")),
-      readFileSync("plugins/hecue/skills/hecue/agents/openai.yaml"));
+    assert.deepEqual(readdirSync(join(prefix, dir, "skills")), ["hecue"]);
+    const folder = join(prefix, dir, "skills/hecue");
+    checkSkill(folder);
+    const local = join(folder, "SKILL.md");
     writeFileSync(local, "customized");
     assert.throws(() => run("/bin/sh", args));
     assert.equal(readFileSync(local, "utf8"), "customized");
@@ -155,6 +201,10 @@ try {
   assert.equal(initial.phase, "planning");
   assert.equal(initial.status, "pending");
   assert.deepEqual(initial.builds, []);
+  const preview = JSON.parse(run(cli, ["dispatch", "my-task"]));
+  assert.equal(preview.effect, "preview");
+  assert.equal(preview.decision.reason, "approval");
+  assert.equal(preview.digest, initial.digest);
   const database = join(tasks, "my-task/state.sqlite");
   assert.ok(lstatSync(database).isFile());
   assert.deepEqual(readdirSync(tasks), ["my-task"]);

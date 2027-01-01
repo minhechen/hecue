@@ -42,6 +42,20 @@ test("the CLI and workspace packages agree with the checkout version", t => {
   }
 });
 
+test("managed commands explain an expired grant without starting or renewing work", async t => {
+  const { home, run, denied } = operator(t);
+  run("task", "expired", "examples/web/settings", "Keep saved settings after a reload.", "codex", "3");
+  const root = join(home, "expired");
+  const expired = await append(root, await load(root), { type: "approved", grant: "old", model: true, expires: 1 });
+  for (const command of ["prepare", "execute"]) {
+    assert.match(denied(command, "expired"), /Insufficient grant time/);
+  }
+  const stopped = run("dispatch", "expired", "--run");
+  assert.equal(stopped.decision.reason, "grant-time");
+  assert.deepEqual(stopped.attempts, []);
+  assert.equal((await load(root)).digest, expired.digest);
+});
+
 test("plans reject scope and meaning changes but accept independent reviewers with a fresh grant", t => {
   const { run, denied, home } = operator(t);
   const file = join(home, "plan.json");

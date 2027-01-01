@@ -2,6 +2,21 @@
 
 Hecue is in early development. Useful contributions include a reproducible example, a correction to the documentation or a clearer way to decide whether an outcome was achieved.
 
+## Naming
+
+Write **Hecue** in titles and prose, including natural-language requests such as “Use Hecue to check the download.” Use lowercase for names people type or select. Format those names as inline code in documentation.
+
+| Context | Convention | Examples |
+| --- | --- | --- |
+| Chat shortcuts | Lowercase, including the action after the colon | `@hecue`, `$hecue`, `/hecue`, `$hecue:plan` |
+| Picker labels | Lowercase without the trigger character | `hecue`, `hecue:plan` |
+| Repository, packages, plugin IDs, CLI and skill directories | Lowercase with hyphens between words | `hecue`, `hecue-local`, `@hecue/contracts` |
+| Environment variables | Uppercase with underscores | `HECUE_HOME`, `HECUE_LLAMA_HOME` |
+
+Clients control the search behavior, trigger characters and attribution text such as “From Hecue”. Accept mixed case on forwarded selectors. Keep plugin targets, file paths, task IDs and the user's remaining text exact. Preserve the original spelling in quotes and captured evidence.
+
+When adding an action, register its lowercase name in [tools/actions.ts](tools/actions.ts). Use the same name for the skill directory and front matter. Set the picker label to `hecue:action` and start its English example with `$hecue:action`, replacing `action` with the registered name. Include the shortcut in [the chat instructions](AGENTS.md), [the guide](README.md#choose-an-action) and [the packaged guide](tools/archive-readme.md#use-the-plugin-across-projects). Update the independent package checks. Run `npm run check` and the [client and package checks](#run-the-browser-and-package-checks) before submitting.
+
 ## Check a change locally
 
 Use Node.js 24. Run `npm ci --ignore-scripts`, then `npm run check` for strict TypeScript checking, package boundaries and the Node test suite. Run `npm run rehearse` to inspect the six synthetic cases. Expected failures in this demonstration are test inputs. A test suite failure needs investigation.
@@ -22,6 +37,8 @@ git status --short
 ```
 
 The integration tests use local pages, temporary profiles, isolated Node commands and a process double for the model host. The Node integration cases require macOS and skip elsewhere. No API key is required. Use `npm run test:web` for the browser and integration suite. Use `npm run test:package` to build a private archive in a temporary workspace, install it offline, reopen the task after reinstalling, test the report reader and check cleanup. The package test uses the local copies of the pinned dependencies.
+
+With a compatible Codex CLI on PATH, run `npm run test:plugin` to check native discovery. Use `npm run test:plugin -- dist` after building to check the packaged copy. The test registers a local marketplace in a temporary home, checks the plugin, all eight action labels and their example prompts from a separate project, then removes the profile. It opens no chat and makes no model calls. Confirm the visual layout in the target client separately.
 
 For request-based tasks, test discovery without executing source, invalid or repeated checks, a failing preservation control and at least one omission found on review. For service changes, verify a successful response, a restart and the committed rows separately. Include a case that acknowledges a write and loses the data. Test each change against its visible behavior. For downloads, inspect the actual saved bytes and source. For persistence, reopen the value in another session and check an unaffected account. A screenshot alone cannot establish either result. When changing decisions or storage, include a frozen replay, a failure path and a check that missing evidence keeps the relevant criterion open.
 
