@@ -19,10 +19,10 @@ export function route(directory: string, input: string, selected?: Selection) {
     return { ...request, next: action, guidance: needs[action] };
   }
   const scope = discover(directory, request.request);
-  const ready = scope.entries.length > 0 && scope.writable.length > 0 && !scope.external.length;
+  const ready = scope.entries.length > 0 && scope.writable.length > 0 && !scope.external.length && !scope.workspace.blockers.length;
   return { ...request, scope, next: action === "scan" ? "stop" : ready ? "plan" : "scope",
     guidance: action === "scan" ? "Review the proposed scope. No behavior has been measured."
-      : !ready ? "Resolve missing entries or external dependencies before managed planning."
+      : !ready ? scope.workspace.blockers[0] ?? "Resolve missing entries or external dependencies before managed planning."
       : action === "plan" ? "Propose observable checks, a missed case and a control. Stop before execution."
       : "Review scope and permissions. Use a managed task or supply local checks. Measure the original first." };
 }

@@ -108,3 +108,25 @@ test("readback follows the same resource or its collection", () => {
   assert.ok(missing("/api/notes/9", update));
   assert.ok(!missing("/api/notes", update));
 });
+
+test("a different selected value cannot stand in for persistence of this option", () => {
+  const select = { action: "select", selector: "#region", value: "north" } as const;
+  const first = { ...web, actions: [select], assertion: { ...web.assertion, selector: "#region", equals: "north" } };
+  const second = { ...first, id: "other", actions: [{ ...select, value: "south" }, reload],
+    assertion: { ...first.assertion, equals: "south" } };
+  assert.deepEqual(gaps(plan([first, second])).find(g => g.kind === "web-reload")?.cases, ["edit"]);
+  assert.ok(!gaps(plan([{ ...first, actions: [select, reload] }])).some(g => g.kind === "web-reload"));
+});
+
+test("a compound keyboard check can pass with focus already on the destination", () => {
+  const tab = { action: "press", selector: "#first", key: "Tab" } as const;
+  const check: WebCheck = { ...web, id: "navigation", assertion: { property: "focused", selector: "#last", equals: "true" },
+    actions: [{ action: "press", selector: "#last", key: "Enter" },
+      { action: "waitForText", selector: "#count", value: "1" }, tab] };
+  const focus = { ...check, id: "standalone", actions: [tab] };
+  const suggestions = (checks: WebCheck[]) => gaps(plan(checks)).filter(g => g.kind === "keyboard-focus");
+  assert.deepEqual(suggestions([check])[0]?.cases, ["navigation"]);
+  assert.ok(!JSON.stringify(suggestions([check])).includes("#last"));
+  assert.equal(suggestions([check, focus]).length, 0);
+  assert.equal(suggestions([check, { ...focus, width: 1280 }]).length, 1);
+});

@@ -2,22 +2,12 @@ import { isDeepStrictEqual } from "node:util";
 import { parsePlan, parseProject, projectSchema, type Intent, type Plan, type ProjectBuild, type ProjectSpec } from "@hecue/contracts";
 import { projectPayload, projectPlan } from "./plan.ts";
 import { discoverGaps } from "./gaps.ts";
+import { requiresPreservation } from "./effects.ts";
 import type { Risk } from "../memory/store.ts";
 
 const categories = ["target", "control", "boundary", "failure", "persistence", "recovery"] as const;
 type Category = typeof categories[number];
 type Check = ProjectSpec["checks"][number];
-
-// An explicit non-mutation request is enforced locally. For other wording,
-// always collect the comparison for the independent reviewer without assuming
-// that an in-place operation is a defect.
-function requiresPreservation(request: string) {
-  const text = request.toLowerCase().replace(/\s+/g, " ").replaceAll("’", "'");
-  const object = "(?:(?:the|any|my|our|its|original|supplied|provided|passed|caller-owned|input) ){0,4}" +
-    "(?:inputs?|arguments?|options?|objects?|arrays?|rows?|trees?|lists?|parameters?)\\b";
-  return new RegExp("\\b(?:do not|don't|never|without|must not) (?:mutat(?:e|ing)|chang(?:e|ing)|modify(?:ing)?) " + object).test(text) ||
-    new RegExp("\\b(?:leave|keep) " + object + "(?:(?:, | and | or )" + object + "){0,3} (?:unchanged|untouched|intact|unmodified)\\b").test(text);
-}
 
 function buildFor(plan: Plan): ProjectBuild | undefined {
   const { browserBuild, entries } = plan.intent!;
@@ -35,7 +25,7 @@ function structured(schema: unknown): object {
   if (value.anyOf) return { anyOf: value.anyOf.map(structured) };
   if (value.type === "object") {
     const properties = Object.fromEntries(Object.entries(value.properties!).map(([name, sub]) =>
-      [name, name === "database" ? { anyOf: [structured(sub), { type: "null" }] } : structured(sub)]));
+      [name, ["database", "ui", "signIn", "download"].includes(name) ? { anyOf: [structured(sub), { type: "null" }] } : structured(sub)]));
     return { type: "object", additionalProperties: false, required: Object.keys(properties), properties };
   }
   if (value.type === "array") return { type: "array", items: structured(value.items) };
@@ -60,6 +50,7 @@ export function planningInput(plan: Plan, directory: string, risk?: Risk) {
     // Non-mutation is a host-enforced property of the task, never an
     // option that a planner can turn off for individual examples.
     Reflect.deleteProperty(fields, "preserveArguments");
+    if (!kinds.has("web") || !intent.sqlite) Reflect.deleteProperty(fields, "ui");
     if (build || plan.outcomeReview?.guidance !== "targeted-v3") Reflect.deleteProperty(fields, "referenceArguments");
     const shape = structured({ ...s, properties: fields }) as { properties: Record<string, object>; required: string[] };
     if (s.properties.kind.const === "web" && !stableList) {
@@ -111,18 +102,25 @@ export function planningInput(plan: Plan, directory: string, risk?: Risk) {
     plan.outcomeReview?.guidance && kinds.has("web") && "For named button keyboard activation use pressButton with the existing container selector, exact accessible name and Enter or Space. For newly requested buttons use body as the container if placement is unspecified. For empty views avoid asserting text on a container that may collapse to zero height. Verify a visible stable status or summary and use a complementary check with a populated view. Exercise the state immediately before a recovery action as well as after it so a reviewer can see the affordance. Avoid relying on button visibility from hidden ancestors or CSS hover. A fresh page starts at the default route. Keep each scenario under 24 actions.",
     plan.outcomeReview?.guidance && kinds.has("module") && "Check all requested entry functions and ordinary default behavior with JSON inputs. For controls call existing functions on inputs already passing every requirement including non-mutation. Omit optional objects if the original mutates them. For explicit non-mutation requests the host can independently compare the argument values before and after each call. Ask questions answerable from the provided inputs, actual results and these comparisons. Do not require source inspection.",
     kinds.has("web") && "Use native CSS for one visible target per action or assertion. Avoid invented IDs, classes, Playwright pseudo-classes or positional guesses about new elements. Use clickButton with an existing container selector and the exact accessible name of its descendant button, including for new buttons requested by name. Scope repeated buttons to a single item. For click and doubleClick use the target's own selector. Use press after fill to trigger keyboard handlers.",
+    kinds.has("web") && "A press first focuses its selector. Test Tab order separately from activation. For a Tab check place focus on the starting control using press with key Tab and assert focused on the expected destination without first activating it. Check Enter and Space effects with separate visible outcomes. Keep setup only when needed to reveal the controls.",
+    kinds.has("web") && "For negative controls such as an unavailable choice, use probeClick instead of click when you need to try a pointer on a control that might be disabled. Assert that a previously changed visible result stays unchanged. Use click for any required activation. Keep the enabled and unavailable paths distinct. Never require a legitimately disabled control to become actionable.",
+    kinds.has("web") && "Use select with the select element's selector and exact option value string for native single-choice menus. Never click an option or fill a select. Check the effect on the displayed result, including after switching back. For keyboard support test the existing control with press and check its effect. Do not guess accessible names. Favor stable IDs and class selectors scoped to an existing group. Avoid selectors counting unrelated siblings.",
     kinds.has("web") && "For asynchronous writes and list loading use waitForText with a specific visible selector and exact nonempty innerText as an acknowledgement before reload or a dependent action. Assert one final outcome. Use exact text on a small visible element or value for form inputs. checked (visible checkbox), focused and fits (horizontal fit including page overflow) use the strings true or false. For an existing attached element use visible with string true or false to check shown or hidden. For disclosure controls use expanded to check aria-expanded with string true or false. Missing elements never prove absence. press accepts Enter, Space, Escape or Tab. Never guess new status text. Use a stable existing result to wait for, or omit the wait.",
     kinds.has("web") && "To verify the contents, order or filtering of a populated native ul or ol, use listText on the list. It returns one line per visible direct li, in order, excluding button labels. Join nonblank text nodes within each row with one space, rows with a newline. Preserve punctuation, signs and number formatting. For example two rows containing Ticket and +5, then Bus and -2, with action buttons, give Ticket +5\\nBus -2. Do not use text or waitForText on whole rows or lists with controls. For a baseline control prefer a stable single output such as a displayed total. Test button usability independently. A list reading alone cannot establish it.",
     kinds.has("web") && stableList && "For a native ul or ol required to stay exposed after deletion, emptyList accepts true when it contains no rows or text even if it has zero height. Never use :empty or assume a list container stays visible.",
     kinds.has("web") && "A list, its footer or its parent may legitimately disappear after removing its last record. To check the availability of an explicitly named recovery button before using it, use assertion property buttonReady with selector body and equals set to the exact requested visible button name. It checks one enabled, reachable, exposed button with matching accessible name and text without clicking it. Include a separate activation check. Never assert empty text on a list. For totals after deletion assert the total directly.",
     kinds.has("web") && "Check that the visible mode matches the requested operation. If the user specifically requests large, separated buttons, touchTargets is true for a container with visible buttons at least 44 CSS pixels on both axes and 8 apart. Do not impose that size on unrelated requests.",
     kinds.has("web") && "Use up to 24 actions per case. Cover both 390 and 1280 pixel widths, height 844. Check the primary workflow on narrow screens. Check layout overflow when phone support is requested. Exercise multiple records when ordering or identity matters. Controls must exercise existing unaffected behavior. Changing only the viewport or adding waits is insufficient for review.",
+    kinds.has("web") && "To test closing and reopening a tab, use reopen after a real change. It opens the entry in a fresh tab in the same profile. Assert the retained result there without reentering the value. When an empty list disappears, add a separate case that appends another record after reopen and checks both in order. For list controls, seed one item before the final addition so omitting it still leaves a measurable list. Account sign-in requires a service observer.",
+    kinds.has("web") && "Set download to null unless the check must save a file. For a download require its name and exact UTF-8 content, or verified bytes and sha256, or a selected read-only source path with failFirst false. Never invent a digest or expected contents. If no independent expectation exists, explain the missing input. End the action list with the download activation and optional feedback waits. Include a visible assertion. For retry repeat the source case with failFirst true, waitForText for the visible failure after the injected 503, then click the retry control.",
     kinds.has("web") && "For persistence, apply a nondefault value, reload and check the restored text, value or checked, visible or expanded state without reentering it. Geometry, focus and waits alone cannot demonstrate persistence. For views or filters that must survive reload, reload while each is active and check the filtered records before switching views. If the field value itself must persist, assert its value on the same selector in a separate check from the resulting output. Distinguish applied values from drafts.",
     kinds.has("node") && "CLI arguments begin after the entry. Check exact stdout and stderr including newline characters and integer exit status.",
-    kinds.has("module") && "Call an exported function using its exportName, default for a default or CommonJS export. Supply arguments as a JSON array encoded as a string and result as a JSON value encoded as a string.",
+    kinds.has("module") && "Call an exported function using its exportName, default for an ES default or direct module.exports = function. For exports.fn and module.exports = {fn} use the actual property name fn. Match the entire serialized result including false flags, array order and counts. Supply arguments as a JSON array encoded as a string and result as a JSON value encoded as a string.",
     !build && plan.outcomeReview?.guidance === "targeted-v3" && kinds.has("module") &&
       "For modules, select exactly one result source. For new exports and explicit expected values use a JSON result and referenceArguments set to the empty string. For a request to preserve existing formatting or behavior, prefer an executable comparison to the original export. Set result to the empty string and referenceArguments to a JSON array of equivalent inputs for the ORIGINAL, unmodified function. Apply the requested transformation to those reference inputs, keep all other relevant options, structures, order and empty collections. For default compatibility the inputs may be identical. Label compatibility checks as control if already passing or boundary if they require a new guarantee. Reserve target for changed output with distinct inputs or a direct literal result. Never use a reference to a missing export or a circular comparison to unchanged faulty behavior. Include a direct case with a literal expected result for new behavior. The candidate still receives the actual arguments and must independently meet any non-mutation requirement.",
     kinds.has("service") && "HTTP requests run on the private socket. Use relative paths. Body and response are strings containing compact JSON when applicable, empty body for GET. restart must be false for the first request, true to reopen the same store before a later request. Include database rows as arrays in columns order with every stored row. Use null for database if unnecessary. For SQLite include a successful write, a restart, a GET returning the saved data and nonempty independent database assertions together in a non-control case. For controls only assert existing behavior.",
+    kinds.has("service") && kinds.has("web") && intent.sqlite &&
+      "For a single preference saved through the page to SQLite, use service.ui with the selected HTML entry, viewport width and height, CSS field, submit and notice, distinct initial and value strings, exact success and refusal notices. Use null for ui on API-only checks. For signIn use a CSS selector for a disposable account button or null for automatic selection. Drive the real same-origin API with four requests in order. GET, write, GET on reload, GET in a fresh context. Use restart flags false, true, false, true. Use the same GET path. Include a successful save with injectRefusal false. For an injected rejection, set injectRefusal true and prescribe a 4xx response to the same write. Set false for real validation errors. The database columns start with key and value. The first row is the target with its final string value. Include unchanged control rows. Never supply credentials.",
     JSON.stringify({ goal: plan.request, entries: intent.entries, imports: intent.imports, build, files,
       ...(draft ? {} : { originalChecks: project.checks.map(c => audit ? inputOf(c) : build?.platform === "node" && c.entry === build.output
         ? { ...c, entry: build.entry } : c), categories: intent.categories }) }),
@@ -137,10 +135,13 @@ function inputOf(check: Check, scenario = false) {
   if (check.kind === "web") {
     const { selector, property } = check.assertion;
     const actions = check.actions.filter(a => a.action !== "waitForText");
-    return scenario ? { entry, actions, selector, property } :
-      { entry, width: check.width, height: check.height, actions, selector, property };
+    const download = check.download ? { download: true, failFirst: "failFirst" in check.download && check.download.failFirst } : {};
+    return scenario ? { entry, actions, selector, property, ...download } :
+      { entry, width: check.width, height: check.height, actions, selector, property, ...download };
   }
-  return { entry, requests: check.requests.map(({ method, path, body, restart }) => {
+  const { ui } = check;
+  return { entry, ...(ui && { ui: { entry: ui.entry, signIn: ui.signIn, field: ui.field, submit: ui.submit, value: ui.value,
+    injectRefusal: ui.injectRefusal } }), requests: check.requests.map(({ method, path, body, restart }) => {
     try { return { method, path, body: JSON.parse(body), restart }; }
     catch { return { method, path, body, restart }; }
   }) };
@@ -157,11 +158,11 @@ function hasContent(body: string) {
 
 function exercisesPersistence(check: Check, requireStoredData = false) {
   if (check.kind === "web") {
-    const reload = check.actions.findLastIndex(step => step.action === "reload");
+    const reload = check.actions.findLastIndex(step => step.action === "reload" || step.action === "reopen");
     return reload > 0 && ["text", "value", "checked", "visible", "expanded", "emptyList", "listText", "buttonReady"].includes(check.assertion.property) &&
-      check.actions.slice(0, reload).some(action => action.action !== "reload" && action.action !== "waitForText" &&
+      check.actions.slice(0, reload).some(action => "selector" in action && action.action !== "waitForText" && action.action !== "probeClick" &&
         !(action.action === "press" && action.key === "Tab")) &&
-      !check.actions.slice(reload + 1).some(action => action.action === "fill" && action.selector === check.assertion.selector);
+      !check.actions.slice(reload + 1).some(action => (action.action === "fill" || action.action === "select") && action.selector === check.assertion.selector);
   }
   if (check.kind !== "service") return false;
   const success = (status: number) => status >= 200 && status < 300;
@@ -185,7 +186,7 @@ function restoredViews(spec: ProjectSpec, categories: Category[]) {
   if (!requested) return additions;
   const seen = new Set<string>();
   for (const [index, check] of spec.checks.entries()) {
-    if (check.kind !== "web" || categories[index] === "control") continue;
+    if (check.kind !== "web" || check.download || categories[index] === "control") continue;
     for (const [i, step] of check.actions.entries()) {
       const visible = check.actions[i + 1];
       if (step.action !== "click" || !/\[href\s*=\s*["']#[^"']+["']\]/i.test(step.selector) ||
@@ -208,9 +209,9 @@ function restoredViews(spec: ProjectSpec, categories: Category[]) {
 function checksInputAfterReload(check: Check, allowEmpty: boolean) {
   if (check.kind !== "web" || check.assertion.property !== "value" || !exercisesPersistence(check)) return false;
   const expected = check.assertion.equals.trim();
-  const reload = check.actions.findLastIndex(step => step.action === "reload");
+  const reload = check.actions.findLastIndex(step => step.action === "reload" || step.action === "reopen");
   return check.actions.slice(0, reload).some(action =>
-    action.action === "fill" && action.selector === check.assertion.selector && action.value.trim() &&
+    (action.action === "fill" || action.action === "select") && action.selector === check.assertion.selector && action.value.trim() &&
       (expected ? action.value.trim() === expected : allowEmpty));
 }
 
@@ -253,11 +254,22 @@ export function refinePlan(plan: Plan, response: unknown, risk?: Risk) {
       if (check.referenceArguments === "") delete check.referenceArguments;
     }
     if ("preserveArguments" in check) throw new Error("Unexpected argument policy");
-    if (check.kind === "module" && plan.outcomeReview?.guidance) {
+    if (check.kind === "module" && (plan.outcomeReview?.guidance || requiresPreservation(plan.request))) {
       check.preserveArguments = requiresPreservation(plan.request);
     }
     labels.push(category as Category);
+    if (check.kind === "web" && check.download === null) delete check.download;
     if (check.kind === "service" && check.database === null) delete check.database;
+    if (check.kind === "service" && check.ui === null) delete check.ui;
+    if (check.kind === "service" && check.ui && typeof check.ui === "object" &&
+        "entry" in check.ui && !intent.entries.some(e => e.kind === "web" && e.path === (check.ui as { entry: unknown }).entry)) {
+      throw new Error("Unexpected service form entry");
+    }
+    if (check.kind === "service" && check.ui && typeof check.ui === "object" &&
+        "signIn" in check.ui && check.ui.signIn === null) {
+      const { signIn: _signIn, ...ui } = check.ui;
+      check.ui = ui;
+    }
     if (build?.platform === "node" && check.entry === build.entry) check.entry = build.output;
     return { ...check, id: (draft ? "primary-" : "additional-") + (i + 1) };
   });
@@ -290,7 +302,8 @@ export function refinePlan(plan: Plan, response: unknown, risk?: Risk) {
     for (const entry of intent.entries) {
       const path = build?.platform === "node" && build.entry === entry.path ? build.output : entry.path;
       if (plan.request.includes(entry.path) && !spec.checks.some((c, i) =>
-        c.kind === entry.kind && c.entry === path && labels[i] !== "control")) {
+        labels[i] !== "control" && ((c.kind === entry.kind && c.entry === path) ||
+        (entry.kind === "web" && c.kind === "service" && c.ui?.entry === path)))) {
         throw new Error("Missing requested entry in acceptance design. " + entry.path);
       }
     }
@@ -347,6 +360,7 @@ export function refinePlan(plan: Plan, response: unknown, risk?: Risk) {
     : { ...intent, categories: labels, stage: "locked", risks: response.notes,
         ...(audit && { questions, ...(linked && { questionSources }),
           explorations: gaps.map(({ check, kind, reason }) => ({ id: check.id, kind, reason })) }) };
-  return parsePlan({ ...projectPlan(plan.taskId, plan.inputDigest, spec, modelLimit, next, plan.memory, plan.reviewPolicy, plan.outcomeReview),
-    revision: plan.revision, budget: plan.budget });
+  const { recheck: _default, ...prepared } = projectPlan(plan.taskId, plan.inputDigest, spec, modelLimit, next,
+    plan.memory, plan.reviewPolicy, plan.outcomeReview);
+  return parsePlan({ ...prepared, ...(plan.recheck && { recheck: plan.recheck }), revision: plan.revision, budget: plan.budget });
 }

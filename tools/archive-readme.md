@@ -8,7 +8,7 @@ Hecue checks a proposed change against an original project and records the evide
 
 ## Install the archive
 
-Use Node.js 24 and npm in a new directory containing the trusted archive. The commands below use a POSIX shell. Installation may download pinned dependencies.
+Use Node.js 24 and npm in a new directory containing the trusted archive. The browser demo also requires Git and the `diff` command. The commands below use a POSIX shell. Installation may download pinned dependencies.
 
 ```sh
 npm install --ignore-scripts --no-audit --no-fund ./hecue-{{VERSION}}.tgz
@@ -18,16 +18,19 @@ For an offline installation, add `--offline` if the required packages and matchi
 
 ## Quick start
 
-Create a plan for the bundled poster download example. These commands run offline without a browser, account or model.
+Preview the checks for a download that saves a small preview under the correct filename. These commands run offline without a browser, account or model.
 
 ```sh
 ./node_modules/.bin/hecue --version
 ./node_modules/.bin/hecue plan poster my-task
 ./node_modules/.bin/hecue show my-task
+./node_modules/.bin/hecue dispatch my-task
 ./node_modules/.bin/hecue inspect my-task > report.json
 ```
 
-Expect `my-task · PENDING`. Planning creates a task and copies the example into `.hecue/my-task` by default. The report should have phase `planning` and an empty build list. Use a fresh ID for each new task. Keep task data and reports private.
+Expect `{{VERSION}}`, `my-task · PENDING`, four proposed checks and `"reason": "approval"`. No check has run yet. The report should have phase `planning` and an empty build list. Continue with the [browser demo](#run-the-browser-example) to see the failed download, automatic repair and remaining human checks.
+
+The plan is stored under `.hecue/my-task` by default. Revisit it with `./node_modules/.bin/hecue show my-task`. Use the original working directory or set `HECUE_HOME` to the same task root. Choose a fresh lowercase ID for a new run. Keep task data and reports private.
 
 ## Choose Hecue in chat
 
@@ -137,6 +140,8 @@ Install the matching Chromium build if needed. The download may require network 
 ./node_modules/.bin/hecue show print-check
 ```
 
-The original download saves a preview. The repaired version should save the original image and recover after a failed request. The task stays pending until first-use and design reviews have evidence.
+This creates a separate task. The original download saves a preview. After repair, `F1` and `F2` should pass for the original image and recovery after a failed request. Expect `PENDING` overall because first-use observation (`U1`) and design review (`V1`) still need human evidence. The demo accepts synthetic records only. Keep real participant data out of it.
+
+For an approved fresh outcome-review task with explicit permission to export, `./node_modules/.bin/hecue complete ID NEW_DIRECTORY --approve` runs through local replay. Require a delivered result and a matching receipt. Inspect any `review` warnings and follow `next` before relying on a delivery. The [automatic holdout](https://github.com/minhechen/hecue/blob/main/docs/blind-evaluation.md) and [first-use study](https://github.com/minhechen/hecue/blob/main/docs/experience-study.md) have separate scoring and consent requirements.
 
 Run `./node_modules/.bin/hecue --help` for other workflows. Use only trusted, non-sensitive project files. Managed execution and isolated Node.js checks require supported macOS hosts. See the [source repository](https://github.com/minhechen/hecue) for development documentation.

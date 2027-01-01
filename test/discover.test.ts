@@ -181,3 +181,30 @@ test("an explicitly requested exported function remains callable alongside its i
   assert.deepEqual(result.entries.map(e => e.kind), ["module", "module"]);
   assert.deepEqual(result.files.sort(), ["index.js", "lib/convert.js", "lib/hidden.js"]);
 });
+
+test("native CommonJS resolution selects the JavaScript neighbor while a TypeScript build uses its source", t => {
+  const root = project(t, {
+    "cli.js": 'const title = require("./title"); console.log(title(process.argv[2]))',
+    "cli.ts": 'import title from "./title"; console.log(title(process.argv[2]))',
+    "title.js": "module.exports = value => value",
+    "title.ts": "export default (value: string) => value.trim()",
+  });
+  assert.deepEqual(discover(root, "Fix cli.js.").files, ["cli.js", "title.js"]);
+  assert.deepEqual(discover(root, "Fix cli.ts.").files, ["cli.ts", "title.ts"]);
+});
+
+test("a nested task home cannot contribute stale entries, evidence files or private imports", t => {
+  const root = project(t, {
+    "index.html": "<h1>Current project</h1>",
+    "tasks/archive/state.sqlite": "local journal",
+    "tasks/archive/input/index.html": "<h1>Old project</h1>",
+    "tasks/archive/job/build/index.html": "<h1>Old proposal</h1>",
+    "tasks/archive/job/evidence/probe.js": "throw Error('private')",
+  });
+  const result = discover(root, "Update the page.");
+  assert.deepEqual(result.files, ["index.html"]);
+  assert.deepEqual(result.workspace.blockers, []);
+  assert.deepEqual(result.workspace.entries, [{ path: "index.html", kind: "web", selected: true }]);
+  assert.doesNotMatch(JSON.stringify(result), /tasks|probe|archive/);
+  assert.ok(discover(root, "Update tasks/archive/input/index.html.").workspace.blockers.length);
+});

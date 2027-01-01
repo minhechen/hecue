@@ -11,6 +11,7 @@ import { freezePatch, snapshot } from "../tools/host/index.ts";
 import { checkReceipt, describe, sha } from "../tools/runtime/evidence.ts";
 import { append, load, type History } from "../tools/runtime/journal.ts";
 import { createTask, recover } from "../tools/runtime/run.ts";
+import { report, summary } from "../tools/runtime/report.ts";
 
 // Construct an interrupted run with synthetic evidence. No writer or browser runs during recovery.
 async function interrupted(t: TestContext, fail = false) {
@@ -90,6 +91,56 @@ test("R5 a durable receipt arriving after cancellation settles the charge withou
   assert.equal(closed.state.spentMs, 42);
   assert.equal(closed.state.active, null);
   assert.deepEqual(await recover(root, await load(root)), closed);
+});
+
+test("R3 recover delayed evidence twice while the next build runs, then finish the next build independently", async t => {
+  const base = await interrupted(t, true);
+  base.save();
+  const { root } = base;
+  const a = await capture(root, await recover(root, base.running));
+  const id = a.receipt.review.task.attemptId;
+  const stopped = await append(root, a.running,
+    { type: "stopped", operationId: id, elapsedMs: 120, reason: "Interrupted after collection" });
+  const resumed = await append(root, stopped, { type: "resumed", at: Date.now() });
+  const b = await capture(root, resumed, true);
+  await assert.rejects(recover(root, b.running, "another"), /Unknown recovery/);
+  await assert.rejects(recover(root, b.running, id), /unknown/i);
+  a.save();
+  const path = join(root, a.receipt.artifacts[1]!.file);
+  const bytes = readFileSync(path);
+  writeFileSync(path, "{}");
+  await assert.rejects(recover(root, b.running, id), /evidence/);
+  writeFileSync(path, bytes);
+  const settled = await recover(root, b.running, id);
+  assert.equal(settled.sequence, b.running.sequence + 1);
+  assert.equal(settled.state.active, b.running.state.active);
+  assert.equal(settled.state.receipts, b.running.state.receipts);
+  assert.equal(settled.state.spentMs, 162);
+  assert.equal(await recover(root, settled, id), settled);
+  writeFileSync(a.record, JSON.stringify({ ...a.receipt, elapsedMs: 41 }));
+  await assert.rejects(recover(root, settled, id), /Conflicting/);
+  a.save();
+  b.save();
+  const done = await recover(root, settled);
+  const data = report(root, done);
+  assert.equal(data.lateReceipts?.length, 1);
+  assert.deepEqual(data.lateReceipts[0]?.artifacts, a.receipt.artifacts);
+  assert.equal(data.lateReceipts[0]?.attemptId, id);
+  assert.match(summary(data), /Late receipt for stopped attempt/);
+  assert.equal(data.builds.length, 2);
+  assert.equal(data.builds.at(-1)?.attemptId, b.receipt.review.task.attemptId);
+  assert.equal(data.status, "failed");
+  assert.equal(data.cost.spentMs, 204);
+  assert.equal(data.cost.candidateCount, 2);
+  for (let i = 0; i < 2; i++) {
+    const replayed = await load(root);
+    assert.deepEqual(replayed, done);
+    assert.deepEqual(report(root, replayed), data);
+  }
+  unlinkSync(path);
+  const after = report(root, done);
+  assert.deepEqual(after.lateReceipts?.[0]?.missing, [a.receipt.artifacts[1]!.file]);
+  assert.deepEqual(after.builds, data.builds);
 });
 
 test("R2/R7 build drift and missing evidence prevent reconciliation until the exact originals return", async t => {

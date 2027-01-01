@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createIntent, createProject } from "../tools/project/plan.ts";
+import { route } from "../tools/route.ts";
 
 function fixture(t: TestContext, files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), "hecue-preflight-"));
@@ -25,8 +26,11 @@ test("an incompatible fixed TCP listener is blocked before planning or creating 
     'import { createServer } from "node:http"; createServer(() => {}).listen({ port: 8000 });',
     'import { createServer } from "node:http"; createServer(() => {}).listen(Number(process.env.PORT) || 4000);',
   ]) {
-    const { plan, home } = fixture(t, { "server.js": source });
-    await assert.rejects(plan("Persist the API result after a server restart."), /HECUE_SOCKET/);
+    const { plan, home, root } = fixture(t, { "server.js": source });
+    const goal = "Persist the API result after a server restart.";
+    const preview = route(root, goal, "auto");
+    assert.equal("next" in preview && preview.next, "scope");
+    await assert.rejects(plan(goal), /HECUE_SOCKET/);
     assert.equal(existsSync(home), false);
   }
 });
@@ -36,12 +40,18 @@ test("missing required local imports and unsupported direct browser sources bloc
     { "cli.js": 'const load = require("./missing"); console.log(load(process.argv[2]));' },
     { "cli.js": 'console.log(require("./missing.js"));' },
     { "cli.mjs": 'import "./lib.mjs";', "lib.mjs": 'export {get} from "./missing.js";' },
+    { "cli.mjs": 'import "./lib.js";', "lib.ts": "export const x = 1;" },
+    { "cli.mjs": 'import "./lib";', "lib.js": "export const x = 1;" },
+    { "cli.cjs": 'const lib = require("./lib"); console.log(lib);', "lib.ts": "export const x = 1;" },
     { "index.html": '<script type="module" src="main.ts"></script>', "main.ts": "const value: number = 12" },
     { "index.html": '<script src="unavailable.js"></script>' },
     { "index.html": '<script type="module">import "./missing.js";</script>' },
   ] as Record<string, string>[]) {
-    const { plan, home } = fixture(t, files);
-    await assert.rejects(plan("Fix the displayed result."), /local dependency|browser build/);
+    const { plan, home, root } = fixture(t, files);
+    const goal = "Fix the displayed result.";
+    const preview = route(root, goal, "auto");
+    assert.equal("next" in preview && preview.next, "scope");
+    await assert.rejects(plan(goal), /local dependency|browser build/);
     assert.equal(existsSync(home), false);
   }
 });
@@ -53,6 +63,7 @@ test("supported entries remain usable despite unrelated programs, optional loads
     ["Fix the API", { "server.mjs": 'import {createServer} from "node:http"; createServer().listen(process.env.PORT || 3000);' }],
     ["Fix lib.ts", { "lib.ts": "export const convert = (value: string) => value.trim();" }],
     ["Fix CLI output", { "cli.js": 'try { require("./absent"); } catch {} console.log(process.argv[2]);' }],
+    ["Fix CLI output", { "cli.cjs": 'const lib = require("./lib"); console.log(lib);', "lib.js": "module.exports = 1;" }],
     ["Fix cli.js", { "cli.js": '/* require("./absent") */ const hint = "app.listen(3000)"; console.log(hint, process.argv[2]);' }],
     ["Fix cli.js", { "cli.js": 'const sample = `API example\nimport "./missing.mjs";\n`; console.log(sample);' }],
     ["Fix the web page", { "index.html": '<script nomodule src="unused.ts"></script><p>Ready</p>' }],

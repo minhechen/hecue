@@ -4,9 +4,9 @@ import type { Page } from "playwright";
 import type { Plan } from "@hecue/contracts";
 import { counterexamples, type Check } from "./counterexamples.ts";
 import { ExperienceLimitError, sampleExperience, validateFinding, type ExperienceFinding } from "./experience.ts";
-import { judgeWeb, type WebReading } from "./browser.ts";
+import { judgeWeb, unavailableDownload, type WebReading } from "./browser.ts";
 import { judgeModule, judgeNode, type ModuleReading, type NodeReading } from "./node.ts";
-import { judgeService, type ServiceReading } from "./service.ts";
+import { judgeService, serviceOutcome, type ServiceReading } from "./service.ts";
 
 // Call the typed observer's judge first. A crash, missing assertion target,
 // or server error does not establish that a criterion distinguishes outcomes.
@@ -15,10 +15,14 @@ export function isConclusive(check: Check, reading: unknown) {
     case "web": {
       const r = reading as WebReading;
       return (!r.failure || r.visiblePeers !== undefined || (r.failure === "action" && r.acknowledgement !== undefined)) &&
-        !r.errors && !r.blockedRequests;
+        !r.errors && !r.blockedRequests && !unavailableDownload(check, r);
     }
     case "module": return "result" in (reading as ModuleReading);
-    case "service": return (reading as ServiceReading).responses.every(r => r.status < 500);
+    case "service": {
+      const r = reading as ServiceReading;
+      return (!check.ui || (!r.ui?.issue && !r.ui?.blockedRequests && !r.ui?.errors &&
+        serviceOutcome(check, reading) !== "unavailable")) && r.responses.every(response => response.status < 500);
+    }
     case "node": {
       const r = reading as NodeReading;
       return r.exitCode === 0 || (check.exitCode === r.exitCode && check.stderr === r.stderr);
@@ -170,7 +174,11 @@ export function reviewCheck(check: Check, passed: boolean, record: unknown) {
   ensure(screenshotStep === representative(findings));
   const results = probes.map(({ kind, trial }, i) => {
     const item = trials[i];
-    ensure(item && item.kind === kind && Object.keys(item).sort().join() === "kind,reading");
+    if (item && item.kind !== kind) {
+      throw new Error("Invalid project review evidence for " + check.id +
+        ". The recorded probe differs from the current rule. Check the evidence and replay with the original Hecue build.");
+    }
+    ensure(item && Object.keys(item).sort().join() === "kind,reading");
     if (unavailable(trial, item.reading)) return { kind, outcome: "inconclusive" };
     const same = matches(trial, item.reading);
     const outcome = !isConclusive(trial, item.reading) ? "inconclusive" : same ? "survived" : "detected";
@@ -207,7 +215,7 @@ export function reviewGates(plan: Plan, cases: CheckReview[]) {
   // Defer a positive review until the product works. A known weak target can stop edits immediately.
   if (summary.acceptance === "deferred") return [];
   return plan.criteria.slice(plan.project!.checks.length + Number(!!plan.project!.build))
-    .filter(rule => rule.method === "artifact")
+    .filter(rule => rule.method === "artifact" && !(plan.project!.requires && rule.id === "direct-evidence"))
     .filter(rule => rule.id !== "experience-review" || ["review", "clear"].includes(summary.experience))
     .map(rule => {
       const experience = rule.id === "experience-review";

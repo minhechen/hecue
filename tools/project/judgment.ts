@@ -152,9 +152,36 @@ export function judgmentInput(root: string, plan: Plan, receipt: Receipt) {
     select([...required, ...compact, ...candidates]);
   }
   if (missingWidth()) throw new Error("Not enough image capacity for every viewport width");
+  const supplemental = receipt.preliminary;
+  const comparisons: { id: string; repeatMatched: boolean; argumentsUnchanged?: boolean;
+    probes: { action: string; changed: boolean | null }[] }[] = [];
   const cases = project.checks.map(c => {
     const { id, kind } = c;
     const { reading, quality, journey, reference } = JSON.parse(read(id, ".json").toString("utf8"));
+    if (supplemental) {
+      // Only reveal a differential reading. Neither hidden assertions nor
+      // outputs of exploratory runs are part of the reviewer grant.
+      const compare = (sample: Record<string, unknown>) => {
+        if (!sample || "unavailable" in sample || sample.failure || "abnormalExit" in sample ||
+            sample.blockedRequests || sample.errors) return null;
+        // An omitted click changes the step count even on a static page.
+        // Compare effects only, never bookkeeping or transport metadata.
+        if (c.kind === "web") return !isDeepStrictEqual([reading.actual, reading.download],
+          [sample.actual, sample.download]);
+        if (c.kind === "service") {
+          const responses = sample.responses as { status: number; body: string }[];
+          const last = responses.at(-1);
+          if (!last || last.status >= 500) return null;
+          const expected = reading.responses.at(-1);
+          return !isDeepStrictEqual([expected.status, expected.body, reading.rows], [last.status, last.body, sample.rows]);
+        }
+        return !isDeepStrictEqual(reading, sample);
+      };
+      comparisons.push({ id, repeatMatched: compare(quality.repeat) === false,
+        ...(c.kind === "module" && { argumentsUnchanged: reading.argumentsUnchanged }),
+        probes: quality.trials.map((trial: { kind: string; reading: Record<string, unknown> }) =>
+          ({ action: trial.kind, changed: compare(trial.reading) })) });
+    }
     // Repeated export names or page routes need an entry to disambiguate the observations.
     const ambiguous = pinned && project.checks.some(other =>
       other.entry !== c.entry && other.kind === c.kind &&
@@ -174,10 +201,16 @@ export function judgmentInput(root: string, plan: Plan, receipt: Receipt) {
     if (journey) validateJourney(c, journey, reading.completed, intent.browserControls === "pressed-v1");
     const { selector, property } = c.assertion;
     const actions = c.actions.map(a => a.action === "waitForText" ? { action: a.action, selector: a.selector } : a);
+    const file = c.download && reading.download.file;
+    const download = c.download ? {
+      download: { count: reading.download.count, requests: reading.download.requests,
+        beforeRetry: reading.download.beforeRetry,
+        file: file ? { name: file.name, bytes: file.bytes, sha256: file.sha256 } : null },
+    } : {};
     const signals = (quality.findings as ExperienceFinding[]).slice(0, 16)
       .map(({ step, code, actual }) => ({ step, code, actual }));
     return { id, kind, ...entry, width: c.width, height: c.height, image: images.get(id),
-      actions: excerpt(actions), observed: { selector, property, actual: excerpt(reading.actual) }, journey, signals };
+      actions: excerpt(actions), observed: { selector, property, actual: excerpt(reading.actual), ...download }, journey, signals };
   });
   const ids = cases.map(c => c.id);
   const targeted = !!outcomeReview.guidance;
@@ -199,7 +232,10 @@ export function judgmentInput(root: string, plan: Plan, receipt: Receipt) {
     ] : []),
     ...(intent.browserControls === "pressed-v1" ? ["Journey pressed contains up to eight visible toggle buttons identified by accessible name and pressed state in Chromium at the final observation. Compare selections across states. Missing entries do not prove absence. These observations do not test a specific screen reader."] : []),
     ...(pinned ? ["For each question in requiredEvidence include its assigned case ID in evidence. Cite additional relevant cases as needed. If the required observation cannot support a conclusion even with related cases, mark insufficient."] : []),
-    JSON.stringify({ goal: plan.request, questions: Object.fromEntries(keys.map((key, i) => [key, questions[i]])),
+    ...(supplemental ? [
+      "The same build was freshly measured under the frozen checks. Additional comparisons show repeat observations and the effects of omitting or varying inputs. A null change is inconclusive. A changed reading alone never proves the requested effect. Reassess independently. Use insufficient if the evidence is still incomplete.",
+    ] : []),
+    JSON.stringify({ goal: plan.request, ...(supplemental && { comparisons }), questions: Object.fromEntries(keys.map((key, i) => [key, questions[i]])),
       ...(pinned && { requiredEvidence: Object.fromEntries(sources.map((id, i) => [keys[i + 1], id])) }), cases }),
   ].join("\n");
   const inputDigest = sha(JSON.stringify({ request, schema, frames: frames.map(f => sha(f)), attemptId, buildId, outcomeReview }));
@@ -230,6 +266,7 @@ function interpret(plan: Plan, receipt: Receipt, packet: Packet, operationId: st
   const uncertain = !!missingSource || findings.some(f => f.finding === "insufficient") || (overall.finding === "met" &&
     [...packet.widths].some(width => !packet.web.some(c =>
       c.width === width && packet.images.has(c.id) && overall.evidence.includes(c.id))));
+  const hasViolation = findings.some(f => f.finding === "violated");
   const { request: _goal, criteria: _criteria, writerId: _writer, ...binding } = receipt.review.task;
   const { buildId, attemptId } = binding;
   const judgment: Judgment = { operationId, model: plan.outcomeReview!.reviewer,
@@ -238,24 +275,26 @@ function interpret(plan: Plan, receipt: Receipt, packet: Packet, operationId: st
   const sourceId = attemptId + ".outcome-review";
   const passed = !uncertain && findings.every(f => f.finding === "met");
   const observation = { ...binding, id: sourceId, sourceId, criterionId: "outcome-review",
-    method: "design-review", reviewerId: "outcome-judge", outcome: passed ? "met" : "violated",
-    detail: uncertain ? "Independent evidence was insufficient." : passed
+    method: "design-review", reviewerId: "outcome-judge", outcome: passed ? "met" : uncertain && plan.recheck && !hasViolation ? "unavailable" : "violated",
+    detail: uncertain && plan.recheck && hasViolation ? "Independent review found a violation and unresolved evidence."
+      : uncertain ? "Independent evidence was insufficient." : passed
       ? "Independent review supported all requested outcomes." : "Independent review found remaining friction." };
-  return { judgment, observation };
+  return { judgment, observation, hasViolation };
 }
 
 export function saveJudgment(root: string, plan: Plan, receipt: Receipt, packet: Packet, operationId: string, response: unknown) {
-  const { judgment, observation } = interpret(plan, receipt, packet, operationId, response);
+  const { judgment, observation, hasViolation } = interpret(plan, receipt, packet, operationId, response);
   const review = parseReview({ ...receipt.review, evidence: [...receipt.review.evidence, observation] });
   const file = judgment.attemptId + "/evidence/" + operationId + ".judgment.json";
   writeFileSync(join(root, file), JSON.stringify(judgment, null, 2) + "\n", { flag: "wx", mode: 0o600, flush: true });
-  return { review, artifact: describe(root, file, observation.sourceId), uncertain: judgment.uncertain };
+  return { review, artifact: describe(root, file, observation.sourceId), uncertain: judgment.uncertain,
+    canSupplement: Boolean(plan.recheck && judgment.uncertain && !hasViolation && !receipt.preliminary) };
 }
 
 export function verifyJudgment(root: string, plan: Plan, receipt: Receipt) {
   const { attemptId } = receipt.review.task;
   const sourceId = attemptId + ".outcome-review";
-  const file = receipt.artifacts.find(a => a.sourceId === sourceId)?.file;
+  const file = receipt.artifacts.findLast(a => a.sourceId === sourceId)?.file;
   if (!file || !plan.outcomeReview) throw new Error("Missing independent evidence");
   const artifact = describe(root, file, sourceId);
   if (artifact.bytes > 128 * 1024) throw new Error("Oversized outcome review");

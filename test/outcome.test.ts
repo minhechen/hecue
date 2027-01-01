@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock, test } from "node:test";
@@ -76,21 +76,27 @@ async function exercise(base: string) {
       assert.equal(options.frames?.length ?? 0, 0);
       assert.doesNotMatch(JSON.stringify(options), /SOURCE_ONLY|PRIVATE_|process\.argv|text\.replace|console\.log/);
       const packet = JSON.parse(request.split("\n").at(-1)!);
-      assert.deepEqual(Object.keys(packet).sort(), ["cases", "goal", "questions", ...(guided ? ["requiredEvidence"] : [])]);
+      assert.deepEqual(Object.keys(packet).sort(), ["cases", ...(packet.comparisons ? ["comparisons"] : []), "goal", "questions", ...(guided ? ["requiredEvidence"] : [])]);
       if (guided) assert.deepEqual(packet.requiredEvidence, { q2: "additional-1", q3: "primary-2" });
       assert.deepEqual([packet.questions.q2, packet.questions.q3], questions);
       assert.equal(packet.cases.length, 4);
       for (const item of packet.cases) assert.deepEqual(Object.keys(item).sort(), ["id", "kind", "observed", "stimulus"]);
       assert.deepEqual(packet.cases[0].stimulus, { args: ["  Market Day  "], stdin: "" });
       assert.deepEqual(packet.cases[0].observed, { stdout: "Market Day\n", stderr: "", exitCode: 0 });
+      if (packet.comparisons) {
+        assert.equal(packet.comparisons.length, 4);
+        assert(packet.comparisons.every((c: { repeatMatched: boolean }) => c.repeatMatched));
+        assert.equal(packet.comparisons[0].probes[0].changed, true);
+        calls[calls.length - 1] = "supplement";
+      }
       const finding = decisions.shift();
       assert.ok(finding, "Unexpected extra judgment");
       const answer = (observation: string, id: string, status = "met") =>
         ({ finding: status, focus: "clarity", observation, evidence: [id],
           ...(guided && { remedy: status === "violated" ? "transform" : "none" }) });
       return {
-        q1: answer("PRIVATE_REVIEW The title is shown on one line.", "primary-1", finding),
-        q2: answer("The tabbed title has no leading whitespace.", "additional-1"),
+        q1: answer("PRIVATE_REVIEW The title is shown on one line.", "primary-1", finding === "mixed" ? "insufficient" : finding),
+        q2: answer("The tabbed title has no leading whitespace.", "additional-1", finding === "mixed" ? "violated" : "met"),
         q3: answer("The mixed-case title keeps both capitals.", "primary-2"),
       };
     },
@@ -225,7 +231,86 @@ async function exercise(base: string) {
     phase: "waiting", charges: next.history.state.charges.slice(0, 5), receipts: next.history.state.receipts.slice(0, 2) } });
   assert.match(exhausted.next, /Build limit reached/);
   assert.equal(decisions.length, 0);
+  decisions.push("insufficient", "met");
+  const unchanged = await run("supplement", sources[2]!);
+  assert.deepEqual(calls.slice(-4), ["design", "challenge", "judge", "supplement"]);
+  assert.equal(unchanged.data.phase, "finished");
+  assert.equal(unchanged.data.meter?.calls, 4);
+  assert.equal(unchanged.data.execution?.attemptedEdits, 0);
+  assert.equal(unchanged.data.builds[0]!.manifest, unchanged.data.plan.inputDigest);
+  assert.equal(unchanged.data.builds[0]!.preliminary?.review.evidence.at(-1)?.outcome, "unavailable");
+  const supplemented = join(base, "supplement-delivery");
+  exportBundle(unchanged.root, unchanged.history, supplemented, true);
+  await verifyBundle(supplemented, join(base, "supplement-replay"));
+  const prior = join(supplemented, unchanged.data.builds[0]!.preliminary!.artifact.file);
+  writeFileSync(prior, "{}");
+  await assert.rejects(verifyBundle(supplemented), /drift/);
+  decisions.push("insufficient", "insufficient");
+  const unresolved = await run("unresolved", sources[2]!);
+  assert.equal(unresolved.data.status, "pending");
+  assert.equal(unresolved.data.phase, "waiting");
+  assert.equal(unresolved.data.meter?.calls, 4);
+  assert.equal(unresolved.data.execution?.attemptedEdits, 0);
+  assert.deepEqual(calls.slice(-4), ["design", "challenge", "judge", "supplement"]);
+  decisions.push("mixed");
+  const conflicting = await run("mixed", sources[2]!);
+  assert.equal(conflicting.data.status, "failed");
+  assert.equal(conflicting.data.phase, "waiting");
+  assert.equal(conflicting.data.execution?.attemptedEdits, 0);
+  assert.deepEqual(calls.slice(-3), ["design", "challenge", "judge"]);
   const delivery = join(base, "guided-delivery");
   exportBundle(next.root, next.history, delivery, true);
   assert.equal((await verifyBundle(delivery, join(base, "guided-replay"))).modelCalls, 0);
+
+  const { completeTask } = await import("../tools/runtime/complete.ts");
+  async function unattended(id: string, expected: string) {
+    writeFileSync(join(project, entry), sources[2]!);
+    const folder = join(home, id);
+    const destination = join(base, id);
+    const mapped = await createIntent(home, id, project, "Trim CLI titles while preserving spelling and punctuation.",
+      { maxCalls: 6 }, undefined, "observe-v1", { ...models, guidance: "targeted-v3" });
+    const granted = await append(folder, mapped, { type: "approved", grant: "approved", model: true, expires: Date.now() + 600_000 });
+    const before = calls.length;
+    await assert.rejects(completeTask(folder, granted, destination, false), /--approve/);
+    await assert.rejects(completeTask(folder, granted, join(home, "unexpected"), true), /outside/);
+    const frozen = join(folder, "input", entry);
+    const bytes = readFileSync(frozen);
+    writeFileSync(frozen, "changed");
+    await assert.rejects(completeTask(folder, granted, destination, true), /Planning input changed/);
+    assert.equal(existsSync(destination), false);
+    writeFileSync(frozen, bytes);
+    assert.equal(calls.length, before);
+    const result = await completeTask(folder, granted, destination, true);
+    assert.equal(result.status, expected);
+    assert.equal(result.execution?.operatorEvents, 0);
+    assert.equal(result.meter?.calls, calls.length - before);
+    assert.equal(result.meter?.usageComplete, true);
+    assert.deepEqual(JSON.parse(readFileSync(join(destination, "result.json"), "utf8")), result);
+    assert.equal(result.humanAcceptance, "pending");
+    if (expected === "delivered") {
+      assert.ok("changed" in result && !result.changed);
+      assert.ok("report" in result && existsSync(result.report));
+      assert.equal(result.meter!.calls, 3);
+      assert.equal(JSON.parse(readFileSync(join(destination, "delivery/receipt.json"), "utf8")).digest, result.digest);
+    } else {
+      assert.equal(result.meter!.calls, 4);
+      assert.throws(() => readFileSync(join(destination, "delivery/receipt.json")), /ENOENT/);
+    }
+    const count = calls.length;
+    await assert.rejects(completeTask(folder, granted, destination + "-again", true), /fresh/);
+    assert.equal(calls.length, count);
+  }
+  decisions.push("met", "insufficient", "insufficient");
+  await unattended("whole", "delivered");
+  await unattended("held", "stopped");
+  const id = "interrupted-start";
+  const root2 = join(home, id), output = join(base, id);
+  const plan = await createIntent(home, id, project, "Trim CLI titles while preserving spelling and punctuation.",
+    { maxCalls: 6 }, undefined, "observe-v1", { ...models, guidance: "targeted-v3" });
+  const grant = await append(root2, plan, { type: "approved", grant: "approved", model: true, expires: Date.now() + 600_000 });
+  writeFileSync(join(root2, "complete-start.json"), "{");
+  const before = calls.length;
+  await assert.rejects(completeTask(root2, grant, output, true), /already started/);
+  assert.equal(existsSync(output), false);
+  assert.equal(calls.length, before);
 }

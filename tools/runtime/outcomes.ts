@@ -7,6 +7,7 @@ type Build = Report["builds"][number];
 function comparison(r: Report) {
   if (!r.builds.length) return "unmeasured";
   if (r.phase === "canceled") return "canceled";
+  if (r.counterexample) return "counterexample";
   if (r.suspended) return "suspended";
   if (r.active) return "running";
   const stopped = r.interruptions.at(-1);
@@ -52,6 +53,7 @@ export function outcomes(r: Report) {
     .filter(f => f.status === now && (!then || before.get(f.criterionId) === then)).map(f => f.criterionId);
   return {
     taskId: r.taskId, mode: r.mode, phase: r.phase, status: r.status, delivery: r.delivery, comparison: state,
+    ...(r.counterexample && { counterexample: r.counterexample }),
     improved: ids("passed", "failed"), regressed: ids("failed", "passed"), preserved: ids("passed", "passed"),
     passed: ids("passed"), failed: ids("failed"), pending: ids("pending"),
     baseline: reference(first), latest: reference(latest),
@@ -67,6 +69,7 @@ export function outcomes(r: Report) {
 }
 
 const withheld = {
+  counterexample: "A confirmed defect passed the original checks. Delivery is blocked.",
   canceled: "Task canceled.", suspended: "Task suspended.", running: "Measurement in progress.",
   interrupted: "Last attempt interrupted.", "missing-evidence": "Evidence is incomplete.",
   inconclusive: "Outcome review was inconclusive.", "different-scope": "Check scope changed.",

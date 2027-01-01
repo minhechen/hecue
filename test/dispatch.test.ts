@@ -90,7 +90,8 @@ test("menu requests, unsupported actions and existing-task selectors never inspe
   const scan = route("examples/web/settings", "$hecue:scan " + goal);
   assert.ok("scope" in scan && scan.next === "stop" && scan.scope!.files.includes("index.html"));
   const fresh = route("examples/web/settings", "@hecue " + goal);
-  assert.ok("scope" in fresh && fresh.next === "plan");
+  assert.ok("scope" in fresh && fresh.next === "scope");
+  assert.match(fresh.guidance, /no local response/);
 });
 
 async function fixture(t: TestContext) {

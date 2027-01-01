@@ -1,3 +1,5 @@
+import { restoreMissing } from "./remeasure.ts";
+import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,9 +16,9 @@ import { planWithCodex, proposeProjectWithCodex } from "../host/codex.ts";
 import { proposeLocally } from "../host/local.ts";
 import { pinnedVersion } from "../host/isolation.ts";
 import { parseReview, type Plan } from "@hecue/contracts";
-import { type Artifact, type Attempt, type Receipt, type Usage, needsJudgment, planningStep } from "@hecue/kernel";
+import { type Artifact, type Attempt, type Receipt, type Usage, needsJudgment, planningStep, totals } from "@hecue/kernel";
 import { freezePatch, manifest, proposeWithCodex, restorePatch, snapshot } from "../host/index.ts";
-import { append, load, recordEffect, type History } from "./journal.ts";
+import { append, load, recordEffect, sameDispatch, type History } from "./journal.ts";
 import { checkReceipt, describe, sha } from "./evidence.ts";
 import { verifySources } from "./sources.ts";
 import { makePlan, scenario } from "./plans.ts";
@@ -62,12 +64,22 @@ function modelControls(history: History, taskRoot: string, root: string, startDi
     async beforeLaunch() {
       signal.throwIfAborted();
       if (attempt.kind === "design" && plan.memory?.selection) await lessonRisk(dirname(taskRoot), plan);
-      const current = await load(taskRoot);
-      if (current.digest !== history.digest || manifest(root) !== startDigest ||
-          manifest(join(taskRoot, "input")) !== plan.inputDigest) throw new Error("Dispatch inputs changed");
-      await append(taskRoot, current, { type: "reserved", ...route, operationId: attempt.id, at: Date.now(),
-        hostVersion: plan.modelLimit?.hostVersion ?? pinnedVersion, inputDigest: plan.inputDigest, grant: grant!.id,
-        ...(plan.project && { sourceDigest: startDigest }) });
+      // A competing write can only be harmless when it records an older
+      // attempt's receipt. Recheck all preconditions before committing.
+      for (let retries = history.state.stoppedAttempts?.length ?? 0; ; retries--) {
+        const current = await load(taskRoot);
+        signal.throwIfAborted();
+        if (!sameDispatch(history, current) || manifest(root) !== startDigest ||
+            manifest(join(taskRoot, "input")) !== plan.inputDigest) throw new Error("Dispatch inputs changed");
+        try {
+          await append(taskRoot, current, { type: "reserved", ...route, operationId: attempt.id, at: Date.now(),
+            hostVersion: plan.modelLimit?.hostVersion ?? pinnedVersion, inputDigest: plan.inputDigest, grant: grant!.id,
+            ...(plan.project && { sourceDigest: startDigest }) });
+          return;
+        } catch (error) {
+          if (!retries || !(error instanceof Error) || !error.message.includes("Concurrent task update")) throw error;
+        }
+      }
     },
     async unlaunched() {
       await recordEffect(taskRoot, { type: "unlaunched", operationId: attempt.id });
@@ -120,6 +132,22 @@ async function judgeOutcome(root: string, locked: History, op: Attempt, signal: 
     return judgmentInput(root, plan, receipt);
   }
   const packet = inspect();
+  if (receipt.preliminary) {
+    // Repeat in a new context. A difference is a reason to stop, never
+    // permission to replace an inconvenient observation or ask for a pass.
+    const temp = mkdtempSync(join(tmpdir(), "hecue-recheck-"));
+    try {
+      const collected = await collect(plan, work, temp, receipt.manifest, signal, undefined, join(root, "input"));
+      const observations = receipt.review.evidence.filter(e => e.method === "artifact");
+      if (collected.length !== observations.length || collected.some(item => {
+        const file = item.criterionId + ".json";
+        return !observations.some(e => e.criterionId === item.criterionId && e.outcome === item.outcome) ||
+          !isDeepStrictEqual(JSON.parse(readFileSync(join(temp, file), "utf8")),
+            JSON.parse(readFileSync(join(root, receipt.review.task.attemptId, "evidence", file), "utf8")));
+      })) throw new Error("Independent remeasurement disagrees with the original observation");
+      if (inspect().inputDigest !== packet.inputDigest) throw new Error("Reassessment evidence changed");
+    } finally { rmSync(temp, { recursive: true, force: true }); }
+  }
   const { request, schema, frames } = packet;
   const controls = modelControls(locked, root, work, receipt.manifest, op, signal);
   const response = await planWithCodex({
@@ -130,10 +158,19 @@ async function judgeOutcome(root: string, locked: History, op: Attempt, signal: 
     },
   });
   if (inspect().inputDigest !== packet.inputDigest) throw new Error("Outcome evidence changed");
-  const result = saveJudgment(root, plan, receipt, packet, op.id, response);
+  const { canSupplement, ...result } = saveJudgment(root, plan, receipt, packet, op.id, response);
   verifySources(root, { ...receipt, review: result.review, artifacts: [...receipt.artifacts, result.artifact] }, plan);
   signal.throwIfAborted();
-  return recordEffect(root, { type: "judged", operationId: op.id, elapsedMs: Date.now() - op.started, ...result });
+  const current = await load(root);
+  signal.throwIfAborted();
+  const { grant, charges, spentMs } = current.state;
+  const elapsedMs = Date.now() - op.started;
+  const usage = totals(charges);
+  const supplement = canSupplement && usage.usageComplete && usage.calls < plan.modelLimit!.maxCalls &&
+    (plan.modelLimit!.maxTokens === undefined || usage.totalTokens < plan.modelLimit!.maxTokens) &&
+    grant && grant.expires - Date.now() > 10000 && plan.budget.totalMs - spentMs - elapsedMs - plan.budget.reserveMs > 10000;
+  return recordEffect(root, { type: "judged", operationId: op.id, elapsedMs, ...result,
+    ...(supplement && { supplement: true }) }, current);
 }
 
 function guidedWindow(files: number) {
@@ -355,36 +392,42 @@ export async function perform(root: string, history: History, writer: Writer = {
   return recordEffect(root, { type: "received", receipt });
 }
 
-export async function recover(root: string, history: History) {
-  const op = history.state.active;
+export async function recover(root: string, history: History, attemptId?: string) {
+  // Only a recorded attempt can select a directory. Reading a delayed result
+  // uses the original plan, even when a later revision has been approved.
+  const stopped = history.state.stoppedAttempts?.find(s => s.operation.id === attemptId);
+  const op = stopped?.operation ?? history.state.active;
+  if (attemptId !== undefined && op?.id !== attemptId) throw new Error("Unknown recovery attempt");
   if (!op) return history;
+  const plan = stopped?.plan ?? history.state.plan;
   const record = join(root, op.id, "receipt.json");
   if (!existsSync(record)) throw new Error("Effect unknown. No new action until independently reconciled.");
+  describe(root, op.id + "/receipt.json");
   const receipt: Receipt = JSON.parse(readFileSync(record, "utf8"));
   receipt.review = parseReview(receipt.review);
   const patch = op.kind === "candidate" ? op.id + "/change.patch" : null;
   const files = receipt.artifacts.map(item => item.file);
   const sourceIds = new Set(receipt.artifacts.map(item => item.sourceId));
   if (receipt.review.task.attemptId !== op.id || receipt.review.task.candidateId !== op.id ||
-      manifest(join(root, "input")) !== history.state.plan.inputDigest ||
-      (!patch && receipt.manifest !== history.state.plan.inputDigest) ||
+      manifest(join(root, "input")) !== plan.inputDigest ||
+      (!patch && receipt.manifest !== plan.inputDigest) ||
       receipt.patch !== patch || (patch && !files.includes(patch)) || !files.length ||
       new Set(files).size !== files.length ||
       receipt.artifacts.some(item => item.file === patch ? item.sourceId !== undefined :
         !item.file.startsWith(op.id + "/evidence/") || !item.sourceId) ||
       receipt.review.evidence.some(item => item.method !== "artifact" || !sourceIds.has(item.sourceId)) ||
       checkReceipt(root, receipt).missing.length || manifest(join(root, op.id, "build")) !== receipt.manifest ||
-      (history.state.plan.project ? receipt.manifest : sha(readFileSync(join(root, op.id, "build/index.html")))) !== receipt.review.task.buildId) {
+      (plan.project ? receipt.manifest : sha(readFileSync(join(root, op.id, "build/index.html")))) !== receipt.review.task.buildId) {
     throw new Error("Recovery evidence does not match the dispatch");
   }
-  if (history.state.plan.modelLimit || history.state.plan.project) verifySources(root, receipt, history.state.plan);
+  if (plan.modelLimit || plan.project) verifySources(root, receipt, plan);
   if (patch) {
     const temp = mkdtempSync(join(tmpdir(), "hecue-recovery-"));
     try {
-      restorePatch(join(root, "input"), join(root, patch), join(temp, "build"), receipt.manifest, history.state.plan.writable);
+      restorePatch(join(root, "input"), join(root, patch), join(temp, "build"), receipt.manifest, plan.writable);
     } finally { rmSync(temp, { recursive: true, force: true }); }
   }
-  return append(root, history, { type: "received", receipt });
+  return recordEffect(root, { type: "received", receipt }, history);
 }
 
 // Continue only across measured failures. A missing observation, interruption or unresolved
@@ -396,6 +439,7 @@ export async function executeManaged(root: string, initial: History, prepareOnly
     if (!plan.modelLimit || !grant?.model) throw new Error("Approve a managed plan first");
     if (prepareOnly && !planningStep(plan)) return history;
     const decision = schedule(root, history.state);
+    if (!prepareOnly && decision.reason === "missing-evidence") return restoreMissing(root, history);
     if (decision.step === "stop") return history;
     history = await perform(root, history, managedWriter(plan), true);
   }

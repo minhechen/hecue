@@ -19,10 +19,11 @@ function functionalPlan(input: Plan) {
   // Only the original assertions can detect a difference between the two
   // sources. Running derived reviews here would test the reviewers as well.
   // The comparison is local. Keep the locked category labels separately from the executable plan.
-  const ids = new Set(projectCriteria(plan.project).map(item => item.id));
+  const { requires: _effects, ...scope } = plan.project;
+  const ids = new Set(projectCriteria(scope).map(item => item.id));
   const steps = plan.steps.filter(step => ids.has(step.criterionId));
   return {
-    ...plan, criteria: plan.criteria.filter(rule => ids.has(rule.id)), steps,
+    ...plan, project: scope, criteria: plan.criteria.filter(rule => ids.has(rule.id)), steps,
     goals: plan.goals.filter(goal => steps.some(step => step.goal === goal)),
   };
 }
@@ -79,7 +80,8 @@ async function measure(plan: Plan, source: ReturnType<typeof prepare>, output: s
 
 // Reference and rejected are caller-supplied labels. Neither the task ledger
 // nor its original verdict is changed by this independent comparison.
-export async function challengeProject(input: Plan, good: string, bad: string, output: string, original?: string) {
+export async function challengeProject(input: Plan, good: string, bad: string, output: string, original?: string,
+                                       pair?: { reference: string; rejected: string }) {
   const plan = functionalPlan(input);
   const { files, checks, build } = plan.project!;
   const roots = [good, bad].map(root => realpathSync(root));
@@ -92,6 +94,9 @@ export async function challengeProject(input: Plan, good: string, bad: string, o
   try {
     const positive = prepare(good, files, join(temp, "reference"));
     const negative = prepare(bad, files, join(temp, "rejected"));
+    if (pair && (positive.buildId !== pair.reference || negative.buildId !== pair.rejected)) {
+      throw new Error("Use the same reference and rejected build as the confirmed comparison");
+    }
     if (positive.buildId === negative.buildId) throw new Error("Challenge sources have identical selected files");
     mkdirSync(out, { mode: 0o700 });
     const signal = AbortSignal.timeout(Math.min(1_800_000, plan.budget.totalMs - plan.budget.reserveMs));

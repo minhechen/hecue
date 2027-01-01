@@ -1,3 +1,5 @@
+import { canRestore, restoreMissing } from "./remeasure.ts";
+import { effectCoverage } from "../project/effects.ts";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { selection, type Selection } from "../actions.ts";
@@ -7,7 +9,7 @@ import type { History } from "./journal.ts";
 import { evidenceFiles, outcomes } from "./outcomes.ts";
 import { report } from "./report.ts";
 import { executeManaged, managedWriter, perform } from "./run.ts";
-import { schedule } from "./schedule.ts";
+import { schedule, stalledAdvice } from "./schedule.ts";
 
 function options(args: string[]) {
   const seen = new Set<string>();
@@ -41,6 +43,7 @@ function allowed(action: Selection, step: Decision["step"]) {
 async function run(root: string, history: History, action: Selection, proposal?: string) {
   const { plan } = history.state;
   const decision = schedule(root, history.state);
+  if (action === "auto" && !proposal && decision.reason === "missing-evidence") return restoreMissing(root, history);
   if (!allowed(action, decision.step)) return history;
   if (plan.modelLimit) {
     if (action === "auto" || action === "plan") return executeManaged(root, history, action === "plan");
@@ -65,10 +68,13 @@ export async function dispatch(root: string, initial: History, args: string[]) {
   const handoff = decision.step === "candidate" && plan.writerId === "handoff-writer";
   const attempts = data.attempts.slice(initial.state.attempts.length).map(({ id, kind }) => ({ id, kind }));
   const canContinue = allowed(action, decision.step);
-  const effect = !execute ? "preview" : attempts.length ? "advanced" : decision.step === "stop" ? "stopped"
+  const measured = (history.state.remeasurements?.length ?? 0) > (initial.state.remeasurements?.length ?? 0);
+  const effect = !execute ? "preview" : measured ? history.state.remeasurements!.at(-1)!.matched ? "remeasured" : "stopped" : attempts.length ? "advanced" : decision.step === "stop" ? "stopped"
     : !canContinue ? "outside-selection" : "needs-proposal";
   const common = {
     action, effect, attempts, digest: data.digest, outcome: outcomes(data),
+    ...(measured && { remeasurement: history.state.remeasurements!.at(-1) }),
+    ...(plan.project?.requires && { coverage: effectCoverage(plan) }),
     ...(meter && { usage: { calls: meter.calls, limit: meter.limit.maxCalls, complete: meter.usageComplete,
       totalTokens: meter.totalTokens, budget: meter.limit, recipient: meter.recipient, inputs: meter.inputs,
       ...(plan.outcomeReview && { writer: plan.outcomeReview.writer, reviewer: plan.outcomeReview.reviewer }) } }),
@@ -88,8 +94,19 @@ export async function dispatch(root: string, initial: History, args: string[]) {
     catch (error) { return { ...common, ready: false, reason: (error as Error).message }; }
     return { ...common, ready: true, requires: "Separate permission to export and rerun in a new directory." };
   }
-  const next = action !== "auto" && !canContinue
+  const restore = action === "auto" && decision.reason === "missing-evidence" && canRestore(root, history.state);
+  const recovery = restore ? "remeasure"
+    : history.state.counterexample ? "counterexample"
+    : history.state.controlDiscrepancy && data.builds.at(-1)?.quality?.judgment?.uncertain ? "inconclusive"
+    : history.state.controlDiscrepancy ? "review-criteria"
+    : decision.step === "judge" && data.builds.at(-1)?.preliminary ? "reassess"
+    : decision.step === "candidate" ? "repair"
+    : decision.reason === "missing-evidence" ? "inspect-evidence"
+    : undefined;
+  const next = restore ? "Use automatic dispatch to remeasure missing evidence on the same build without editing."
+    : action !== "auto" && !canContinue
     ? "Stop here. Report the current result and any work outside this selection."
+    : decision.reason === "repeated-action" ? stalledAdvice
     : decision.reason === "grant-time" ? "Insufficient grant time. Review permissions before renewing."
     : decision.reason === "task-time" ? "No execution time remains outside the reserve."
     : decision.reason === "call-limit" ? "Insufficient calls for the next operation and any required review."
@@ -102,7 +119,7 @@ export async function dispatch(root: string, initial: History, args: string[]) {
     : plan.writerId === "fixture-writer" ? "Measure the original and apply at most one predefined repair."
     : "Measure the original and check at most one supplied proposal.";
   return { ...common, decision, next, boundary,
-    mayRunWithinSelection: canContinue && !handoff,
+    ...(recovery && { recovery }), mayRunWithinSelection: restore || (canContinue && !handoff),
     ...(handoff && canContinue && { needsProposal: true, writable: plan.writable }),
     scope, ...(action === "plan" || (action === "auto" && decision.reason === "approval") ?
       { criteria: plan.criteria.map(c => ({ id: c.id, expectation: c.expectation })) } : {}),

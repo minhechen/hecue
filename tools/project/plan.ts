@@ -1,3 +1,4 @@
+import { completeScope } from "./effects.ts";
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { localInput } from "../host/local.ts";
@@ -16,7 +17,7 @@ import { append } from "../runtime/journal.ts";
 export const chromiumVersion = "149.0.7827.55";
 export function environment(checks: ProjectSpec["checks"], build?: ProjectSpec["build"]) {
   return [checks.some(c => c.kind !== "web") && "node-" + process.versions.node,
-    checks.some(c => c.kind === "web") && "chromium-" + chromiumVersion,
+    checks.some(c => c.kind === "web" || (c.kind === "service" && c.ui)) && "chromium-" + chromiumVersion,
     checks.some(c => c.kind === "service") && "http-sqlite-" + process.versions.sqlite,
     build && "esbuild-" + buildVersion].filter(Boolean).join("-") || "unassigned";
 }
@@ -24,14 +25,17 @@ export function environment(checks: ProjectSpec["checks"], build?: ProjectSpec["
 export function projectPlan(taskId: string, inputDigest: string, spec: ProjectSpec, modelLimit?: Plan["modelLimit"],
                             intent?: Intent, memory?: Plan["memory"], reviewPolicy?: Plan["reviewPolicy"],
                             outcomeReview?: Plan["outcomeReview"]) {
-  const { files, share, checks, writable, request, projectId, build } = spec;
-  const outcomes = projectCriteria(spec, reviewPolicy, !!outcomeReview);
+  const { files, share, writable, request, projectId, build } = spec;
+  const { checks, requires, intent: completed } = completeScope(spec, intent);
+  const project = { files, share, checks, ...(build && { build }), ...(requires.length && { requires }) };
+  const outcomes = projectCriteria(project, reviewPolicy, !!outcomeReview);
   const method = (id: string) => outcomeReview && id === "outcome-review" ? "design-review" : "artifact";
   return parsePlan({
     protocolVersion: 1, mode: "project", taskId, projectId, request, inputDigest, revision: 1,
-    project: { files, share, checks, ...(build && { build }) }, writable, environmentId: environment(checks, build),
+    project, writable, environmentId: environment(checks, build),
+    ...(outcomeReview?.guidance === "targeted-v3" && intent?.stage === "mapped" && { recheck: "once" }),
     ...(memory && { memory }), ...(reviewPolicy && { reviewPolicy }), ...(outcomeReview && { outcomeReview }),
-    writerId: modelLimit?.hostVersion ? "local-writer" : modelLimit ? "codex-writer" : "handoff-writer", ...(modelLimit && { modelLimit }), ...(intent && { intent }),
+    writerId: modelLimit?.hostVersion ? "local-writer" : modelLimit ? "codex-writer" : "handoff-writer", ...(modelLimit && { modelLimit }), ...(completed && { intent: completed }),
     goals: outcomes.map(c => c.id),
     criteria: outcomes.map(({ id, reviewer, expectation }) => ({
       id, expectation, required: true, method: method(id), reviewerIds: [reviewer],
@@ -52,10 +56,13 @@ export async function createIntent(home: string, taskId: string, directory: stri
                                    limit: NonNullable<Plan["modelLimit"]>, memory?: Plan["memory"],
                                    reviewPolicy: NonNullable<Plan["reviewPolicy"]> = "observe-v1",
                                    outcomeReview?: Plan["outcomeReview"]) {
-  const { files, writable, ...map } = discover(directory, request);
+  // Discovery has a local context view. Persist only the executable slice.
+  const { files, writable, workspace, ...map } = discover(directory, request);
   if (!map.entries.length || !writable.length) throw new Error("No supported project entry. Run scan to inspect the scope.");
+  if (workspace.blockers.length) throw new Error(workspace.blockers.join(" "));
   if (map.external.length) throw new Error("Unresolved external packages. Prepare a self-contained entry or use a narrower scope.");
-  const spec = { projectId: memory?.scope.projectId ?? taskId, request, files, writable, share: files, checks: [] };
+  const share = files.filter(path => posix.basename(path) !== "package.json");
+  const spec = { projectId: memory?.scope.projectId ?? taskId, request, files, writable, share, checks: [] };
   const browserControls = outcomeReview?.guidance === "targeted-v3" && map.entries.some(e => e.kind === "web")
     ? /\b(?:assistive technolog\w*|screen readers?|aria-pressed|accessible (?:selection|state))\b/i.test(request)
       ? "pressed-v1" as const : "native-v1" as const
@@ -153,7 +160,10 @@ function interactionGuidance(plan: Plan, previous?: Receipt) {
         "keep that behavior in replacement editors too. Allow Shift+Enter for line breaks, respect composition " +
         "and keep displayed keyboard instructions accurate. Check global handlers and focus changes.");
     }
-    if (check.actions.some(a => a.action === "reload")) {
+    if (check.download) {
+      hints.add("Recheck the saved file, including its name, exact bytes and count. Only acknowledge a completed save.");
+    }
+    if (check.actions.some(a => a.action === "reload" || a.action === "reopen")) {
       hints.add("Recheck state after a reload. Preserve pending edits until success and avoid restoring stale data.");
     }
   }

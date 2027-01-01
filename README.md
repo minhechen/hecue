@@ -8,7 +8,63 @@ Give Hecue a plain-language request and a trusted local project. It maps the rel
 
 **[0.0.1](VERSION) is in development.** Run from source. No package has been released. Hecue supports self-contained static websites, Node.js programs, exported functions and local HTTP services with optional SQLite checks. A pass covers the declared checks. Usability, design quality and release readiness require separate evidence.
 
-[Try the browser demo](#try-the-wrong-file-example) · [Start with a request](#start-with-a-request) · [Bring your own checks](#run-a-project) · [Supported execution](#supported-execution) · [Manage Codex usage](#run-an-approved-codex-task) · [Project memory](#use-project-memory) · [Local writer](#run-a-local-writer) · [Report SDK](#read-a-report-with-the-sdk)
+[Quick start](#try-the-wrong-file-example) · [Use Hecue in chat](#choose-hecue-in-chat) · [Start with a request](#start-with-a-request) · [Bring your own checks](#run-a-project) · [Supported execution](#supported-execution) · [Manage Codex usage](#run-an-approved-codex-task) · [Project memory](#use-project-memory) · [Local writer](#run-a-local-writer) · [Report SDK](#read-a-report-with-the-sdk)
+
+## Try the wrong-file example
+
+The download succeeds and the filename looks right, but the visitor receives a 320 × 480 preview. This demo applies a predefined repair and checks that the saved file matches the 1600 × 2400 original, including after a failed request.
+
+Use Node.js 24, npm, Git and the `diff` command in a POSIX shell. Install dependencies in a fresh checkout. Skip the first two lines if you already have one. Installation may need network access.
+
+```sh
+git clone https://github.com/minhechen/hecue.git
+cd hecue
+npm ci --ignore-scripts --no-audit --no-fund
+node tools/cli.ts --version
+```
+
+Expect `0.0.1`. No account, model, API key or chat plugin is required.
+
+**Preview the checks without a browser.** This optional step stores a local plan and shows its scope.
+
+```sh
+node tools/cli.ts plan poster my-task
+node tools/cli.ts dispatch my-task
+```
+
+Look for four criteria and `"reason": "approval"`. No check has run yet. The browser demo below creates a separate task and needs no further approval.
+
+**Measure the download.** Install the matching browser once, then run the offline demo.
+
+```sh
+./node_modules/.bin/playwright install chromium
+node tools/cli.ts demo poster print-check
+node tools/cli.ts show print-check
+```
+
+| Check | Baseline | Candidate |
+| --- | --- | --- |
+| Save exactly one original on desktop and a narrow screen | Failed | Passed |
+| Detect the failed request and save one original on retry | Failed | Passed |
+| First-time visitors save the original unaided | Pending | Pending |
+| The action and recovery states are visually clear | Pending | Pending |
+
+**Expect `PENDING` after the repair.** The automated checks (`F1` and `F2`) verify the saved bytes and retry behavior. First-use observation (`U1`) and design review (`V1`) still need human evidence. The demo accepts synthetic records only. Keep real participant data out of it. Run `node tools/cli.ts inspect print-check` for the JSON record with evidence paths and build IDs.
+
+**Running again?** Use `node tools/cli.ts show print-check` to revisit a result. A new run needs a fresh lowercase task ID such as `print-check-2`. Keep the same working directory or set `HECUE_HOME` to the original task root. The default is `.hecue` in the current directory. Keep evidence private.
+
+For setup issues, run `node tools/cli.ts doctor` and check `node24` and `chromium.installed`. An unavailable model host is fine for this example. The recorded setup uses macOS on Apple silicon, Node.js 24.16.0, Playwright 1.61.1 and Chromium 149.0.7827.55. For six synthetic cases without a browser, run `npm run rehearse`.
+
+## Choose a workflow
+
+| Goal | Requirements |
+| --- | --- |
+| [Plan checks from a request](#start-with-a-request) | The supported macOS Codex host, ChatGPT login and explicit transfer approval. |
+| [Review outcomes with a second model](#review-outcomes-with-a-second-model) | Two model names on the same Codex account. Web review requires image support and permission to share rendered evidence. |
+| [Supply checks and an edited copy](#run-a-project) | No model or account. Website checks use Chromium. Node.js, exported function and service checks require macOS process isolation. |
+| [Generate edits offline](#run-a-local-writer) | Your own checks and the pinned local runtime and model on Apple silicon. |
+
+Use only trusted, non-sensitive inputs. Hecue executes selected code during verification and stores copies, checks and evidence locally. See [supported execution](#supported-execution) before choosing a project.
 
 ## Choose Hecue in chat
 
@@ -28,9 +84,9 @@ Look for `hecue` with the English description “Plan changes, fix issues and ve
 | Cursor Agent (Grok Build) | `/hecue` | In Agent chat, type `/hec` and press Tab. For a separate project, copy the skill to `.cursor/skills/hecue`. |
 | VS Code with GitHub Copilot Chat | `/hecue` | Open a trusted project with skills enabled. Type `/hec` in Chat and press Tab to insert `/hecue`. |
 | Claude Code | `/hecue` | Open this checkout with project skills enabled. |
-| Terminal in this checkout | `node tools/cli.ts --help` | Install the dependencies below. A locally installed package uses `./node_modules/.bin/hecue`. |
+| Terminal in this checkout | `node tools/cli.ts --help` | Follow the [quick start](#try-the-wrong-file-example). A locally installed package uses `./node_modules/.bin/hecue`. |
 
-Use the [general skill](plugins/hecue/skills/hecue/SKILL.md) or `@hecue` when you want Hecue to choose the next step. Installing the plugin adds the action menu. The project skill works on its own.
+Use the [general skill](plugins/hecue/skills/hecue/SKILL.md) or `@hecue` when you want Hecue to choose the next step. Installing the plugin adds the action menu. A project skill can guide the agent on its own. To execute local checks, the agent also needs the [CLI and its dependencies](#try-the-wrong-file-example).
 
 To check an installation without sending a prompt, open a new chat. Type `@hecue` and select `hecue`. Clear the draft, type `$hecue:` and choose `hecue:plan`. Check the selected label before sending. If the skill picker shows only the general skill, check that the plugin is installed and enabled. To check execution, ask the agent to run the local CLI with `--version` and report its output. Expect `0.0.1`. Chat execution requires model access even when the picker works.
 
@@ -61,6 +117,8 @@ node tools/cli.ts route examples/web/settings '@hecue Check whether a saved pref
 node tools/cli.ts route examples/web/settings '$hecue:scan Find the save handler.'
 ```
 
+The bundled settings page depends on a simulated service. Expect the automatic preview to request a narrower scope because a standalone scan cannot serve that endpoint. Use `node tools/cli.ts demo settings settings-demo` to run it with the bundled service.
+
 After creating a [managed task](#start-with-a-request) or a [local project](#run-a-project), replace `ID` with its task ID. Keep its original working directory and task home.
 
 | Command after `node tools/cli.ts` | Execution boundary |
@@ -73,6 +131,10 @@ After creating a [managed task](#start-with-a-request) or a [local project](#run
 | `dispatch ID --run` | Continue approved work until completion or a stop. A managed task can spend its remaining call budget, including independent judgment when configured. A handoff can measure one supplied proposal. |
 
 Read `effect` and `attempts` to see what actually ran. Read `outcome` for the measured result. An exit code of zero also covers a preview or a safe stop. When `needsProposal` is true, prepare the authorized change in a separate copy and supply it with `--run --proposal DIRECTORY`. Missing evidence, unresolved usage, an interrupted task or an exhausted budget can block further work. A specific action never switches to the full loop. Comparing two trusted copies and delivering files still require separate commands and approval.
+
+**When evidence is missing.** Start with `dispatch ID`. If it reports `recovery: remeasure`, authorized automatic dispatch (`dispatch ID --run`) can repeat the local checks on private copies of the same builds. It restores absent observer files only when every recorded digest matches. Look for `effect: remeasured` and check the outcome again. A failed match stays blocked. Each affected attempt gets one automatic remeasurement under its existing grant and time budget. This step never edits the project, replaces a file, regenerates a patch or invents a reviewer decision.
+
+**When a check is in doubt.** Inspect the original evidence before changing code. For a contradicted control, review the expectation against the original input. For an unsupported claim, add an independent observation. Keep the original task and use a fresh task and approval for different requirements. Compare both versions under the revised checks and retain both results.
 
 ### Set up the desktop plugin
 
@@ -110,44 +172,6 @@ Run `node tools/cli.ts appearance --edit` and open the local URL within five min
 
 For a portable installation, link the reported `skill` directory where supported or copy it again after each change. Clients control how suggestions appear. The tested Cursor (Grok Build) picker used a built-in symbol and VS Code Copilot Chat showed text only. Both accepted `/hecue`. Claude Code installation files were checked separately. Its picker was not tested.
 
-## Try the wrong-file example
-
-The download succeeds and the filename looks right, but the visitor receives a 320 × 480 preview. This demo applies a predefined repair and checks that the saved file matches the 1600 × 2400 original, including after a failed request.
-
-Use Node.js 24, npm, Git and `diff`. Installation may require network access. The demo runs offline in Chromium with no model, account or API key. Skip the first two commands if you are already in the checkout.
-
-```sh
-git clone https://github.com/minhechen/hecue.git
-cd hecue
-npm ci --ignore-scripts
-npx playwright install chromium
-node tools/cli.ts doctor
-node tools/cli.ts demo poster print-check
-node tools/cli.ts show print-check
-```
-
-Check that `node24` and `chromium.installed` are both true in the `doctor` report. Unavailable model hosts are fine for this demo. The recorded setup uses macOS on Apple silicon, Node.js 24.16.0, Playwright 1.61.1 and Chromium 149.0.7827.55. For six synthetic cases without a browser, run `npm run rehearse` after `npm ci`.
-
-| Check | Baseline | Candidate |
-| --- | --- | --- |
-| Save exactly one original on desktop and a narrow screen | Failed | Passed |
-| Detect the failed request and save one original on retry | Failed | Passed |
-| First-time visitors save the original unaided | Pending | Pending |
-| The action and recovery states are visually clear | Pending | Pending |
-
-**Expect `PENDING` after the repair.** The automated checks (`F1` and `F2`) verify the saved bytes and retry behavior. First-use observation (`U1`) and design review (`V1`) still need human evidence. Run `node tools/cli.ts inspect print-check` for the JSON record with evidence paths and build IDs. Each new run needs a fresh task ID.
-
-### Choose a workflow
-
-| Goal | Requirements |
-| --- | --- |
-| [Plan checks from a request](#start-with-a-request) | The supported macOS Codex host, ChatGPT login and explicit transfer approval. |
-| [Review outcomes with a second model](#review-outcomes-with-a-second-model) | Two model names on the same Codex account. Web review requires image support and permission to share rendered evidence. |
-| [Supply checks and an edited copy](#run-a-project) | No model or account. Website checks use Chromium. Node.js, exported function and service checks require macOS process isolation. |
-| [Generate edits offline](#run-a-local-writer) | Your own checks and the pinned local runtime and model on Apple silicon. |
-
-Use only trusted, non-sensitive inputs. Hecue executes selected code during verification and stores copies, checks and evidence locally. See [supported execution](#supported-execution) before choosing a project.
-
 ## Start with a request
 
 This example uses a small title formatter that trims both ends but leaves repeated spaces inside. From the checkout, create a disposable project in a new directory. You can also use this project for the [offline example](#run-a-project).
@@ -174,6 +198,8 @@ node tools/cli.ts inspect normalize
 ```
 
 The task should report `mapped` and zero model calls. The scanner ranks entry points, traces static references and reads package metadata without executing project scripts. It selects up to 64 text files totaling 220 KiB and proposes up to 32 editable paths. It skips hidden paths, common sensitive filenames, tests, dependency trees and build directories. Use simple exclusion patterns in `.hecueignore` or `.gitignore`. Negations cannot restore excluded files.
+
+The local `workspace` map lists package exports, possible cross-package links and related tests, documentation and observers. Inspect `workspace.blockers` before spending any calls. When multiple packages look plausible, specify the entry path in the request or narrow the root. Mapping a link does not install its dependencies. Automatic tasks require a self-contained executable selection. Related context paths and package manifest contents stay local.
 
 Discovery is heuristic. Check the proposed entries, warnings and **every file in `.hecue/normalize/input/`**. An ordinary source file may contain secrets. Choose a narrower root or a manual specification if anything is missing or private.
 
@@ -217,10 +243,12 @@ node tools/cli.ts show draft
 **What leaves the machine.** Both models see selected source files during planning. The reviewer sees original inputs without the expected answers. Its later assessment runs in a fresh process with the user goal, frozen questions, test stimuli, measured output excerpts and up to eight final browser screenshots (12 MiB combined). The writer receives no screenshots, reviewer text or test answers. See [data and execution limits](SECURITY.md). This mode cannot use a selected memory lesson.
 
 1. **Freeze the questions.** The reviewer identifies missed scenarios and writes questions about the experience before an edit. Inspect `plan.intent.questions`, `questionSources`, `risks` and `explorations`. Each question has a required case in the same position in `questionSources`. Local rules can add up to four `explore-*` cases for repeated reloads, independent draft fields, recent edits, keyboard activation or a second service restart. They reuse existing stimuli and expectations. Check their assumptions before continuing.
-2. **Observe the result.** Every required functional check and any strict review must pass before the reviewer sees a build. Each finding cites recorded cases. The overall assessment must cite a screenshot at each tested width for a web pass. A material violation allows another edit using fixed guidance. Missing support or an inconclusive finding stops automatic repair. A rejected or pending build remains a preview.
+2. **Observe the result.** Every required functional check and any strict review must pass before the reviewer sees a build. Each finding cites recorded cases. The overall assessment must cite a screenshot at each tested width for a web pass. A supported rejection can guide another edit. Uncertainty stops editing. A rejected or pending build remains a preview.
 3. **Verify the decision.** Inspect the observations and citations alongside the screenshots. Bundle verification checks the build, the exact evidence submitted, the questions and the stored decision. Reproduction reruns the deterministic checks without calling a model. It cannot establish that another reviewer would agree.
 
 To run unattended after approval, call `execute` once. You can skip `prepare` when you do not need a checkpoint before the baseline. New outcome reviews use `targeted-v3`. Hecue reserves a frame for every web case assigned to a question and for each tested width. Identical frames share one slot. The remaining slots favor additional scenarios and primary outcomes. Inspect the image numbers and case IDs in the report. Missing required frames stop dispatch. A missing required citation makes the decision inconclusive. Older records keep their original evidence selection rules. The writer gets a short description of the observed problem, the interaction or viewport class when relevant, and fixed suggestions. A reviewer selects from a closed list. Hecue prioritizes regressions, flags repeated failures and counts restored checks. A missing, transparent or obstructed target still fails the check. Its diagnostic sample cannot establish a wrong value. Every edited build runs the frozen checks again.
+
+New guided plans with `recheck: "once"` allow one additional reviewer call per build under `--send-outcomes`. If the first review lacks support and reports no violation, Hecue preserves it in `preliminary`, repeats the frozen observations and checks for drift. With sufficient time, calls and tokens left, a fresh reviewer process receives the same cases plus repeat results and whether input variations changed the observations. The writer stays idle. Persistent uncertainty leaves the result pending. A violation alongside missing evidence fails the assessment and stops automatic editing. Existing plans without this setting keep their original limits.
 
 Inspect `execution` for attempted and measured edits, the accepted attempt number, automatic corrections and operator events. Each failed build can include a `repair` summary derived from the evidence. These suggestions are hypotheses. An empty operator count alone cannot establish an unattended pass. Check the journal, independent decision and restored product.
 
@@ -229,6 +257,22 @@ Choose **4–8 total launches**. Two cover design and coverage review. A success
 In unattended mode one rejected proposal per task may receive a fresh, metered attempt. This applies to missing or ambiguous edit targets, overlaps, unchanged content, too many otherwise well-formed edits and conflicting structured answers. The rejected proposal is discarded. For 2–8 writable files totaling at most 48 KiB, the Codex writer supplies complete contents for changed files. A byte-identical file is ignored alongside actual changes. Duplicate targets and empty replacements invalidate the batch. The host validates all files, prepares the entire build and cumulative patch privately, checks the source snapshots again and publishes the pair together. For other scopes, ambiguous locations, overlaps or too many edits trigger a request for exact line labels tied to the path and original file contents. At most eight non-overlapping edits can be applied together. This consumes a build slot and needs room for the next edit and review. Manual `repair` stays single-step. Unknown usage, invalid scope, cancellation or insufficient evidence stops automatic execution.
 
 Model separation uses distinct client selectors and fresh processes on one provider. Hecue cannot verify the underlying weights, guarantee independent errors or measure human satisfaction. Images sample specific states. A citation establishes the source of a claim and can still be misinterpreted. Use separate withheld checks and real user review for consequential decisions.
+
+### Complete a fresh task without intervention
+
+For a new outcome review, stop after the `approve draft --send-outcomes` step above. If local export and replay are also authorized, use this single command before any preparation or edit.
+
+```sh
+node tools/cli.ts complete draft ./draft-run --approve
+```
+
+Choose a new directory outside task storage. This consumes the existing grant. Hecue records the start, designs and challenges the checks, measures the original and runs the managed loop. Two consecutive edits blocked solely by the same unchanged browser click stop the loop. An approved task cannot automatically renew its grant. A stopped run exits nonzero. Inspect `result.json` for the reason, steps, usage and recorded operator events. A hard interruption can leave only `start.json`. Keep it and reconcile the task before proceeding.
+
+Require `status` of `delivered` and a matching `delivery/receipt.json`. Inspect `delivery/restored/` for the measured copy. A working baseline can be delivered without an edit. Count a repair only when the input and output differ and the relevant failed checks improved. The operator event count covers the task journal and cannot prove who controlled the machine.
+
+Read `review` on the result from `complete` or `deliver` when available. The `changed` flag distinguishes a repair from an already working baseline. Check `acceptance`, `experience` and the flagged `cases` under `review`. An advisory delivery can still have weak checks or interaction issues. Follow `next` and inspect the evidence before using the result. Choose [strict review](#review-the-experience-and-test-the-checks) at task creation to require stronger evidence.
+
+For an [independent automatic holdout](docs/blind-evaluation.md), freeze the original, goal and private observer before the task. Keep the first attempt even on a stop. Use the separate [first-use study](docs/experience-study.md) to preflight two websites and record consented observations. A rehearsal, a model review or a browser check leaves human acceptance open.
 
 ## Run a project
 
@@ -326,6 +370,26 @@ node tools/cli.ts challenge titles-strict ./tmp/edited-copy ./tmp/my-tool ./tmp/
 
 For a simple `:only-child` text assertion, a failed selector alone is inconclusive. The comparison can confirm a uniqueness violation when three samples show the expected text on exactly one visible row and at least one additional visible sibling. Repeat with independent defects. A single detected defect cannot establish complete coverage or validate the intended meaning of the request.
 
+#### Hold a delivery after confirming a missed defect
+
+First verify the defect independently. For example, compare the saved file with a trusted ledger. A label on a source directory proves nothing about its behavior. Only with explicit authorization to change the task, repeat the comparison in a fresh directory and append `--confirm CHECK ACTOR REASON`. Use the ID of the passing check that missed the defect and a reviewer distinct from the writer.
+
+```sh
+node tools/cli.ts challenge sales ./good ./bad ./proof --approve --confirm status auditor "The exported CSV omits the second transaction."
+node tools/cli.ts dispatch sales --action deliver
+node tools/cli.ts strengthen sales ./good ./extra-checks.json ./retest auditor "Compare both rows with the original ledger." --approve
+```
+
+Only an `escaped` comparison against the current measured build can set `deliveryHeld: true`. It still exits nonzero. Hecue binds the comparison to the task, check, revision, environment, frozen checks and both source digests. The report retains the original measurement and records a separate failed decision. The held task can export a diagnostic preview. It cannot issue a verified delivery or restore that preview. Previously exported copies remain independent.
+
+Supply a nonempty JSON array of additional checks with fresh IDs in `extra-checks.json`. Under a valid grant, `strengthen` runs the combined checks on the same reference and the stored rejected build. Read `reassessment.json`. Only a new check that distinguishes the two versions produces `proposed-checks.json`. Inspect this local specification, which retains the old functional checks and clears `share`. Create a fresh project task with it, review the scope and review policy, approve again and measure both the original and the proposed change. The prior hold and approval stay with the old task.
+
+### Require evidence of the requested effect
+
+Before measuring, inspect `coverage` in `dispatch ID`. Each required effect lists the checks that can observe it. To declare obligations explicitly, add a top-level array such as `"requires": ["download", "retry-download"]` to the project specification. Supported values are `download`, `retry-download`, `reopen`, `account-save`, `refused-save` and `unchanged-arguments`. Use separate direct and retry checks for the same frozen asset. Pair a refused save with a successful save on the same preference.
+
+Hecue also recognizes common English and Chinese requests for these effects. This inference is limited. Review coverage and the expected values yourself. A success message cannot establish the bytes in an export. With one suitable reload check, planning can add a separate tab reopening check. An argument preservation requirement enables before-and-after comparisons on every module case. If the plan lacks direct support, the required `direct-evidence` criterion stays pending and delivery stops. A measured violation still fails. Check sensitivity and strict review are separate decisions.
+
 ### Check a website
 
 A project may combine Node and Web checks. For a static page include its HTML, scripts, styles and other required text assets in `files`. Use CSS selectors, an explicit viewport and one visible assertion per check. Here is one entry for the `checks` array.
@@ -350,11 +414,14 @@ Each case runs up to 24 actions. For asynchronous writes, wait for an observable
 | Interaction | What to supply |
 | --- | --- |
 | `click`, `doubleClick` | The CSS selector of one control. |
+| `select` | A native, single-choice select and the exact option `value`. A duplicate, hidden or disabled option is invalid. Check the resulting state separately. |
+| `probeClick` | A CSS selector for a negative control. Aim a real pointer at its visible, unobstructed center and check that the previous state is preserved. A disabled native button can legitimately ignore the click. Use ordinary `click` for required activation. |
 | `clickButton` | An existing container selector and the exact accessible `name` of one descendant button. Narrow the scope to one row for repeated labels. |
 | `pressButton` | Use the same container and accessible name, then a `key` of `Enter` or `Space`. The observer focuses the button, verifies focus and sends a real key press. This does not measure Tab reachability. |
 | `fill`, `waitForText` | A selector and a `value`. The wait requires stable, visible, nonempty text. |
 | `press` | The selector to focus and a `key` of `Enter`, `Escape`, `Space` or `Tab`. |
 | `reload` | No other fields. The case retains its browser storage. |
+| `reopen` | Close the current tab and load the entry in a new tab in the same browser context. Session storage is lost and local storage survives. This does not test a fresh sign-in. |
 
 Assert exact visible `text` or a form control's `value`. The properties `checked` (checkbox or radio), `focused`, `visible`, `expanded`, `emptyList`, `fits` and `touchTargets` take the strings `"true"` and `"false"`. A missing target fails either expectation. `visible` distinguishes an attached hidden element from an exposed one. `expanded` reads `aria-expanded` and checks the rendered state of its `aria-controls` region when provided. An independent web review can also follow up to four Tab presses from a focused expanded disclosure after the final screenshot. Use `fits` to check horizontal overflow of the element and page. Single-line inputs may scroll their own text. For a specific large-button requirement, `touchTargets` examines 1–128 rendered buttons in a scope, checking at least 44 × 44 CSS pixels, 8 pixels of separation on either axis, horizontal fit, clipping and sampled pointer hits in the viewport. These measurements are heuristics. Check real devices, keyboard behavior and the screenshots separately.
 
@@ -369,6 +436,25 @@ For an ordered, populated native list, use `listText` on its `ul` or `ol`. Each 
 Use `emptyList` on a stable native `ul` or `ol` after deleting its last row. An empty list may naturally collapse to zero height. The observer checks its identity and surrounding visibility across samples. Hidden rows cannot establish emptiness. Use a separate assertion for totals, visible feedback or a filtered view.
 
 Use `show ID` to locate a failed step, an unstable reading or browser errors. The linked JSON and adjacent screenshot stay in the task directory. Treat them as project data.
+
+### Check a downloaded file
+
+Add `download` to the Web check alongside the visible assertion. Chromium must save exactly one file after the final activation. This example checks the name and every UTF-8 byte, including line endings.
+
+```json
+{
+  "kind": "web", "id": "export", "entry": "index.html",
+  "expectation": "Save both sales rows in order.",
+  "width": 390, "height": 844,
+  "actions": [{ "action": "click", "selector": "#export" }],
+  "assertion": { "selector": "#status", "property": "text", "equals": "Downloaded" },
+  "download": { "name": "sales.csv", "content": "Name,Value\nA,3\nB,5\n" }
+}
+```
+
+For binary or longer files, use `name`, `bytes` and a known lowercase `sha256` in place of the text expectation. For a static asset, use `{ "name": "poster.svg", "source": "original.svg", "failFirst": false }`. Include the source in `files` and keep it read-only. Both challenge copies must use that exact asset. A direct save requires one request. For a separate retry case, set `failFirst` to `true`, use `waitForText` to check visible failure feedback after the injected HTTP 503, then activate retry. The observer requires one request before retry, two in total and no early download.
+
+Use a final click, named click or keyboard activation and optional feedback waits. The observer waits up to 1.2 seconds after the visible assertion for a download to start, up to 2 seconds for file access and 350 ms for duplicates after capture. Later activity falls outside this check. Downloads are enabled only for checks that request them. The first readable, nonempty file up to 4 MiB stays in local evidence as `<id>.download` and is included in exports. Treat these files as untrusted data. The independent outcome reviewer can receive file metadata, including the name and digest. The file payload stays out of the judgment packet.
 
 ### Check a service or library
 
@@ -387,6 +473,34 @@ A service check runs an ordered conversation with a local HTTP server. The selec
   "database": { "table": "titles", "columns": ["name"], "rows": [["North Star"]] }
 }
 ```
+
+**Verify a preference from the form to the database.** Add a `ui` object to a service check. Include the HTML page, its local assets and the Node service in `files`. In this example the service seeds two disposable accounts with weekly digests. Chromium selects Alice, changes one field and clicks Save. Hecue checks the notice, reloads the page and opens the same account in a fresh browser context.
+
+```json
+{
+  "kind": "service", "id": "frequency", "entry": "server.cjs",
+  "expectation": "Keep Alice's daily digest after reopening while Bob retains weekly.",
+  "ui": {
+    "entry": "settings.html", "width": 390, "height": 844,
+    "signIn": "#use-alice", "field": "#frequency", "submit": "#save", "notice": "#status",
+    "initial": "weekly", "value": "daily", "success": "Saved", "refusal": "Save refused",
+    "injectRefusal": false
+  },
+  "requests": [
+    { "method": "GET", "path": "/prefs/alice", "body": "", "status": 200, "response": "{\"frequency\":\"weekly\"}", "restart": false },
+    { "method": "PUT", "path": "/prefs/alice", "body": "{\"frequency\":\"daily\"}", "status": 200, "response": "{}", "restart": true },
+    { "method": "GET", "path": "/prefs/alice", "body": "", "status": 200, "response": "{\"frequency\":\"daily\"}", "restart": false },
+    { "method": "GET", "path": "/prefs/alice", "body": "", "status": 200, "response": "{\"frequency\":\"daily\"}", "restart": true }
+  ],
+  "database": { "table": "prefs", "columns": ["owner", "frequency"], "rows": [["alice", "daily"], ["bob", "weekly"]] }
+}
+```
+
+Keep these four steps and restart flags. The observer stops the service to inspect the committed rows before the write, after reload and after the fresh session. The first two columns are a unique key and the preference as text. Put the target first with its expected final value. List every other row as an unchanged control. A missing read leaves the check pending when there is no confirmed violation.
+
+Use a separate check for refusal. Expect a 4xx write response and the initial value in both subsequent reads and the target row. Use `injectRefusal: true` to return the specified error without forwarding the write, or `false` to exercise the service's own rejection. The observer checks the visible refusal and watches the specified notice elements for a conflicting success message.
+
+Use CSS selectors and one native text field, select, checkbox (strings `"true"` and `"false"`) or named radio group. Include `signIn` only for a one-click sample account selector. It runs at initial entry and in the new context. Reload must retain the account. Only the specified same-origin fetch or XHR calls are forwarded to the private socket. The page must load with one GET and submit one POST, PUT or PATCH. Real credentials, live authentication, cookies forwarded to the server and additional API calls are outside this check.
 
 For a library, use `"kind": "module"` and specify `exportName`, `arguments` and `result` alongside `id`, `entry` and `expectation`. Encode the argument array and expected JSON result as strings. For example, `"arguments": "[2,3]"` and `"result": "5"` call a function with two numbers.
 
@@ -419,7 +533,7 @@ node tools/cli.ts deliver titles-local tmp/title-delivery --approve
 node tmp/title-delivery/restored/bin/title.mjs "  North   Star  "
 ```
 
-The command verifies the exported `bundle/`, repeats each build's functional observations in `reproduced/` and writes the accepted files under `restored/`. It checks the current task and evidence again before writing `receipt.json`. An expired grant, missing evidence, changed task, failed reading comparison or incomplete usage blocks delivery. The command makes no model calls. The original model assessment is retained. A failure may leave diagnostic files. Require a zero exit code and a receipt for this task in a fresh destination outside task storage. A local receipt grants no publication rights.
+The command verifies the exported `bundle/`, repeats each build's functional observations in `reproduced/` and writes the accepted files under `restored/`. It checks the current task and evidence again before writing `receipt.json`. An expired grant, missing evidence, changed task, failed reading comparison or incomplete usage blocks delivery. The command makes no model calls. The original model assessment is retained. A failure may leave diagnostic files. Require a zero exit code and a receipt for this task in a fresh destination outside task storage. A local receipt grants no publication rights. Check [review warnings](#complete-a-fresh-task-without-intervention) before using the files.
 
 To perform the steps individually, run
 
@@ -461,6 +575,10 @@ Hecue measures the baseline, requests a scoped edit only after an observed failu
 | Unknown usage | An unresolved launch blocks further dispatch. Reports preserve known usage separately. A missing bill stays unknown. |
 
 This is a per-task limit on local CLI launches. A launch can make multiple service requests. Only the account provider determines the actual bill. Use the offline demo if you require zero account usage. A failed task cannot fall back to a fixture repair. The example approval flag cannot authorize project code.
+
+### Reconcile a late result
+
+Use `recover ID` for the active attempt. If a previously stopped attempt has since produced a result, use `recover ID ATTEMPT` with its recorded ID. A matching result within the original time window is archived once under `lateReceipts`. Its measurements cannot replace the current build, start another edit or charge the stopped interval again. A conflicting receipt is rejected. A managed candidate also needs independently settled matching usage. An unknown charge remains unresolved.
 
 ## Compare and reproduce
 
@@ -603,7 +721,7 @@ Run `node read-result.mjs ./report.json` with an exported report. For an intenti
 
 Use `readReport(input, { latestOnly: true })` for a compact display. It validates the entire history, then returns only the last build in recorded order, or an empty list. The task status stays independent of that selection.
 
-The sole runtime export, `readReport`, accepts parsed version 1 JSON and returns a detached, deeply frozen summary. Its TypeScript types are `ReportSummary` and `BuildSummary`. A historical build can pass while the current task is pending. Older summaries may omit task status. The reader discards grants, raw evidence and release flags. It cannot change a decision or authorize a run. Use `hecue verify BUNDLE` to check the actual files before relying on a report.
+The sole runtime export, `readReport`, accepts parsed version 1 JSON and returns a detached, deeply frozen summary. Its TypeScript types are `ReportSummary` and `BuildSummary`. A historical build can pass while the current task is pending. Older summaries may omit task status. The reader discards grants, raw evidence and release flags. It cannot change a decision or authorize a run. Use `./node_modules/.bin/hecue verify BUNDLE` to check the actual files before relying on a report.
 
 ## Control a run
 
@@ -621,6 +739,6 @@ node tools/cli.ts show manual-check
 - **Review.** Use `template ID U1` or `template ID V1` for a blank synthetic form and `review ID FORM.json` to append a finding. Preserve the binding. These forms exercise the decision rules. Do not enter participant data.
 - **Keep records local.** The task directory defaults to `.hecue/ID`. Set `HECUE_HOME` to choose another local root. Files remain until removed. `replay` reads the journal and checks available evidence. `migrate` upgrades a copy of the journal only. Back up the whole task before changing versions.
 
-Run `node tools/cli.ts --help` for the command list. For a locally installed development archive, use `hecue` in place of `node tools/cli.ts`.
+Run `node tools/cli.ts --help` for the command list. For a locally installed development archive, use `./node_modules/.bin/hecue` in place of `node tools/cli.ts`.
 
 [Contributing](https://github.com/minhechen/hecue/blob/main/CONTRIBUTING.md) · [Security reporting](https://github.com/minhechen/hecue/blob/main/SECURITY.md) · [MIT license](LICENSE)

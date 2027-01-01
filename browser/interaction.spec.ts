@@ -258,3 +258,34 @@ test("a requested action can be ready after the application hides its empty coll
     expect((await read(invalid)).passed).toBe(false);
   }
 });
+
+test("select uses a unique available native value, dispatches change and survives reload", async () => {
+  const select = [{ action: "select", selector: "#movie", value: "12" }] as const;
+  const page = (options: string, attrs = "") =>
+    '<select id="movie" ' + attrs + '><option value="10">12</option>' + options + '</select>' +
+    '<output>12</output><script>movie.onchange=()=>localStorage.setItem("movie",movie.value);' +
+    'movie.value=localStorage.getItem("movie")||"10";document.querySelector("output").textContent=movie.value</script>';
+  const valid = '<option value="12">Other movie</option>';
+  expect((await play(page(valid), [...select, { action: "reload" }], "12")).passed).toBe(true);
+  expect((await play(page(valid), [...select], "12", { selector: "#movie", property: "value" })).passed).toBe(true);
+  for (const html of [page(""), page(valid + valid), page(valid, "multiple"), page(valid, "inert"),
+    page('<option hidden value="12">Unavailable</option>'),
+    page('<optgroup style="display:none">' + valid + '</optgroup>'),
+    page('<option aria-disabled="true" value="12">Unavailable</option>'),
+    page('<option style="visibility:hidden" value="12">Unavailable</option>'), page('<optgroup disabled>' + valid + '</optgroup>')]) {
+    expect((await play(html, [...select], "10")).passed).toBe(false);
+  }
+});
+
+test("an unavailable choice can resist a physical pointer without making ordinary clicks pass", async () => {
+  const action = { action: "probeClick", selector: "#taken" } as const;
+  const page = (attrs: string) => '<output>8</output><button id="taken" ' + attrs +
+    ' onclick="document.querySelector(\'output\').textContent=16">Booked</button>';
+  expect((await play(page("disabled"), [action], "8")).passed).toBe(true);
+  expect((await play(page("disabled"), [{ ...action, action: "click" }], "8")).passed).toBe(false);
+  expect((await play(page('aria-disabled="true"'), [action], "8")).passed).toBe(false);
+  expect((await play(page(""), [action], "8")).actual).toBe("16");
+  for (const html of [page('style="opacity:0"'), page("disabled") + '<div style="position:fixed;inset:0"></div>']) {
+    expect((await play(html, [action], "8")).passed).toBe(false);
+  }
+});

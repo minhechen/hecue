@@ -64,6 +64,15 @@ export async function append(root: string, history: History | undefined, event: 
   return { rows: [...(history?.rows ?? []), row], sequence, digest: row.digest, events: [...(history?.events ?? []), accepted], state };
 }
 
+// A delayed receipt adds history without changing the running attempt. Any
+// other intervening event, including a grant change, invalidates this start.
+export function sameDispatch(locked: History, current: History) {
+  if (locked.digest === current.digest) return true;
+  return current.sequence > locked.sequence && current.rows[locked.sequence - 1]?.digest === locked.digest &&
+    current.events.slice(locked.sequence).every(e => e.type === "received" &&
+      locked.state.stoppedAttempts?.some(s => s.operation.id === e.receipt.review.task.attemptId));
+}
+
 // Only retry recording an already observed effect. A stale reservation must never be retried.
 type Effect = Extract<Event, { type: "metered" | "unlaunched" | "stopped" | "received" | "judged" }>;
 export async function recordEffect(root: string, event: Effect, basis?: History) {

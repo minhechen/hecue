@@ -181,7 +181,10 @@ try {
   const skillDirs = [".agents", ".cursor", ".claude", ".github"];
   for (const dir of skillDirs) assert.ok(!existsSync(join(prefix, dir)), dir);
   const help = run(cli, ["--help"]);
-  for (const selector of ["$hecue", "@hecue", "/hecue", "$hecue:", "dispatch ID", "appearance"]) assert.ok(help.includes(selector));
+  for (const selector of ["$hecue", "@hecue", "/hecue", "$hecue:", "dispatch ID", "appearance", "complete ID", "blind seal", "experience start"]) assert.ok(help.includes(selector));
+  assert.ok(help.includes("./node_modules/.bin/hecue plan poster my-task"));
+  assert.ok(help.includes("./node_modules/.bin/hecue dispatch my-task"));
+  assert.doesNotMatch(help, /node tools\//);
   const menu = JSON.parse(run(cli, ["actions"]));
   assert.deepEqual(menu.map(item => item.selector), actions.map(name => "$hecue:" + name));
   const selected = JSON.parse(run(cli, ["route", prefix, "$hecue:evidence Show the latest result."]));
@@ -240,6 +243,8 @@ try {
   const output = run("/bin/sh", ["-eu", "-c", start]);
   assert.equal(output.split("\n")[0], version);
   assert.match(output, /my-task · PENDING/);
+  assert.match(output, /"comparison": "unmeasured"/);
+  assert.match(output, /"reason": "approval"/);
   const initial = JSON.parse(readFileSync(join(prefix, "report.json"), "utf8"));
   assert.equal(initial.taskId, "my-task");
   assert.equal(initial.phase, "planning");
@@ -248,15 +253,27 @@ try {
   const preview = JSON.parse(run(cli, ["dispatch", "my-task"]));
   assert.equal(preview.effect, "preview");
   assert.equal(preview.decision.reason, "approval");
+  assert.deepEqual(preview.criteria.map(c => c.id), ["F1", "F2", "U1", "V1"]);
+  assert.deepEqual(preview.attempts, []);
+  assert.deepEqual(preview.scope.shared, []);
   assert.equal(preview.digest, initial.digest);
+  assert.throws(() => run(cli, ["plan", "poster", "my-task"]), error =>
+    error.status === 1 && /already in use.*\.\/node_modules\/\.bin\/hecue show my-task.*fresh ID/.test(error.stderr));
+  assert.deepEqual(JSON.parse(run(cli, ["inspect", "my-task"])), initial);
   const database = join(tasks, "my-task/state.sqlite");
   assert.ok(lstatSync(database).isFile());
   assert.deepEqual(readdirSync(tasks), ["my-task"]);
   assert.deepEqual(readFileSync(join(tasks, "my-task/input/index.html")), readFileSync("examples/web/poster/index.html"));
   const schema = JSON.parse(run(cli, ["schema"]));
   assert.ok(schema.required.includes("checks"));
+  for (const name of ["select", "probeClick"]) assert.ok(JSON.stringify(schema).includes('"' + name + '"'));
+  assert.equal(JSON.parse(run(cli, ["experience", "template"])).mode, "rehearsal");
   const sourceDocs = readFileSync("README.md", "utf8");
-  const [spec, web, service] = [...sourceDocs.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const samples = [...sourceDocs.matchAll(/```json\n([\s\S]*?)\n```/g)].map(match => JSON.parse(match[1]));
+  const spec = samples.find(sample => sample.projectId && Array.isArray(sample.checks));
+  const checks = samples.filter(sample => sample.kind);
+  assert.ok(spec && checks.some(c => c.kind === "web" && !c.download) && checks.some(c => c.kind === "web" && c.download));
+  assert.ok(checks.some(c => c.kind === "service" && !c.ui) && checks.some(c => c.kind === "service" && c.ui));
   const project = join(stage, "titles");
   const recipe = join(project, "outcome.json");
   mkdirSync(join(project, "bin"), { recursive: true });
@@ -267,16 +284,26 @@ try {
   const goal = "Trim titles and collapse repeated whitespace in the CLI. Preserve spelling and case.";
   const map = JSON.parse(run(cli, ["scan", project, goal]));
   assert.deepEqual(map.files, spec.files);
+  assert.deepEqual(map.workspace.blockers, []);
   const requestTask = JSON.parse(run(cli, ["task", "normalize", project, goal, "codex", "4"]));
   assert.equal(requestTask.plan.intent.stage, "mapped");
   assert.equal(requestTask.meter.calls, 0);
   assert.deepEqual(requestTask.plan.project.share, spec.files);
-  writeFileSync(join(project, service.entry), "console.log('Schema check only.');");
-  writeFileSync(recipe, JSON.stringify({ ...spec, files: [...spec.files, web.entry, service.entry],
-    checks: [...spec.checks, web, service] }));
+  // A page can appear in multiple checks. Keep the schema exercise independent
+  // of the order of the snippets and select each shared entry only once.
+  const files = new Set(spec.files);
+  for (const check of checks) {
+    if (check.kind === "service") writeFileSync(join(project, check.entry), "console.log('Schema check only.');");
+    files.add(check.entry);
+    if (check.ui) {
+      writeFileSync(join(project, check.ui.entry), "<p>Schema check only.</p>");
+      files.add(check.ui.entry);
+    }
+  }
+  writeFileSync(recipe, JSON.stringify({ ...spec, files: [...files], checks: [...spec.checks, ...checks] }));
   const planned = JSON.parse(run(cli, ["project", "titles", project, recipe]));
   assert.equal(planned.mode, "project");
-  assert.equal(planned.plan.project.checks.length, 4);
+  assert.deepEqual(planned.plan.project.checks, [...spec.checks, ...checks]);
   assert.equal(existsSync(join(tasks, "titles/input/outcome.json")), false);
   rmSync(project, { recursive: true });
 

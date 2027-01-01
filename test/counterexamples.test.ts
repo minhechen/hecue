@@ -81,3 +81,11 @@ test("service probes keep measured reads and row assertions, with no restart bef
   assert.deepEqual(probe({ ...service, requests: [save] }), []);
   assert.deepEqual(probe(service), []);
 });
+
+test("a saved menu selection is challenged independently from submitting the form", () => {
+  const select = { action: "select", selector: "#region", value: "north" } as const;
+  const save = { action: "clickButton", selector: "form", name: "Save" } as const;
+  const reload = { action: "reload" } as const;
+  assert.deepEqual(probe({ ...web, actions: [select, save, reload] })[1],
+    { kind: "omit-selection", trial: { ...web, actions: [save, reload] } });
+});

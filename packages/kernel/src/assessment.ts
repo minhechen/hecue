@@ -31,6 +31,7 @@ function finding(rule: Criterion, evidence: Observation[]) {
     return result("pending", "Resolve the conflicting design findings.");
   }
   if (outcomes.has("violated")) return result("failed", "Review the observed violation.");
+  if (outcomes.has("unavailable")) return result("pending", "Collect the missing direct observation.");
   if (rule.reviewerIds.some(id => !evidence.some(item => item.reviewerId === id))) {
     return result("pending", "Collect the remaining assigned reviews.");
   }

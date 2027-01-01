@@ -1,3 +1,6 @@
+import { canRestore } from "./remeasure.ts";
+import { judgeDownload } from "../project/download.ts";
+import { checkComparison } from "./counterexample.ts";
 import { copyFileSync, constants, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
@@ -54,6 +57,14 @@ export function report(root: string, history: History, bundled = false, advice: 
   const legacyAdvice = advice === 0;
   const { state, digest, sequence, events } = history;
   const { plan, receipts, attempts, phase, active, grant, spentMs } = state;
+  // Retain delayed evidence as a separate audit trail. It can never become
+  // the latest build, a repair input or a decision for a later revision.
+  const lateReceipts = state.stoppedAttempts?.flatMap(({ receipt, elapsedMs }) => {
+    if (!receipt) return [];
+    const { attemptId, buildId, revision } = receipt.review.task;
+    return [{ attemptId, buildId, revision, chargedMs: elapsedMs, elapsedMs: receipt.elapsedMs,
+      artifacts: receipt.artifacts, missing: checkReceipt(root, receipt).missing }];
+  });
   let priorJudgment: Judgment | undefined;
   const builds = receipts.map((receipt, index) => {
     const checked = checkReceipt(root, receipt, bundled ? undefined : plan.inputDigest);
@@ -61,7 +72,7 @@ export function report(root: string, history: History, bundled = false, advice: 
     if (plan.outcomeReview && quality) {
       const judgment = judgmentFor(quality);
       const recorded = events.filter(event => event.type === "judged")
-        .find(event => event.review.task.attemptId === receipt.review.task.attemptId);
+        .find(event => !event.supplement && event.review.task.attemptId === receipt.review.task.attemptId);
       if (recorded?.operationId !== judgment?.operationId || recorded?.uncertain !== judgment?.uncertain) {
         throw new Error("Journal and recorded outcome judgment disagree");
       }
@@ -76,6 +87,8 @@ export function report(root: string, history: History, bundled = false, advice: 
   const meter = plan.modelLimit && { ...totals(state.charges), limit: plan.modelLimit, charges: state.charges,
     ...(local && { providerFeeMicros: 0 }),
     recipient: local ? "Local llama.cpp (offline)" : "Codex via ChatGPT", inputs: plan.outcomeReview ? outcomeInputs +
+      (plan.recheck ? " One inconclusive assessment may use an additional reviewer call with repeat and input-difference evidence." : "") +
+      (plan.project?.checks.some(c => c.kind === "web" && c.download) ? " The reviewer receives download names, counts, sizes and digests." : "") +
       (plan.intent?.browserControls === "pressed-v1" ? " The reviewer also receives up to eight visible button names and their accessible pressed states per case." : "") :
       (plan.memory?.selection ? "Planning also receives one approved risk category. " : "") + (plan.intent
       ? "Planning uses the selected files, request and local dependency map. Review also sees the initial checks. Editing gets the request, shared files, build settings and outcome categories with their status."
@@ -83,14 +96,16 @@ export function report(root: string, history: History, bundled = false, advice: 
       ? "Only the listed shared files, request, public expectations and their outcomes."
       : "Bundled HTML and fixed failure descriptions only."),
     reservations: events.filter(e => e.type === "reserved") };
+  const counterexample = state.counterexample && checkComparison(root, plan, state.counterexample);
   const last = builds.at(-1);
-  const current = last?.status ?? "pending";
+  const current = counterexample ? "failed" : last?.status ?? "pending";
   const incomplete = builds.some(build => build.missing.length);
   const next = active ? "Reconcile the active attempt before another dispatch."
     : phase === "canceled" ? "Inspect only. This task is canceled."
     : state.controlDiscrepancy ? state.controlDiscrepancy
     : meter && !meter.usageComplete ? "Usage is unresolved. Further model dispatch is blocked."
     : state.suspended ? "Resume explicitly before another dispatch."
+    : incomplete && !bundled && canRestore(root, state) ? "Run automatic dispatch to remeasure the absent files on the same build."
     : incomplete ? "Restore the missing evidence or rerun in a new task."
     : meter?.limit.hardLimitMicros !== undefined ? "Hard currency caps are unavailable. Model dispatch is blocked."
     : phase === "planning" ? "Review and approve the scoped plan."
@@ -120,6 +135,8 @@ export function report(root: string, history: History, bundled = false, advice: 
     status: phase === "canceled" || active || (incomplete && current === "passed") ? "pending" : current,
     delivery: current === "passed" && phase === "finished" && !incomplete
       ? plan.project ? "verified project scope" : "synthetic result" : "preview",
+    ...(counterexample && { counterexample }),
+    ...(state.remeasurements && { remeasurements: state.remeasurements }),
     releaseApproved: false, next, plan, builds, attempts, active, grant, sequence, digest,
     rules: "assessment-1", retention: plan.outcomeReview
       ? "Local copies of inputs, cases, images and judgments remain until removed. The managed execution scope lists data shared with Codex."
@@ -141,6 +158,7 @@ export function report(root: string, history: History, bundled = false, advice: 
       remainingMs: Math.max(0, plan.budget.totalMs - spentMs), humanWaitMs: null,
       modelCost: plan.writerId === "fixture-writer" ? 0 : null },
     interruptions: events.filter(e => e.type === "stopped"),
+    ...(lateReceipts?.length && { lateReceipts }),
     revisions: events.filter(e => e.type === "revised"),
   };
 }
@@ -194,12 +212,21 @@ function executionLines(r: Report) {
     " · operator events " + operatorEvents, ...automaticCorrections.map(c => "Automatic proposal correction · " + c.hint)];
 }
 
+function delayedLines(r: Report) {
+  return (r.lateReceipts ?? []).map(item =>
+    "Late receipt for stopped attempt " + item.attemptId + " · revision " + item.revision +
+    " · " + item.chargedMs + " ms already charged · archived separately" +
+    (item.missing.length ? " · " + item.missing.length + " unavailable files" : ""));
+}
+
 function judgmentLines(build: Report["builds"][number], markdown = false) {
   const judgment = judgmentFor(build.quality);
-  if (!judgment) return [];
+  const prior = build.preliminary ? ["Initial judgment inconclusive · " + build.preliminary.artifact.file +
+    " · same build retained for independent reassessment"] : [];
+  if (!judgment) return prior;
   const status = judgment.uncertain ? "inconclusive" :
     judgment.findings.every(f => f.finding === "met") ? "met" : "violated";
-  const lines = ["Independent outcome review · " + judgment.model + " · " + status];
+  const lines = [...prior, "Independent outcome review · " + judgment.model + " · " + status];
   for (const { caseId, frame } of judgment.images ?? []) {
     lines.push("Review image " + frame + " · " + caseId + ".png");
   }
@@ -233,6 +260,15 @@ function webIssue(root: string, plan: Report["plan"], build: Report["builds"][nu
       " (" + check.actions[reading.completed]!.action + ") did not complete");
     if (reading.failure === "assertion") parts.push("No stable " + check.assertion.property + " reading");
     if (!reading.failure && reading.actual !== check.assertion.equals) parts.push("Unexpected " + check.assertion.property);
+    const capture = reading.download;
+    if (check.download && capture && !judgeDownload(check.download, capture)) {
+      parts.push(capture.count !== 1 ? "Expected one download, observed " + capture.count
+        : capture.early ? "Download or retry occurred too early"
+        : !capture.file ? "Downloaded bytes unavailable"
+        : capture.file.name !== check.download.name ? "Unexpected download name"
+        : "source" in check.download && capture.requests !== (check.download.failFirst ? 2 : 1)
+          ? "Unexpected source request count" : "Unexpected downloaded bytes");
+    }
     if (reading.errors) parts.push(reading.errors + " browser error(s)");
     if (reading.blockedRequests) parts.push(reading.blockedRequests + " blocked request(s)");
     return parts.join(" · ") + ". See " + file;
@@ -271,6 +307,10 @@ export function summary(r: Report, root?: string) {
     if (selection) lines.push("Lesson " + selection.id + " · revision " + selection.generation + " · " +
       (r.plan.intent?.lessonDecision ?? "selected for planning"));
   }
+  for (const item of r.remeasurements ?? []) lines.push(item.matched ?
+    "Remeasurement matched the original evidence." : "Remeasurement failed. Delivery remains blocked.");
+  if (r.counterexample) lines.push("Confirmed escape · " + r.counterexample.criterionId + " · " +
+    quoted(r.counterexample.reason, false));
   if (r.plan.intent) {
     const { intent, project } = r.plan;
     lines.push("Acceptance " + intent.stage + " · " + intent.primaryCount + " initial · " +
@@ -319,7 +359,7 @@ export function summary(r: Report, root?: string) {
     if (build.missing.length) lines.push("  Unavailable files · " + build.missing.join(", "));
     lines.push("");
   }
-  lines.push(...executionLines(r));
+  lines.push(...executionLines(r), ...delayedLines(r));
   if (r.meter) lines.push("Model invocations " + r.meter.calls + "/" + r.meter.limit.maxCalls +
     " · measured tokens " + r.meter.totalTokens + " · unresolved " + (r.meter.unknown + r.meter.reserved) +
     (r.plan.writerId === "local-writer" ? " · offline, compute cost unknown" : " · monetary charge unavailable"), "");
@@ -343,8 +383,12 @@ function markdown(r: Report) {
     "- " + r.cost.candidateCount + (r.cost.candidateCount === 1 ? " candidate, " : " candidates, ") + r.cost.spentMs + " ms active, " +
       r.cost.remainingMs + " ms left including " + r.cost.reservedMs + " ms reserved",
     "- Model cost " + (r.cost.modelCost === null ? "unknown" : "zero for the fixture writer") + ". Human wait unmeasured.",
-    "- " + r.retention, "",
+    "- " + r.retention, ...delayedLines(r).map(line => "- " + line), "",
   ];
+  if (r.counterexample) lines.push("## Confirmed counterexample", "",
+    quoted(r.counterexample.actor, true) + " confirmed a defect in " + r.counterexample.criterionId +
+    " on build " + r.counterexample.rejected + ".", "", quoted(r.counterexample.reason, true), "",
+    "[Comparison evidence](" + r.counterexample.artifacts[0]!.file + ")", "");
   if (r.plan.intent) {
     const scope = r.plan.intent;
     lines.push("## Acceptance design", "",
@@ -422,7 +466,7 @@ export function exportBundle(root: string, history: History, destination: string
   // Commit the index last. A partial copy is never a verifiable bundle.
   const files = bundleInputs(data.plan);
   if (snapshot(input, join(dest, "input")) !== data.plan.inputDigest) throw new Error("Snapshot drift");
-  for (const build of data.builds) {
+  for (const build of [...data.builds, ...(data.lateReceipts ?? []), ...(data.counterexample ? [data.counterexample] : [])]) {
     for (const a of build.artifacts) {
       if (build.missing.includes(a.file)) continue;
       const file = join(dest, a.file);
@@ -470,6 +514,14 @@ function readBundle(dir: string): Report {
       !data.builds.length || data.rules !== index.rules || plan.taskId !== data.taskId ||
       plan.environmentId !== index.environmentId || manifest(join(dir, "input")) !== plan.inputDigest) {
     throw new Error("Incomplete bundle or input drift");
+  }
+  if (data.counterexample && (data.counterexample.missing.length || data.counterexample.artifacts.some(a => !checked.has(a.file)))) {
+    throw new Error("Incomplete counterexample evidence");
+  }
+  for (const late of data.lateReceipts ?? []) {
+    if (late.artifacts.some(a => !late.missing.includes(a.file) && !checked.has(a.file))) {
+      throw new Error("Unindexed late evidence");
+    }
   }
   for (const [i, build] of data.builds.entries()) {
     const review = parseReview(build.review);

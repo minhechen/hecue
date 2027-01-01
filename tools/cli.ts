@@ -1,9 +1,13 @@
+import { confirmComparison, strengthen } from "./runtime/counterexample.ts";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, realpathSync, mkdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { menu, selection } from "./actions.ts";
+import { completeTask } from "./runtime/complete.ts";
+import { blind } from "./study/blind.ts";
+import { experience } from "./experience-study.ts";
 import { appearance } from "./appearance.ts";
 import { route } from "./route.ts";
 import { dispatch } from "./runtime/dispatch.ts";
@@ -24,7 +28,18 @@ import { createTask, executeManaged, managedWriter, perform, recover } from "./r
 
 const examples = join(import.meta.dirname, import.meta.url.endsWith(".ts") ? "../examples/web" : "examples/web");
 const home = resolve(process.env.HECUE_HOME || ".hecue");
+const commandName = import.meta.url.endsWith(".ts") ? "node tools/cli.ts" : "./node_modules/.bin/hecue";
 const help = `Hecue 0.0.1 · Outcome-Driven Agent Framework
+
+Start offline with Node.js 24. A plan needs no browser, account or model.
+  ${commandName} plan poster my-task
+  ${commandName} dispatch my-task
+Expect a stop for approval with four proposed checks. No checks have run yet.
+With Chromium installed, use a fresh ID for the browser example.
+  ${commandName} demo poster print-check
+  ${commandName} show print-check
+After repair F1 and F2 should pass. U1 and V1 need human evidence.
+Tasks stay under .hecue in the current directory unless HECUE_HOME is set.
 
 In chat, type the lowercase name and select hecue from the suggestions.
   Codex CLI or IDE skill    $hecue
@@ -37,7 +52,7 @@ Hecue accepts mixed-case shortcuts when forwarded. The client controls picker se
 If the picker is unavailable, ask "Use Hecue to check whether settings survive a reload."
 The client needs access to the CLI and project. Selection does not approve a run.
 
-In a terminal, use hecue COMMAND with no chat prefix.
+In a terminal, use ${commandName} COMMAND with no chat prefix.
 
   doctor
   schema
@@ -45,6 +60,18 @@ In a terminal, use hecue COMMAND with no chat prefix.
   appearance [01|02|03|04|05|reset|sync|--edit]
   appearance [--assistant ID] [--skills ID]
   route ROOT "REQUEST" [--action NAME]
+  complete ID NEW_DIRECTORY --approve
+  blind seal NEW_DIRECTORY ORIGINAL GOAL.txt OBSERVER_MANIFEST COUNT --approve
+  blind pack DIRECTORY (DELIVERY | --missing) --approve
+  blind lock DIRECTORY
+  blind report DIRECTORY
+  experience template
+  experience start NEW_DIRECTORY PROTOCOL.json ORIGINAL REVISED --approve
+  experience assign DIRECTORY ANONYMOUS_TOKEN (--consent | --simulate)
+  experience form DIRECTORY
+  experience record DIRECTORY FORM.json [OUTPUT_FILE]
+  experience design DIRECTORY
+  experience report DIRECTORY
   dispatch ID [--action NAME] [--run [--proposal DIRECTORY]]
   scan ROOT "REQUEST"
   task ID ROOT "REQUEST" codex TOTAL_CALLS [LIMIT] [--strict-review] [--outcome-review WRITER REVIEWER] [--scope PROJECT VERSION CATEGORY [--lesson ID]]
@@ -54,7 +81,8 @@ In a terminal, use hecue COMMAND with no chat prefix.
   revise ID PLAN.json ACTOR REASON
   plan poster|settings ID codex MAX_CALLS [--stop-tokens N | --hard-limit-micros N]
   project ID ROOT SPEC.json [(codex | local) MAX_CALLS [LIMIT]] [--strict-review] [--scope PROJECT VERSION CATEGORY]
-  challenge ID REFERENCE REJECTED NEW_DIRECTORY --approve
+  challenge ID REFERENCE REJECTED NEW_DIRECTORY --approve [--confirm CHECK ACTOR REASON]
+  strengthen ID REFERENCE EXTRA_CHECKS.json NEW_DIRECTORY ACTOR REASON --approve
   memory record TASK CRITERION LESSON.json EXPIRES_UTC --consent
   memory inspect|revoke ID
   memory suggest TASK
@@ -66,7 +94,8 @@ In a terminal, use hecue COMMAND with no chat prefix.
   execute ID
   run ID
   repair ID [TRUSTED_PROPOSAL_DIRECTORY]
-  show|inspect|replay|pause|resume|revoke|cancel|recover ID
+  show|inspect|replay|pause|resume|revoke|cancel ID
+  recover ID [ATTEMPT]
   reconcile ID ATTEMPT --confirmed-stopped
   template ID U1|V1
   review ID FORM.json
@@ -83,10 +112,14 @@ If needsSync is true, save or sync to replace the old assistant default with 02.
 Use sync after upgrading, then refresh the client from the personal source.
 Route is a read-only chat preview. Use --action auto when the client already consumed the selector.
 Dispatch previews an existing task. --run advances only approved work. Explicit actions narrow the scope.
+Inspect coverage for required effects. Automatic dispatch may remeasure missing local artifacts once on the same build.
 Use a fresh lowercase ID. Demo authorizes only an offline example and fixture repair.
 Project mode defaults to offline handoff. Inspect the selected files and checks before approval.
 New projects repeat passing checks and probe altered inputs locally. --strict-review makes review mandatory.
 Challenge runs only the frozen functional checks on two trusted copies. Only a measured detection exits zero.
+Use --confirm only for an independently verified defect on the current build. An escape then blocks delivery.
+Strengthen compares additional checks on both original versions. It never edits a locked task or transfers approval.
+Recover with a stopped attempt ID archives its verified late receipt separately. It cannot replace a newer build.
 Deliver verifies a finished project, reruns all deterministic checks and restores locally. Only receipt.json marks success.
 Delivery calls no model, preserves recorded review opinions and never publishes or approves a release.
 Run only trusted, non-sensitive projects. A project export includes the full selected input and cases.
@@ -95,6 +128,7 @@ Codex needs a separate approval. Calls use the signed local ChatGPT client.
 TOTAL_CALLS is 3 to 5, or 4 to 8 with --outcome-review. The latter requires two distinct model names.
 Only --send-outcomes approves sending rendered screenshots and measured values to the reviewer. Prepare stops before the baseline.
 New outcome tasks send fixed repair hints. Execute can spend a build and a call on one automatic edit correction.
+An inconclusive review can use one more reviewer call per build within the approved limits.
 MAX_CALLS for authored checks is 1 to 3. LIMIT is --stop-tokens N or --hard-limit-micros N.
 A token stop applies between invocations. Money caps block dispatch.
 Memory is off unless scoped. Only a selected risk category may enter planning.`;
@@ -121,6 +155,8 @@ function limits(args: string[], planning = false, judging = false) {
 }
 
 async function main([command, ...args]: string[]) {
+  if (command === "blind") return blind(args);
+  if (command === "experience") return experience(args);
   if (command === "appearance") return appearance(args);
   if (command === "memory") return memoryCommand(home, args);
   const reviewAt = command === "task" ? args.indexOf("--outcome-review", 5) : -1;
@@ -179,9 +215,18 @@ async function main([command, ...args]: string[]) {
   }
   const create = command === "plan" || command === "demo";
   const id = create ? b : a;
-  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new Error("Invalid task ID");
+  if (!/^[a-z][a-z0-9-]{0,63}$/.test(id)) {
+    throw new Error("Invalid task ID. Start with a lowercase letter and use up to 64 lowercase letters, digits or hyphens. See " +
+      commandName + " --help");
+  }
   if (existsSync(home) && !lstatSync(home).isDirectory()) throw new Error("Invalid task home");
   const root = join(home, id);
+  const entry = lstatSync(root, { throwIfNoEntry: false });
+  const journal = entry?.isDirectory() && lstatSync(join(root, "state.sqlite"), { throwIfNoEntry: false })?.isFile();
+  if (entry && (create || command === "task" || command === "project")) {
+    const hint = journal ? " Inspect it with " + commandName + " show " + id + "." : " The existing path is reserved.";
+    throw new Error("Task ID " + id + " is already in use." + hint + " Choose a fresh ID for a new task.");
+  }
   if (command === "task") {
     requireArgs(args.length > 5 ? 7 : 5);
     if (d !== "codex") throw new Error("Choose codex and a total call limit");
@@ -208,20 +253,46 @@ async function main([command, ...args]: string[]) {
     const data = report(root, h);
     return command === "demo" && process.stdout.isTTY ? summary(data) : data;
   }
-  if (!lstatSync(root).isDirectory()) throw new Error("Invalid task directory");
+  if (!entry) throw new Error("Task " + id + " was not found. Check the ID, working directory and HECUE_HOME.");
+  if (!journal) throw new Error("Invalid task directory for " + id + ". Check HECUE_HOME and the saved task journal.");
   let history = await load(root);
   const { state } = history;
   if (state.plan.taskId !== id) throw new Error("Task identity mismatch");
   switch (command) {
+    case "complete": {
+      requireArgs(3);
+      const result = await completeTask(root, history, b, c === "--approve");
+      if (result.status !== "delivered") process.exitCode = 1;
+      return result;
+    }
     case "dispatch":
       return dispatch(root, history, args.slice(1));
+    case "strengthen": {
+      requireArgs(7);
+      if (args[6] !== "--approve") throw new Error("Approve a fresh comparison with the additional checks");
+      const output = join(realpathSync(dirname(resolve(d))), basename(resolve(d)));
+      if ((output + sep).startsWith(realpathSync(home) + sep)) throw new Error("Choose an output outside task storage");
+      const result = await strengthen(root, history, resolve(b), read(c), output, args[4]!, args[5]!);
+      if (!result.detected) process.exitCode = 1;
+      return result;
+    }
     case "challenge": {
-      requireArgs(5);
+      const confirm = args[5] === "--confirm";
+      requireArgs(confirm ? 9 : 5);
+      if (confirm && (!state.grant || state.grant.expires <= Date.now() || state.active || state.suspended ||
+          state.counterexample || !state.plan.project?.checks.some(check => check.id === args[6]) ||
+          !state.receipts.length || report(root, history).builds.some(row => row.missing.length))) {
+        throw new Error("Confirm requires a settled build, an existing check and a valid task grant");
+      }
       if (args[4] !== "--approve") throw new Error("Approve local execution on both trusted snapshots");
       const output = join(realpathSync(dirname(resolve(d))), basename(resolve(d)));
       if ((output + sep).startsWith(realpathSync(home) + sep)) throw new Error("Choose an output outside task storage");
       const result = await challengeProject(state.plan, resolve(b), resolve(c), output, join(root, "input"));
       if (result.status !== "detected") process.exitCode = 1;
+      if (confirm && result.status === "escaped") {
+        const held = await confirmComparison(root, history, output, result, args[6]!, args[7]!, args[8]!);
+        return { ...result, deliveryHeld: true, digest: held.digest };
+      }
       return result;
     }
     case "show":
@@ -286,8 +357,8 @@ async function main([command, ...args]: string[]) {
       break;
     }
     case "recover":
-      requireArgs(1);
-      history = await recover(root, history);
+      requireArgs(b ? 2 : 1);
+      history = await recover(root, history, b || undefined);
       break;
     case "reconcile": {
       requireArgs(3);

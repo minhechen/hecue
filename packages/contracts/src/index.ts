@@ -38,7 +38,7 @@ const observation = record({
   reviewerId: id,
   method,
   sourceId: id,
-  outcome: Type.Union([Type.Literal("met"), Type.Literal("violated")]),
+  outcome: Type.Union([Type.Literal("met"), Type.Literal("violated"), Type.Literal("unavailable")]),
   detail: description,
 });
 
@@ -161,11 +161,21 @@ const moduleCheck = record({
 });
 const selector = Type.String({ pattern: "\\S", maxLength: 256 });
 const dimension = Type.Integer({ minimum: 240, maximum: 2048 });
+const downloadName = Type.String({ minLength: 1, maxLength: 240 });
+const download = Type.Union([
+  record({ name: downloadName, content: Type.String({ minLength: 1, maxLength: 16384 }) }),
+  record({ name: downloadName, bytes: Type.Integer({ minimum: 1, maximum: 4 * 1024 * 1024 }),
+    sha256: Type.String({ pattern: "^[0-9a-f]{64}$" }) }),
+  record({ name: downloadName, source: path, failFirst: Type.Boolean() }),
+]);
 const webCheck = record({
   ...common, kind: Type.Literal("web"), width: dimension, height: dimension,
+  download: Type.Optional(download),
   actions: Type.Array(Type.Union([
     record({ action: Type.Literal("click"), selector }),
+    record({ action: Type.Literal("probeClick"), selector }),
     record({ action: Type.Literal("fill"), selector, value: text }),
+    record({ action: Type.Literal("select"), selector, value: text }),
     record({ action: Type.Literal("press"), selector, key: Type.Union([
       Type.Literal("Enter"), Type.Literal("Escape"), Type.Literal("Tab"), Type.Literal("Space"),
     ]) }),
@@ -175,6 +185,7 @@ const webCheck = record({
     record({ action: Type.Literal("clickButton"), selector, name: Type.String({ pattern: "\\S", maxLength: 160 }) }),
     record({ action: Type.Literal("waitForText"), selector, value: Type.String({ pattern: "\\S", maxLength: 16384 }) }),
     record({ action: Type.Literal("reload") }),
+    record({ action: Type.Literal("reopen") }),
   ]), { maxItems: 24 }),
   assertion: record({
     selector, property: Type.Union([Type.Literal("text"), Type.Literal("value"), Type.Literal("checked"),
@@ -185,6 +196,11 @@ const webCheck = record({
 const sqlName = Type.String({ pattern: "^[A-Za-z_][A-Za-z0-9_]{0,62}$" });
 const serviceCheck = record({
   ...common, kind: Type.Literal("service"),
+  ui: Type.Optional(record({
+    entry: path, width: dimension, height: dimension, signIn: Type.Optional(selector),
+    field: selector, submit: selector, notice: selector,
+    initial: text, value: text, success: text, refusal: text, injectRefusal: Type.Boolean(),
+  })),
   requests: Type.Array(record({
     method: Type.Union([Type.Literal("GET"), Type.Literal("POST"), Type.Literal("PUT"),
       Type.Literal("PATCH"), Type.Literal("DELETE")]),
@@ -202,6 +218,10 @@ const build = record({
 });
 const check = Type.Union([nodeCheck, moduleCheck, webCheck, serviceCheck]);
 const projectFields = {
+  requires: Type.Optional(Type.Array(Type.Union([
+    Type.Literal("download"), Type.Literal("retry-download"), Type.Literal("reopen"),
+    Type.Literal("account-save"), Type.Literal("refused-save"), Type.Literal("unchanged-arguments"),
+  ]), { uniqueItems: true, minItems: 1, maxItems: 6 })),
   files: Type.Array(path, { minItems: 1, maxItems: 128, uniqueItems: true }),
   share: Type.Array(path, { maxItems: 64, uniqueItems: true }),
   build: Type.Optional(build),
@@ -235,6 +255,31 @@ export function validateModuleArguments(source: string) {
   if (!Array.isArray(parseModuleJson(source))) throw new TypeError("Module arguments must be a JSON array");
 }
 
+// A form exercises the real service through a fixed, narrowly scoped sequence.
+// The first row identifies the target. Remaining rows are unchanged controls.
+function validateServiceForm(check: ServiceCheck, files: readonly string[]) {
+  const { ui, requests, database } = check;
+  if (!ui) return;
+  const [first, save] = requests;
+  if (!files.includes(ui.entry) || !/\.html?$/.test(ui.entry) || ui.initial === ui.value ||
+      !ui.success.trim() || !ui.refusal.trim() || ui.success.trim() === ui.refusal.trim() ||
+      [ui.initial, ui.value, ui.success, ui.refusal].some(value => !value.isWellFormed())) {
+    throw new TypeError("Expected a selected form with distinct values and notices");
+  }
+  if (requests.length !== 4 || !save || !first || !["POST", "PUT", "PATCH"].includes(save.method) ||
+      !(save.status < 300 || (save.status >= 400 && save.status < 500)) || (ui.injectRefusal && save.status < 400) ||
+      requests.some((r, i) => r.restart !== (i === 1 || i === 3) || files.includes(r.path.slice(1)) ||
+        (i !== 1 && (r.method !== "GET" || r.path !== first.path || r.status !== 200)))) {
+    throw new TypeError("A form needs an initial read, write, reload and fresh session read");
+  }
+  if (!database || database.rows.length < 2 || database.columns.length < 2 ||
+      database.rows[0]![1] !== (save.status < 300 ? ui.value : ui.initial) ||
+      database.rows.some(row => row[0] === null) ||
+      new Set(database.rows.map(row => row[0])).size !== database.rows.length) {
+    throw new TypeError("Expected a target key and final value followed by unchanged keyed control rows");
+  }
+}
+
 function validateProject({ files, writable, share, checks, build }: Omit<ProjectSpec, "projectId" | "request">) {
   const names = new Set(files.map(name => name.toLowerCase()));
   if (names.size !== files.length || files.some(name =>
@@ -265,6 +310,28 @@ function validateProject({ files, writable, share, checks, build }: Omit<Project
         (!check.assertion.equals.trim() || check.assertion.equals.length > 160)) throw new TypeError("Expected a button name");
     if (check.kind === "web" && ["checked", "focused", "visible", "expanded", "emptyList", "fits", "touchTargets"].includes(check.assertion.property) &&
         !["true", "false"].includes(check.assertion.equals)) throw new TypeError("Expected a boolean web result");
+    if (check.kind === "web" && check.download) {
+      const { name } = check.download;
+      if (!name.isWellFormed() || /[\\/\p{Cc}\p{Cf}]/u.test(name) || !name.trim() || name === "." || name === ".." ||
+          ("content" in check.download && !check.download.content.isWellFormed())) throw new TypeError("Invalid download name or content");
+      const controls = check.actions.flatMap((a, i) => a.action === "click" || a.action === "clickButton" ||
+        ((a.action === "press" || a.action === "pressButton") && (a.key === "Enter" || a.key === "Space")) ? [i] : []);
+      const last = controls.at(-1);
+      if (last === undefined || check.actions.slice(last + 1).some(a => a.action !== "waitForText")) {
+        throw new TypeError("Finish the download with an explicit activation and optional feedback");
+      }
+      if ("source" in check.download) {
+        const { source, failFirst } = check.download;
+        if (!files.includes(source) || writable.includes(source) || source === check.entry) {
+          throw new TypeError("Download source must be a selected read-only resource");
+        }
+        if (failFirst && (controls.length < 2 ||
+            !check.actions.slice(controls.at(-2)! + 1, last).some(a => a.action === "waitForText" &&
+              (check.assertion.property !== "text" || a.selector !== check.assertion.selector || a.value !== check.assertion.equals)))) {
+          throw new TypeError("Require visible failure feedback before retrying a download");
+        }
+      }
+    }
     if (check.kind === "module") {
       validateModuleArguments(check.arguments);
       if (check.referenceArguments === undefined) parseModuleJson(check.result);
@@ -280,11 +347,12 @@ function validateProject({ files, writable, share, checks, build }: Omit<Project
       }
       if (db && (new Set(db.columns.map(c => c.toLowerCase())).size !== db.columns.length ||
         db.rows.some(row => row.length !== db.columns.length))) throw new TypeError("Invalid database result shape");
+      validateServiceForm(check, files);
     }
   }
 }
 
-export function projectCriteria(scope: Pick<ProjectSpec, "build" | "checks">, policy?: Plan["reviewPolicy"], independent = false) {
+export function projectCriteria(scope: Pick<ProjectSpec, "build" | "checks" | "requires">, policy?: Plan["reviewPolicy"], independent = false) {
   const outcomes = scope.checks.map(({ id, expectation, kind }) => ({ id, expectation, reviewer: kind + "-observer" }));
   if (scope.build) outcomes.unshift({ id: "compile", expectation: "Build the selected entry successfully.", reviewer: "builder" });
   if (policy === "strict-v1" && scope.checks.length) {
@@ -297,6 +365,11 @@ export function projectCriteria(scope: Pick<ProjectSpec, "build" | "checks">, po
     });
     outcomes.push({ id: "acceptance-review", reviewer: "acceptance-observer",
       expectation: "Repeat the checks and show that changing inputs can change the required outcome." });
+  }
+  if (scope.requires && scope.checks.length) {
+    if (scope.checks.some(c => c.id.toLowerCase() === "direct-evidence")) throw new TypeError("Reserved evidence criterion");
+    outcomes.push({ id: "direct-evidence", reviewer: "coverage-observer",
+      expectation: "Measure each required effect directly on this build." });
   }
   if (independent && scope.checks.length) {
     if (scope.checks.some(c => c.id.toLowerCase() === "outcome-review")) throw new TypeError("Reserved outcome criterion");
@@ -339,6 +412,7 @@ export type Intent = Snapshot<Static<typeof intent>>;
 
 const modelName = Type.String({ pattern: "^[a-z][a-z0-9._-]{1,63}$" });
 const planSchema = record({
+  recheck: Type.Optional(Type.Literal("once")),
   outcomeReview: Type.Optional(record({ writer: modelName, reviewer: modelName, guidance: Type.Optional(Type.Union([Type.Literal("targeted-v1"), Type.Literal("targeted-v2"), Type.Literal("targeted-v3")])) })),
   reviewPolicy: Type.Optional(Type.Union([Type.Literal("observe-v1"), Type.Literal("strict-v1")])),
   ...envelope,
@@ -395,6 +469,7 @@ export function parsePlan(input: unknown): Plan {
   if (intent?.browserControls && (independent?.guidance !== "targeted-v3" || !intent.entries.some(e => e.kind === "web"))) {
     throw new TypeError("Unexpected browser control policy");
   }
+  if (plan.recheck && independent?.guidance !== "targeted-v3") throw new TypeError("Recheck requires pinned questions");
   const pinned = independent?.guidance === "targeted-v3" && intent?.stage === "locked";
   if (Boolean(intent?.questionSources) !== pinned || (intent?.questionSources &&
       (intent.questionSources.length !== intent.questions?.length ||

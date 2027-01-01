@@ -10,6 +10,10 @@ For a natural-language task, `scan` reads eligible files locally and `task` save
 
 Independent outcome review requires `--outcome-review` and a separate `--send-outcomes` grant. This authorizes planning on the selected project, sharing input traces with the reviewer, editing within the approved scope and sending measured evidence back to Codex. Evidence includes task text, questions, case IDs, input values, observed messages, focus and layout signals, CLI output, HTTP and database excerpts where relevant, and up to eight rendered PNGs totaling 12 MiB. Screenshots may contain any visible page data. Treat all of it as sensitive. Use only projects suitable for that transfer. The other approval flags cannot authorize it.
 
+Download checks retain captured bytes locally, including in exported evidence. The browser uses a private destination. Independent outcome review can include the observed filename, count, length and digest. Raw downloads are excluded from the reviewer packet. A source explicitly shared during planning can still contain the same data. Use synthetic records and disposable account selectors for service forms. A fresh profile does not establish a production identity.
+
+New guided plans can spend one additional approved review call per build after an inconclusive assessment. Reassessment can disclose whether local repeats agreed, whether input variations changed the output and whether arguments were preserved. Its grant and limits are unchanged. Automatic recovery of missing deterministic evidence can rerun trusted code locally without a model call.
+
 With `pressed-v1`, the browser observer samples up to eight uniquely named visible buttons with explicit pressed states from the first 32 matching controls in the main document. Their computed accessible names can differ from visible text. Review them for sensitive data before authorizing the transfer. The full accessibility tree stays out of the review packet.
 
 A module comparison with `referenceArguments` executes the original function on the supplied reference inputs in fresh isolated processes, including during reproduction and local challenges. Review the original code and both argument sets before approval. Outcome review can include the reference inputs and original output along with the candidate observations. A stable reference can still be the wrong comparison for a task.
@@ -30,8 +34,14 @@ Static website checks permit embedded data images for local icons. Scripts and n
 
 New project approvals include a repeat of each passing case and up to two local variations in fresh environments. Review data can contain inputs, observed outputs, structural element paths, and rendered content. Treat exported evidence and `challenge` output as private. Strict managed repairs may receive a fixed set of hints selected by issue type. They exclude raw review data. Use `challenge --approve` only with two trusted, non-sensitive projects. The command executes both selected inputs locally when the reference passes.
 
+An attributed `--confirm` can place a delivery hold on the exact measured build in this task. The operator must establish the defect independently. Actor names record attribution without authenticating reviewers. A hold cannot revoke existing exports. The separately approved `strengthen` command executes the reference and the stored rejected code again. Keep comparisons, reviewer notes and proposed specifications private.
+
 If you find a security concern, use the private reporting option on the [Security tab](https://github.com/minhechen/hecue/security) when available.
 
 If that option is unavailable, open a [public issue](https://github.com/minhechen/hecue/issues/new) titled **Private reporting contact requested**. Include only the request for a private channel. Wait for the maintainer to confirm a channel before sharing details.
 
 Keep personal data, credentials, private repositories and sensitive reproduction steps out of public issues, attachments and pull requests. In a private report, identify the affected revision, the observed behavior and the potential impact. Use synthetic examples where possible.
+
+Keep local workspace maps private. They can identify related packages, tests, documentation and observer paths even when those files are excluded from sharing. A fresh approved outcome task can use `complete` to run under the existing model grant and separately authorize local replay and export. An incomplete run must be reconciled from the journal. An absent receipt conveys no delivery approval.
+
+Keep blind assignments, scoring code, private cases and raw results outside the project. The blind commands do not execute the scorer. Inspect and isolate it independently. A trusted custodian should retain the commitments outside the study directory. A local digest cannot prove an observer's independence or detect replacement of an entire study and all its commitments. For first-use testing keep identifiable records outside Hecue, collect prior consent separately and retain only de-identified references. Rehearsal records cannot substitute for participant evidence.

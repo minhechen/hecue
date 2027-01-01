@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parsePlan, parseReview, type Plan } from "@hecue/contracts";
 import { replay, totals, transition, type Event, type Limit, type Usage } from "@hecue/kernel";
-import { append, load, recordEffect, type History } from "../tools/runtime/journal.ts";
+import { append, load, recordEffect, sameDispatch, type History } from "../tools/runtime/journal.ts";
 import { makePlan } from "../tools/runtime/plans.ts";
 
 const fixture = makePlan("settings", "task", "0".repeat(64));
@@ -214,6 +214,75 @@ test("an exact late measurement reconciles an unknown stopped charge once withou
   assert.equal(cost.totalTokens, 130);
   assert.equal(cost.unknown, 0);
   assert.throws(() => transition(reconciled, measured("repair")));
+});
+
+test("R3 a late result belongs only to the stopped, metered attempt while its successor holds a reservation", async t => {
+  const root = mkdtempSync(join(tmpdir(), "hecue-late-usage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = managed();
+  let stale: History | undefined;
+  for (const event of [...running(plan), reserve("repair", 1501), measured("repair")]) {
+    stale = await append(root, stale, event);
+  }
+  const closed = await append(root, stale, stop("repair"));
+  const resumed = await append(root, closed, { type: "resumed", at: 2000 });
+  const next = await append(root, resumed, start("retry", 2020));
+  const held = await append(root, next, reserve("retry", 2021));
+  const a = receive(plan, "repair", false, usage);
+  assert.equal(a.type, "received");
+  // Simulate a collector still holding A's original journal head.
+  const late = await recordEffect(root, a, stale);
+  assert.equal(late.sequence, held.sequence + 1);
+  assert.equal(await recordEffect(root, a, late), late);
+  assert.equal(late.state.active?.id, "retry");
+  assert.equal(late.state.phase, "running");
+  assert.deepEqual(late.state.receipts, held.state.receipts);
+  assert.deepEqual(late.state.stoppedAttempts?.[0]?.receipt, a.receipt);
+  assert.equal(late.state.spentMs, 571);
+  assert.deepEqual(late.state.charges, held.state.charges);
+  assert.equal(totals(late.state.charges).totalTokens, 130);
+  assert.equal(totals(late.state.charges).reserved, 1);
+  assert.equal(sameDispatch(held, late), true);
+  assert.equal(sameDispatch(next, late), false);
+  await assert.rejects(append(root, late, { ...a, receipt: { ...a.receipt, elapsedMs: 249 } }), /Conflicting/);
+  const paid = await append(root, late, measured("retry"));
+  const done = await append(root, paid, receive(plan, "retry", false, usage));
+  assert.deepEqual(done.state.receipts.map(r => r.review.task.attemptId), ["base", "retry"]);
+  assert.equal(done.state.phase, "finished");
+  assert.equal(done.state.spentMs, 821);
+  assert.equal(totals(done.state.charges).totalTokens, 260);
+  assert.equal(totals(done.state.charges).calls, 2);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await load(root), done);
+});
+
+test("R3 stopped results require independent accounting and the original dispatch, including across revisions", () => {
+  const plan = managed();
+  const a = receive(plan, "repair", false, usage);
+  assert.equal(a.type, "received");
+  const unpaid = replay([...running(plan), reserve("repair", 1501), stop("repair")]);
+  assert.throws(() => transition(unpaid, a), /usage/);
+  assert.throws(() => transition(replay([...running(plan), stop("repair")]), a), /usage/);
+  const closed = transition(unpaid, measured("repair"));
+  const mismatch = receive(plan, "repair", false, { ...usage, outputTokens: 35 });
+  assert.throws(() => transition(closed, mismatch), /usage/);
+  for (const bad of [
+    { elapsedMs: 322 }, { patch: "other/change.patch" }, { writer: "fixture" as const },
+    { artifacts: [{ file: "other/proof.json", bytes: 1, sha256: "0".repeat(64) }] },
+  ]) assert.throws(() => transition(closed, { ...a, receipt: { ...a.receipt, ...bad } }));
+  const revised = parsePlan({ ...plan, revision: 2 });
+  const next = transition(closed, { type: "revised", actor: "operator", reason: "Repeat checks", plan: revised });
+  assert.throws(() => transition(next, receive(revised, "repair", false, usage)), /dispatch/);
+  for (const state of [next, transition(closed, { type: "revoked", at: 2000 }),
+    transition(closed, { type: "canceled", at: 2000 })]) {
+    const result = transition(state, a);
+    assert.deepEqual(result.stoppedAttempts?.[0]?.receipt, a.receipt);
+    assert.equal(result.phase, state.phase);
+    assert.equal(result.suspended, state.suspended);
+    assert.equal(result.grant, null);
+    assert.equal(result.receipts, state.receipts);
+    assert.equal(result.spentMs, 571);
+    assert.equal(transition(result, a), result);
+  }
 });
 
 test("only a confirmed nonlaunch can release an open reservation before a stop", () => {

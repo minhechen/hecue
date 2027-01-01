@@ -66,6 +66,7 @@ test("local delivery restores the accepted build and remeasures the entire histo
   const bundle = join(destination, "bundle");
   expect(receipt).toMatchObject({
     mode: "project", taskId: "sample", status: "passed", modelCalls: 0, releaseApproved: false,
+    changed: true, improved: ["sum"], regressed: [], humanAcceptance: "pending",
     sequence: accepted.sequence, digest: accepted.digest, buildId: manifest(proposal),
     destination, bundle, restored: join(destination, "restored"), reproduced: join(destination, "reproduced"),
     manifest: describe(bundle, "manifest.json").sha256, results: [

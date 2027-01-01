@@ -1,10 +1,11 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
-import { extname, join, relative, sep } from "node:path";
+import { dirname, extname, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Browser, Page } from "playwright";
 import type { WebCheck } from "@hecue/contracts";
 import { observerContext } from "../web/context.ts";
 import { clickWithNativeLabel } from "./label.ts";
+import { captureDownloads, judgeDownload, type DownloadReading } from "./download.ts";
 
 const origin = "https://project.invalid";
 const maxReading = 65_536;
@@ -28,6 +29,7 @@ const targetStates = ["missing", "multiple", "transparent", "hidden", "covered",
 type TargetState = typeof targetStates[number];
 
 export type WebReading = {
+  download?: DownloadReading;
   buttonDisabled?: true;
   targetState?: TargetState;
   completed: number;
@@ -93,11 +95,23 @@ async function countPeers(page: Page, check: WebCheck, result: WebReading, signa
   return { matchingText: equals, count: prior };
 }
 
+// Absence is measurable. A save that could not be inspected cannot establish a
+// content violation or a successful delivery, even when the page looks correct.
+export function unavailableDownload(check: WebCheck, reading: WebReading) {
+  const capture = reading.download;
+  if (!check.download || !capture || capture.file || capture.count !== 1 || capture.early ||
+      reading.failure || reading.blockedRequests || reading.errors || reading.buttonDisabled ||
+      reading.actual !== check.assertion.equals) return false;
+  return !("source" in check.download) || (check.download.failFirst
+    ? capture.requests === 2 && capture.beforeRetry === 1 : capture.requests === 1);
+}
+
 export function judgeWeb(check: WebCheck, reading: unknown): boolean {
   if (!reading || typeof reading !== "object" || Array.isArray(reading)
       || Object.keys(reading).sort().join() !==
         (Object.hasOwn(reading, "acknowledgement") ? "acknowledgement," : "") + "actual,blockedRequests," +
-        (Object.hasOwn(reading, "buttonDisabled") ? "buttonDisabled," : "") + "completed,errors,failure" +
+        (Object.hasOwn(reading, "buttonDisabled") ? "buttonDisabled," : "") + "completed," +
+        (check.download ? "download," : "") + "errors,failure" +
         (Object.hasOwn(reading, "targetState") ? ",targetState" : "") +
         (Object.hasOwn(reading, "visiblePeers") ? ",visiblePeers" : "")) {
     throw new Error("Invalid web reading");
@@ -132,12 +146,15 @@ export function judgeWeb(check: WebCheck, reading: unknown): boolean {
       check.assertion.property !== "buttonReady" || actual !== check.assertion.equals)) {
     throw new Error("Invalid disabled button evidence");
   }
-  return !failure && !blockedRequests && !errors && !("buttonDisabled" in reading) && actual === check.assertion.equals;
+  const downloaded = !check.download || judgeDownload(check.download, (reading as WebReading).download);
+  return downloaded && !failure && !blockedRequests && !errors && !("buttonDisabled" in reading) && actual === check.assertion.equals;
 }
 
 // Resolve only operator-selected files before the browser starts. No request ever becomes a filesystem path.
-function loadFiles(work: string, files: readonly string[]) {
+export function loadFiles(work: string, files: readonly string[], downloads = false) {
   const root = realpathSync(work);
+  const policy = downloads ? { ...headers,
+    "content-security-policy": headers["content-security-policy"] + " allow-downloads" } : headers;
   return new Map(files.map(file => {
     if (file.split(/[\\/]/).some(part => part.startsWith(".") || !part)) {
       throw new Error("Invalid web resource");
@@ -149,14 +166,14 @@ function loadFiles(work: string, files: readonly string[]) {
     }
     const type = media[extname(file).toLowerCase()] ?? "application/octet-stream";
     const contentType = type.startsWith("text/") ? type + "; charset=utf-8" : type;
-    return ["/" + file, { body: readFileSync(path), contentType, headers }];
+    return ["/" + file, { body: readFileSync(path), contentType, headers: policy }];
   }));
 }
 
 // Validate the operator's CSS on about:blank, before loading project scripts or
 // recording failures. An empty match is valid and will be tested on the site.
 async function validateSelectors(page: Page, check: WebCheck) {
-  const selectors = check.actions.flatMap((step, index) => step.action === "reload" ? []
+  const selectors = check.actions.flatMap((step, index) => !("selector" in step) ? []
     : [{ selector: step.selector, location: "action " + (index + 1) }]);
   selectors.push({ selector: check.assertion.selector, location: "assertion" });
   const invalid = await page.evaluate(items => {
@@ -568,15 +585,18 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
                                  nativeLabels = false): Promise<WebReading> {
   const captureMismatch = mode !== "legacy";
   signal.throwIfAborted();
-  const resources = loadFiles(work, files);
+  const resources = loadFiles(work, files, !!check.download);
   if (!resources.has("/" + check.entry)) throw new Error("Missing web entry");
+  const asset = check.download && "source" in check.download ? "/" + check.download.source : undefined;
+  if (asset && !resources.has(asset)) throw new Error("Missing download source");
   let loaded = !requiredScript;
-  const context = await observerContext(browser, { width: check.width, height: check.height }, false);
+  const context = await observerContext(browser, { width: check.width, height: check.height }, !!check.download);
   const cancel = () => { void context.close().catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
   const result: WebReading = { completed: 0, blockedRequests: 0, errors: 0, failure: "entry", actual: null };
   try {
     signal.throwIfAborted();
+    const downloads = check.download && captureDownloads(context, check, asset ? resources.get(asset)!.body : undefined);
     await context.routeWebSocket(/.*/, socket => {
       result.blockedRequests++;
       return socket.close();
@@ -586,18 +606,30 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
       const url = new URL(request.url());
       const resource = resources.get(url.pathname);
       if (url.origin === origin && !url.username && !url.password && request.method() === "GET" && resource) {
+        if (url.pathname === asset && downloads?.refuse()) {
+          return route.fulfill({ status: 503, body: "", headers: resource.headers });
+        }
         if (request.resourceType() === "script" && url.pathname === "/" + requiredScript) loaded = true;
         return route.fulfill(resource);
       }
       result.blockedRequests++;
       return route.abort("blockedbyclient");
     });
-    const page = await context.newPage();
-    page.setDefaultTimeout(2_000);
+    const open = async () => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(2_000);
+      page.on("pageerror", () => { result.errors++; });
+      page.on("console", message => {
+        if (message.type() !== "error") return;
+        if (asset && message.location().url.split("?")[0] === origin + asset &&
+            downloads?.expectedConsoleError(message.text())) return;
+        result.errors++;
+      });
+      page.on("dialog", dialog => { result.errors++; void dialog.dismiss().catch(() => {}); });
+      return page;
+    };
+    let page = await open();
     await validateSelectors(page, check);
-    page.on("pageerror", () => { result.errors++; });
-    page.on("console", message => { if (message.type() === "error") result.errors++; });
-    page.on("dialog", dialog => { result.errors++; void dialog.dismiss().catch(() => {}); });
     let sampling = false;
     async function sample() {
       sampling = true;
@@ -610,13 +642,60 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
       if (visit && check.actions.length) await sample();
       for (const step of check.actions) {
         signal.throwIfAborted();
+        downloads?.begin(result.completed);
         if (step.action === "reload") await page.reload();
-        else {
+        else if (step.action === "reopen") {
+          await page.close();
+          page = await open();
+          await page.goto(origin + "/" + check.entry);
+        } else {
           const scope = page.locator("css=" + step.selector);
           const target = step.action === "pressButton" || step.action === "clickButton"
             ? scope.getByRole("button", { name: step.name, exact: true }) : scope;
           switch (step.action) {
+            case "probeClick": {
+              // Negative controls can legitimately be disabled. Use a real
+              // pointer, so Chromium decides whether to dispatch activation.
+              await target.scrollIntoViewIfNeeded();
+              const point = await target.evaluate(el => {
+                if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+                const box = el.getBoundingClientRect();
+                const x = box.left + box.width / 2, y = box.top + box.height / 2;
+                return box.width && box.height && el.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+              });
+              if (!point) throw new Error("Cannot hit the negative control");
+              await page.mouse.move(point.x, point.y);
+              if (!await target.evaluate((el, p) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
+                  el.contains(document.elementFromPoint(p.x, p.y)), point)) throw new Error("Target moved");
+              await page.mouse.click(point.x, point.y);
+              break;
+            }
             case "fill": await target.fill(step.value); break;
+            case "select": {
+              // A matching label alone is ambiguous. Select only an exposed
+              // single-choice control with one available option of this value.
+              await target.click({ trial: true });
+              const available = await target.evaluate((el, value) => {
+                if (!(el instanceof HTMLSelectElement) || el.multiple ||
+                    !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+                    el.closest('[inert],[aria-hidden="true" i]')) return false;
+                const matches = [...el.options].filter(option => option.value === value);
+                const option = matches[0];
+                if (matches.length !== 1 || !option || option.matches(":disabled") ||
+                    option.closest('[hidden],[inert],[aria-hidden="true" i],[aria-disabled="true" i]')) return false;
+                // Native options do not have layout boxes in a closed menu.
+                // Inspect the menu item's own CSS and its optional group.
+                for (let node: Element | null = option; node && node !== el; node = node.parentElement) {
+                  const style = getComputedStyle(node);
+                  if (style.display === "none" || style.visibility !== "visible") return false;
+                }
+                return true;
+              }, step.value);
+              if (!available) throw new Error("Option unavailable or ambiguous");
+              const chosen = await target.selectOption({ value: step.value });
+              if (chosen.length !== 1 || chosen[0] !== step.value) throw new Error("Selection changed");
+              break;
+            }
             case "pressButton":
             case "press":
               await target.waitFor({ state: "visible" });
@@ -641,6 +720,7 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
                 if (captureMismatch) result.acknowledgement = acknowledgement;
                 throw new Error("Visible acknowledgement missing");
               }
+              downloads?.feedback();
               journey?.messages.push({ step: result.completed, text: acknowledgement.slice(0, 300) });
               break;
             }
@@ -665,6 +745,7 @@ export async function observeWeb(browser: Browser, check: WebCheck, work: string
         if (peers) result.visiblePeers = peers;
       }
     }
+    if (downloads) result.download = await downloads.finish(signal, screenshotPath && join(dirname(screenshotPath), check.id + ".download"));
     if (screenshotPath) await page.screenshot({ path: screenshotPath, type: "png", timeout: 5_000 });
     signal.throwIfAborted();
     if (journey?.pressed && !result.failure) journey.pressed = await pressedButtons(page);

@@ -1,3 +1,4 @@
+import { effectCoverage } from "./effects.ts";
 import { isDeepStrictEqual } from "node:util";
 import type { Plan, ProjectSpec, ServiceCheck, WebCheck } from "@hecue/contracts";
 
@@ -17,9 +18,9 @@ function stimulus(check: Scenario) {
     check.requests.map(({ method, path, body, restart }) => [method, path, parsed(body), restart])];
   return [check.entry, check.assertion.selector, check.assertion.property,
     check.actions.filter(a => a.action !== "waitForText").map(a => {
-      if (a.action === "reload") return [a.action];
+      if (!("selector" in a)) return [a.action];
       if (a.action === "pressButton") return [a.action, a.selector, a.name, a.key];
-      return [a.action, a.selector, a.action === "fill" ? a.value : a.action === "press" ? a.key :
+      return [a.action, a.selector, a.action === "fill" || a.action === "select" ? a.value : a.action === "press" ? a.key :
         a.action === "clickButton" ? a.name : null];
     })];
 }
@@ -62,6 +63,9 @@ export function gaps(plan: Plan): CoverageGap[] {
   const { checks } = plan.project;
   const category = (c: Check) => plan.intent?.categories[checks.indexOf(c)];
   const result = new Map<string, CoverageGap>();
+  for (const row of effectCoverage(plan)) {
+    if (!row.cases.length) result.set(row.effect, { kind: row.effect, cases: [], suggestion: row.advice });
+  }
   function suggest(kind: string, check: Check, suggestion: string) {
     const gap = result.get(kind) ?? { kind, cases: [], suggestion };
     if (!gap.cases.includes(check.id)) gap.cases.push(check.id);
@@ -93,17 +97,30 @@ export function gaps(plan: Plan): CoverageGap[] {
     }
     if (check.kind === "web") {
       const pages = peers.filter(c => c.kind === "web");
+      // press focuses its selector first. A previous key sent to the
+      // destination can leave a focus assertion true even without Tab.
+      const keys = check.actions.filter(a => a.action !== "waitForText");
+      const last = keys.at(-1), previous = keys.at(-2);
+      if (last?.action === "press" && last.key === "Tab" &&
+          check.assertion.property === "focused" && check.assertion.equals === "true" &&
+          previous?.action === "press" && previous.key !== "Tab" && previous.selector === check.assertion.selector &&
+          !pages.some(p => p.actions.length === 1 && isDeepStrictEqual(p.actions[0], last) &&
+            isDeepStrictEqual(p.assertion, check.assertion) && p.width === check.width && p.height === check.height)) {
+        suggest("keyboard-focus", check, "Check Tab order separately. Start on the previous control without first focusing the expected destination.");
+      }
       for (const action of check.actions) {
         const edit = action.action === "fill" && action.value.trim();
+        const choice = action.action === "select";
         const toggle = ["checked", "expanded"].includes(check.assertion.property) &&
           (action.action === "click" || action.action === "clickButton" || action.action === "pressButton");
-        if (!edit && !toggle) continue;
+        if (!edit && !toggle && !choice) continue;
         const changes = (a: WebCheck["actions"][number]) => a.action === action.action &&
-          a.selector === action.selector && (a.action !== "fill" || !!a.value.trim());
+          a.selector === action.selector && (a.action !== "fill" || !!a.value.trim()) &&
+          (a.action !== "select" || (choice && a.value === action.value));
         if (!pages.some(page => {
           if (page.assertion.selector !== check.assertion.selector ||
               page.assertion.property !== check.assertion.property) return false;
-          const reload = page.actions.findLastIndex(a => a.action === "reload");
+          const reload = page.actions.findLastIndex(a => a.action === "reload" || a.action === "reopen");
           const change = page.actions.findLastIndex(changes);
           const last = page.actions[change];
           // Another input can mirror the edit, but its default value proves nothing.
@@ -169,6 +186,7 @@ export function discoverGaps(spec: ProjectSpec): Gap[] {
   for (const check of spec.checks) {
     if (/^explore-/i.test(check.id)) continue;
     if (service && check.kind === "service") {
+      if (check.ui) continue;
       const requests = check.requests;
       const last = requests.at(-1)!;
       if (last.restart && last.method === "GET" && last.status < 300 && last.status !== 204 &&
@@ -184,13 +202,13 @@ export function discoverGaps(spec: ProjectSpec): Gap[] {
       const index = check.actions.findLastIndex(a => a.action === "clickButton");
       const button = check.actions[index];
       if (button?.action === "clickButton" && request.includes(button.name) &&
-          !check.actions.slice(index + 1).some(a => !["waitForText", "reload"].includes(a.action))) {
+          !check.actions.slice(index + 1).some(a => !["waitForText", "reload", "reopen"].includes(a.action))) {
         const actions = check.actions.map((a, i) => i === index ?
           { ...button, action: "pressButton" as const, key: "Enter" as const } : a);
         offer({ ...check, actions }, "named-keyboard", "Check keyboard activation of the requested button with the same result");
       }
     }
-    if (!web || check.kind !== "web") continue;
+    if (!web || check.kind !== "web" || check.download || check.actions.some(a => a.action === "reopen")) continue;
     const { actions, assertion } = check;
     const index = actions.findLastIndex(a => a.action === "reload");
     if (index <= 0 || actions.slice(index + 1).some(a => a.action !== "waitForText") ||

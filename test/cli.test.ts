@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -42,9 +42,38 @@ test("the CLI and workspace packages agree with the checkout version", t => {
   }
 });
 
+test("first use previews the checks and recovers from duplicate and missing task IDs without running code", t => {
+  const { home, run, denied, execute } = operator(t);
+  const help = execute("--help").stdout;
+  assert.match(help, /node tools\/cli\.ts plan poster my-task/);
+  assert.match(help, /node tools\/cli\.ts dispatch my-task/);
+  const first = run("plan", "poster", "my-task");
+  const preview = run("dispatch", "my-task");
+  assert.equal(preview.decision.reason, "approval");
+  assert.deepEqual(preview.criteria.map((c: { id: string }) => c.id), ["F1", "F2", "U1", "V1"]);
+  for (const args of [["plan", "poster", "my-task"], ["demo", "poster", "my-task"],
+    ["project", "my-task", home, "missing.json"], ["task", "my-task", home, "request", "codex", "3"]]) {
+    assert.match(denied(...args), /already in use.*node tools\/cli\.ts show my-task.*fresh ID/);
+  }
+  assert.deepEqual(run("inspect", "my-task"), first);
+  assert.match(denied("show", "absent"), /not found.*working directory.*HECUE_HOME/);
+  assert.equal(existsSync(join(home, "absent")), false);
+  mkdirSync(join(home, "occupied"));
+  assert.match(denied("plan", "poster", "occupied"), /existing path.*fresh ID/);
+  assert.match(denied("show", "occupied"), /Invalid task directory/);
+  assert.equal(existsSync(join(home, "occupied", "state.sqlite")), false);
+});
+
 test("managed commands explain an expired grant without starting or renewing work", async t => {
   const { home, run, denied } = operator(t);
-  run("task", "expired", "examples/web/settings", "Keep saved settings after a reload.", "codex", "3");
+  const request = "Keep saved settings after a reload.";
+  // The bundled rehearsal depends on a private HTTP fixture. Verify that
+  // managed discovery refuses it, then exercise expiry on a standalone page.
+  assert.match(denied("task", "expired", "examples/web/settings", request, "codex", "3"), /no local response/);
+  const page = join(home, "settings");
+  mkdirSync(page);
+  writeFileSync(join(page, "index.html"), '<button id="save">Save</button><output>Unsaved</output>');
+  run("task", "expired", page, request, "codex", "3");
   const root = join(home, "expired");
   const expired = await append(root, await load(root), { type: "approved", grant: "old", model: true, expires: 1 });
   for (const command of ["prepare", "execute"]) {

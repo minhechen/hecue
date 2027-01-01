@@ -5,7 +5,7 @@ type Trial = { kind: string; trial: Check };
 
 function webTrials(check: WebCheck): Trial[] {
   const { actions } = check;
-  const last = actions.findLastIndex(step => step.action !== "waitForText" && step.action !== "reload");
+  const last = actions.findLastIndex(step => step.action !== "waitForText" && "selector" in step);
   if (last < 0) return [];
 
   // The acknowledgement may never arrive without the action. Measure the
@@ -21,11 +21,13 @@ function webTrials(check: WebCheck): Trial[] {
     (end.action === "press" && end.key === "Enter");
   if (submit && actions[before]?.action === "fill") {
     trials.push({ kind: "omit-fill", trial: omit(before) });
+  } else if (submit && actions[before]?.action === "select") {
+    trials.push({ kind: "omit-selection", trial: omit(before) });
   } else if (last >= 1 && actions.length < 24 && actions.every(step => step.action === "click")) {
     // A sequence of clicks may produce no visible answer until the last input.
     // Repeat an existing choice on a private copy to keep the output measurable.
     trials.push({ kind: "repeat-action", trial: { ...check, actions: [...actions, end] } });
-  } else if (actions.slice(0, last).some(step => step.action !== "waitForText" && step.action !== "reload")) {
+  } else if (actions.slice(0, last).some(step => step.action !== "waitForText" && "selector" in step)) {
     trials.push({ kind: "initial-state", trial: { ...check, actions: [] } });
   }
   return trials;
@@ -68,6 +70,12 @@ export function counterexamples(check: Check): Trial[] {
       break;
     }
     case "service": {
+      if (check.ui) {
+        // Empty selectors cannot enter a plan. Omit only the submit click
+        // and keep the real page, reads and independent store checks.
+        trials.push({ kind: "omit-submit", trial: { ...check, ui: { ...check.ui, submit: "" } } });
+        break;
+      }
       const { requests } = check;
       if (requests.at(-1)?.method !== "GET") break;
       const write = requests.findLastIndex(r => r.method !== "GET" && r.status < 300);

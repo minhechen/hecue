@@ -21,11 +21,11 @@ function javascript(path: string, text: string) {
 // Only unconditional module declarations and obvious top-level requires are
 // mandatory. In particular, a caught require or dynamic import may be optional.
 function required(code: string) {
-  const refs: string[] = [];
+  const refs: { name: string; commonJS: boolean }[] = [];
   for (const line of code.replace(literals, text => text.includes("\n") ? "STRING" : text).split("\n")) {
     const match = /^(?:import (?:.*? from )?|export (?:\{[^}]*\}|\*(?: as [\w$]+)?) from )["']((?:\.{1,2})?\/[^"'\\]+)["']/.exec(line)
       ?? /^(?:(?:const|let|var) [^=]+ = |module\.exports = |console\.log\()?require\(["'](\.{1,2}\/[^"'\\]+)["']\)/.exec(line);
-    if (match) refs.push(match[1]!);
+    if (match) refs.push({ name: match[1]!, commonJS: !/^(?:import|export) /.test(line) });
   }
   return refs;
 }
@@ -47,16 +47,17 @@ function fixedListener(code: string) {
   return false;
 }
 
-// Reject only definite blockers for the sole proposed entry. Unrelated sources
-// and nonessential links (images, fetch targets, documentation) are not gates.
-export function preflight(intent: Intent, files: readonly File[]) {
-  if (intent.entries.length !== 1) return;
-  const entry = intent.entries[0]!;
+// Validate every proposed entry, including secondary programs. Never import
+// the project or run its scripts. Optional imports remain advisory.
+export function preflight(intent: Pick<Intent, "entries" | "browserBuild">, files: readonly File[]) {
   const sources = new Map(files.map(file => [file.path, file.content]));
+  for (const entry of intent.entries) checkEntry(entry, intent.browserBuild, sources);
+}
+
+function checkEntry(entry: Intent["entries"][number], build: Intent["browserBuild"], sources: Map<string, string>) {
   const browser = entry.kind === "web";
-  const build = intent.browserBuild;
   const queue = new Set<string>();
-  function link(from: string, reference: string, bundled: boolean) {
+  function link(from: string, reference: string, bundled: boolean, commonJS = false) {
     if (/^(?:[a-z]+:|\/\/|#)/i.test(reference)) return;
     const name = reference.split(/[?#]/)[0]!;
     const target = name.startsWith("/") ? posix.normalize(name).slice(1) : posix.join(posix.dirname(from), name);
@@ -68,11 +69,15 @@ export function preflight(intent: Intent, files: readonly File[]) {
       throw new Error("A direct TypeScript or JSX script requires a browser build with a JavaScript output.");
     }
     const candidates = [target];
-    if (!browser || bundled) {
+    if (bundled) {
       candidates.push(target.replace(/\.([cm]?)js$/, ".$1ts"), target.replace(/\.jsx?$/, ".tsx"));
       for (const suffix of ["js", "ts", "mjs", "cjs", "jsx", "tsx", "mts", "cts", "json"]) {
         candidates.push(target + "." + suffix, target + "/index." + suffix);
       }
+    } else if (commonJS && !browser) {
+      // Only bundled code may substitute an emitted JS path with TS.
+      // Native ESM needs an exact path. Native require has JS/JSON fallbacks.
+      candidates.push(target + ".js", target + ".json", target + "/index.js", target + "/index.json");
     }
     const resolved = candidates.find(path => sources.has(path));
     if (!resolved) throw new Error("Missing required local dependency of " + from + ". Review the selected files.");
@@ -88,7 +93,7 @@ export function preflight(intent: Intent, files: readonly File[]) {
       const src = /\ssrc\s*=\s*["']?([^\s"'>]+)/i.exec(attrs)?.[1];
       if (src) link(entry.path, src, false);
       else if (type === "module") {
-        for (const name of required(javascript("inline.js", match[2]!))) link(entry.path, name, false);
+        for (const { name } of required(javascript("inline.js", match[2]!))) link(entry.path, name, false);
       }
     }
   } else queue.add(entry.path);
@@ -97,6 +102,7 @@ export function preflight(intent: Intent, files: readonly File[]) {
     if (entry.kind === "service" && path === entry.path && fixedListener(code)) {
       throw new Error("A fixed TCP listener cannot be observed. Use process.env.HECUE_SOCKET for this local service.");
     }
-    for (const name of required(code)) link(path, name, Boolean(build && browser));
+    const bundled = browser ? Boolean(build) : /\.[cm]?ts$/.test(entry.path);
+    for (const { name, commonJS } of required(code)) link(path, name, bundled, commonJS);
   }
 }

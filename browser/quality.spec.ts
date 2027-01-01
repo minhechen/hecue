@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { verifyProject } from "../tools/project/observe.ts";
 import { createProject } from "../tools/project/plan.ts";
 import { append, load } from "../tools/runtime/journal.ts";
+import { deliverProject } from "../tools/runtime/deliver.ts";
 import { report } from "../tools/runtime/report.ts";
 import { perform } from "../tools/runtime/run.ts";
 
@@ -103,9 +104,15 @@ test("a preview that already matches before Save is weak even when dropping the 
   try {
     const source = project(home, "premature");
     for (const policy of ["observe-v1", "strict-v1"] as const) {
-      const { root, baseline } = await measure(home, source, policy);
+      const { root, baseline } = await measure(join(home, "tasks"), source, policy);
       const result = report(root, baseline);
       expect(result.status).toBe(policy === "strict-v1" ? "failed" : "passed");
+      if (policy === "observe-v1") {
+        const exported = await deliverProject(root, baseline, join(home, "delivery"), true);
+        expect(exported).toMatchObject({ status: "passed", changed: false, humanAcceptance: "pending",
+          review: { acceptance: "review", cases: [{ id: "save", sensitivity: "weak" }] } });
+        expect(exported.next).toMatch(/Inspect flagged checks/);
+      }
       expect(result.builds[0]!.quality).toMatchObject({
         policy, experience: "clear", acceptance: "review", needsReview: ["save"],
         cases: [{ sensitivity: "weak", trials: [
@@ -123,7 +130,7 @@ test("an oversized state leaves advisory checks intact and stops an inconclusive
     const file = join(source, "index.html");
     writeFileSync(file, readFileSync(file, "utf8") + '<span role="button">Action</span>'.repeat(129));
     for (const policy of ["observe-v1", "strict-v1"] as const) {
-      const { root, baseline } = await measure(home, source, policy);
+      const { root, baseline } = await measure(join(home, "tasks"), source, policy);
       const result = report(root, baseline);
       expect(result.builds[0]!.quality).toMatchObject({ experience: "incomplete", acceptance: "review",
         cases: [{ sensitivity: "unavailable" }] });

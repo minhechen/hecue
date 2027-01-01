@@ -53,9 +53,15 @@ function webSignal(check: Extract<Check, { kind: "web" }>, reading: WebReading):
     return { context, symptom: named ? "named action unavailable" : "interaction failed",
       cause: named ? "discovery" : step.action === "press" ? "keyboard" : "reach" };
   }
+  if (reading.download && !reading.failure && reading.actual === assertion.equals) {
+    const capture = reading.download;
+    if (capture.count !== 1) return { context, cause: "behavior", symptom: capture.count ? "multiple saves" : "no save" };
+    if (capture.early || capture.beforeRetry) return { context, cause: "recovery", symptom: "download or retry mismatch" };
+    return { context, cause: "transform", symptom: "saved name or bytes differ" };
+  }
   const symptom = step ? "missing acknowledgement" :
     assertion.property === "fits" ? "overflow" : "wrong " + assertion.property + " state";
-  const cause: Cause = recent === "reload" ? "persistence" :
+  const cause: Cause = recent === "reload" || recent === "reopen" ? "persistence" :
     recent === "pressButton" || recent === "press" || assertion.property === "focused" ? "keyboard" :
     assertion.property === "touchTargets" ? "spacing" : assertion.property === "fits" ? "wrap" :
     assertion.property === "expanded" || assertion.property === "checked" ? "state" :

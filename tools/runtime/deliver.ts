@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { manifest } from "../host/workspace.ts";
 import { describe } from "./evidence.ts";
+import { outcomes } from "./outcomes.ts";
 import { load, type History } from "./journal.ts";
 import { exportBundle, report, verifyBundle } from "./report.ts";
 
@@ -12,6 +13,7 @@ export function eligible(root: string, history: History, data = report(root, his
     throw new Error("Delivery requires a project task");
   }
   if (!data.grant || data.grant.expires <= Date.now()) throw new Error("Delivery requires a valid task grant");
+  if (data.counterexample) throw new Error("Delivery blocked by a confirmed defect. Strengthen the checks and reassess both builds.");
   if (data.meter && !data.meter.usageComplete) throw new Error("Resolve incomplete model usage before delivery");
   if (data.builds.some(build => build.missing.length)) throw new Error("Missing or changed evidence in the project history");
   if (data.phase !== "finished" || data.status !== "passed" || data.active || data.suspended ||
@@ -29,7 +31,7 @@ async function checkHead(root: string, expected: History) {
   if (!current.state.grant || current.state.grant.expires <= Date.now()) throw new Error("Delivery grant expired");
 }
 
-function createDestination(root: string, requested: string) {
+export function createDestination(root: string, requested: string) {
   const path = resolve(requested);
   const parent = realpathSync(dirname(path));
   const home = lstatSync(realpathSync(dirname(root)));
@@ -40,7 +42,14 @@ function createDestination(root: string, requested: string) {
     if (dirname(dir) === dir) break;
   }
   const destination = join(parent, basename(path));
-  mkdirSync(destination, { mode: 0o700 });
+  try {
+    mkdirSync(destination, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      throw new Error("Destination already exists (EEXIST). Choose a new directory. Existing files were preserved.");
+    }
+    throw error;
+  }
   return destination;
 }
 
@@ -53,6 +62,42 @@ function complete(destination: string, receipt: object) {
   } finally {
     try { unlinkSync(pending); } catch { /* A leftover temporary link does not change the result. */ }
   }
+}
+
+export function verifyReproduction(data: ReturnType<typeof report>, bundle: string, reproduced: string,
+                                   results: Awaited<ReturnType<typeof verifyBundle>>["results"]) {
+  if (!Array.isArray(results) || results.length !== data.builds.length) throw new Error("Incomplete build history");
+  for (const [i, build] of data.builds.entries()) {
+    const result = results[i]!;
+    const expectedResults = build.review.evidence.filter(e => e.method === "artifact")
+      .map(({ criterionId, outcome }) => ({ criterionId, outcome }));
+    if (!result || result.restored !== true || result.buildId !== build.buildId || !expectedResults.length ||
+        !isDeepStrictEqual(result.fresh, expectedResults) ||
+        manifest(join(reproduced, "build-" + i)) !== build.manifest) throw new Error("Replay build drift");
+    // Earlier files can change while later builds are running.
+    for (const { criterionId } of result.fresh) {
+      const file = criterionId + ".json";
+      const actual = join(reproduced, "evidence-" + i);
+      describe(actual, file);
+      const expected = join(bundle, build.attemptId, "evidence", file);
+      if (!isDeepStrictEqual(JSON.parse(readFileSync(expected, "utf8")), JSON.parse(readFileSync(join(actual, file), "utf8")))) {
+        throw new Error("Replay evidence changed for " + criterionId);
+      }
+    }
+  }
+}
+
+// Keep delivery separate from assurance. A passing baseline can require
+// no change, and the advisory policy can still have outstanding findings.
+export function deliverySummary(data: ReturnType<typeof report>) {
+  const { review, improved, preserved, regressed } = outcomes(data);
+  const changed = data.builds.at(-1)?.buildId !== data.plan.inputDigest;
+  const inspect = review?.cases.length || review?.experience === "review" || review?.acceptance === "review";
+  const next = inspect
+    ? "Inspect flagged checks and experience findings in bundle/REPORT.md before relying on this copy."
+    : changed ? "Inspect the restored files and tested scope in bundle/REPORT.md."
+      : "The original passed without an edit. Check the tested scope in bundle/REPORT.md.";
+  return { changed, improved, preserved, regressed, ...(review && { review }), next, humanAcceptance: "pending" as const };
 }
 
 export async function deliverProject(root: string, history: History, requested: string, approved: boolean) {
@@ -73,22 +118,7 @@ export async function deliverProject(root: string, history: History, requested: 
     // Replay the entire history before exposing a restored candidate. A failure
     // on the original build must reproduce its actual reading, not just its verdict.
     const { results } = await verifyBundle(bundle, reproduced);
-    if (results.length !== data.builds.length) throw new Error("Incomplete build history");
-    for (const [i, build] of data.builds.entries()) {
-      const result = results[i]!;
-      if (result.buildId !== build.buildId || !result.fresh.length ||
-          manifest(join(reproduced, "build-" + i)) !== build.manifest) throw new Error("Replay build drift");
-      // Earlier files can change while later builds are running.
-      for (const { criterionId } of result.fresh) {
-        const file = criterionId + ".json";
-        const actual = join(reproduced, "evidence-" + i);
-        describe(actual, file);
-        const expected = join(bundle, build.attemptId, "evidence", file);
-        if (!isDeepStrictEqual(JSON.parse(readFileSync(expected, "utf8")), JSON.parse(readFileSync(join(actual, file), "utf8")))) {
-          throw new Error("Replay evidence changed for " + criterionId);
-        }
-      }
-    }
+    verifyReproduction(data, bundle, reproduced, results);
     stage = "restoration";
     await checkHead(root, history);
     await verifyBundle(bundle, restored, true);
@@ -99,6 +129,7 @@ export async function deliverProject(root: string, history: History, requested: 
     await checkHead(root, history);
     const receipt = {
       protocolVersion: 1, mode: data.mode, taskId: data.taskId, status: "passed", releaseApproved: false,
+      ...deliverySummary(data),
       modelCalls: 0, digest: data.digest, sequence: data.sequence, buildId, manifest: exported.manifest,
       destination, bundle, restored, reproduced, results, ...(data.reproduction && { reproduction: data.reproduction }),
     };

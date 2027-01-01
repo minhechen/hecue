@@ -13,6 +13,7 @@ export type Attempt = {
   limitMs: number;
 };
 export type Receipt = {
+  preliminary?: { review: Review; artifact: Artifact };
   writer?: "none" | "fixture" | "handoff" | "codex" | "local";
   usage?: Usage | null;
   review: Review;
@@ -22,7 +23,18 @@ export type Receipt = {
   elapsedMs: number;
 };
 type Correction = "anchor" | "overlap" | "unchanged" | "count" | "ambiguous";
+export type Counterexample = {
+  taskId: string; revision: number; environmentId: string; grant: string; at: number;
+  criterionId: string; actor: string; reason: string; reference: string; rejected: string;
+  criteriaDigest: string; artifacts: Artifact[];
+};
+type Remeasurement = {
+  type: "remeasured"; revision: number; grant: string; started: number; elapsedMs: number; matched: boolean;
+  attempts: { attemptId: string; buildId: string; artifacts: Artifact[] }[];
+};
 export type Event =
+  | Remeasurement
+  | { type: "challenged"; result: Counterexample }
   | { type: "planned"; plan: Plan }
   | { type: "revised"; plan: Plan; actor: string; reason: string }
   | { type: "approved"; grant: string; expires: number; model?: boolean }
@@ -34,7 +46,7 @@ export type Event =
   | { type: "started"; operation: Attempt; grant: string; paths: string[] }
   | { type: "prepared"; operationId: string; plan: Plan; elapsedMs: number }
   | { type: "received"; receipt: Receipt }
-  | { type: "judged"; operationId: string; elapsedMs: number; review: Review; artifact: Artifact; uncertain: boolean }
+  | { type: "judged"; operationId: string; elapsedMs: number; review: Review; artifact: Artifact; uncertain: boolean; supplement?: true }
   | { type: "stopped"; operationId: string; elapsedMs: number; reason: string; correction?: Correction }
   | { type: "reviewed"; review: Review; artifact: Artifact };
 
@@ -47,6 +59,11 @@ export type State = {
   active: Attempt | null;
   attempts: Attempt[];
   receipts: Receipt[];
+  // A stopped attempt can still return a result. Its original binding survives
+  // revisions, but the result must never enter the list of selectable builds.
+  stoppedAttempts?: { operation: Attempt; plan: Plan; elapsedMs: number; receipt?: Receipt }[];
+  counterexample?: Counterexample;
+  remeasurements?: Remeasurement[];
   controlDiscrepancy?: string;
   correction?: { operationId: string; hint: Correction };
   spentMs: number;
@@ -125,7 +142,7 @@ function prepared(original: Plan, next: Plan) {
   ensure(before && after && a && b && original.taskId === next.taskId && original.projectId === next.projectId &&
     original.revision === next.revision && original.inputDigest === next.inputDigest && original.request === next.request &&
     original.reviewPolicy === next.reviewPolicy && original.writerId === next.writerId && same(original.memory, next.memory) &&
-    same(original.outcomeReview, next.outcomeReview) && same(original.modelLimit, next.modelLimit) && same(original.budget, next.budget) &&
+    original.recheck === next.recheck && same(original.outcomeReview, next.outcomeReview) && same(original.modelLimit, next.modelLimit) && same(original.budget, next.budget) &&
     same(a.files, b.files) && same(a.share, b.share) && next.writable.every(path => original.writable.includes(path)),
     "Planning cannot expand authority");
   for (const field of ["entries", "imports", "external", "scripts", "omitted", "warnings", "browserBuild", "browserControls", "sqlite"] as const) {
@@ -155,19 +172,67 @@ export function transition(previous: State | undefined, event: Event): State {
     throw new Error(state.controlDiscrepancy);
   }
   switch (event.type) {
+    case "remeasured": {
+      const spentMs = state.spentMs + elapsed(event.elapsedMs);
+      ensure(plan.mode === "project" && plan.project && grant && event.grant === grant.id &&
+        (phase === "ready" || phase === "finished") && !active && !state.suspended && !state.controlDiscrepancy &&
+        !state.counterexample && totals(state.charges).usageComplete && plan.revision === event.revision &&
+        typeof event.matched === "boolean" && event.attempts.length &&
+        Number.isSafeInteger(event.started) && event.started >= (state.attempts.at(-1)?.started ?? 0) &&
+        event.elapsedMs > 0 && event.started + event.elapsedMs <= grant.expires &&
+        spentMs + plan.budget.reserveMs <= plan.budget.totalMs, "Remeasurement needs a valid grant and time budget");
+      const used = new Set(state.remeasurements?.flatMap(r => r.attempts.map(a => a.attemptId)));
+      for (const { attemptId, buildId, artifacts } of event.attempts) {
+        const receipt = state.receipts.find(r => r.review.task.attemptId === attemptId);
+        ensure(receipt && receipt.manifest === buildId && !used.has(attemptId) &&
+          artifacts.length && new Set(artifacts.map(a => a.file)).size === artifacts.length,
+          "Remeasure each recorded build at most once");
+        used.add(attemptId);
+        for (const artifact of artifacts) {
+          const observation = receipt.review.evidence.find(e => e.sourceId === artifact.sourceId);
+          ensure(observation?.method === "artifact" && artifact.sourceId === attemptId + "." + observation.criterionId &&
+            [".json", ".png", ".review.png", ".download"].some(ext =>
+              artifact.file === attemptId + "/evidence/" + observation.criterionId + ext) &&
+            !artifact.file.endsWith(".judgment.json") && /^[a-f0-9]{64}$/.test(artifact.sha256) &&
+            receipt.artifacts.some(a => same(artifact, a)), "Only recorded observer evidence may be remeasured");
+        }
+      }
+      return { ...state, spentMs, remeasurements: [...(state.remeasurements ?? []), event] };
+    }
+    case "challenged": {
+      const result = event.result;
+      const current = state.receipts.at(-1);
+      const hash = (s: string) => /^[a-f0-9]{64}$/.test(s);
+      ensure(plan.project && grant && result.grant === grant.id && !active && !canceled && !state.suspended &&
+        !state.counterexample && Number.isSafeInteger(result.at) && result.at < grant.expires &&
+        current && current.manifest === result.rejected && result.reference !== result.rejected &&
+        hash(result.reference) && hash(result.rejected) && hash(result.criteriaDigest) &&
+        result.taskId === plan.taskId && result.revision === plan.revision && result.environmentId === plan.environmentId &&
+        plan.project.checks.some(c => c.id === result.criterionId) &&
+        current.review.evidence.some(e => e.criterionId === result.criterionId && e.outcome === "met") &&
+        /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(result.actor) && result.actor !== plan.writerId &&
+        result.reason.trim() && result.reason.length <= 512 && !/[\p{Cc}\p{Cf}]/u.test(result.reason) &&
+        result.artifacts.length && result.artifacts.every(a => hash(a.sha256) && a.file.startsWith("comparison/")),
+        "Invalid or unrelated counterexample");
+      return { ...state, phase: "waiting", counterexample: result,
+        controlDiscrepancy: "A confirmed defect passed " + result.criterionId +
+          ". Add a distinguishing check and reassess both builds before delivery." };
+    }
     case "revised":
+      ensure(!state.counterexample, "An invalidated check needs a new comparison with stronger evidence");
       ensure(!active && !canceled && event.actor.trim() && event.reason.trim(), "Revision needs attribution and an idle task");
       ensure(event.plan.mode === plan.mode && event.plan.taskId === plan.taskId && event.plan.projectId === plan.projectId &&
         event.plan.inputDigest === plan.inputDigest && event.plan.reviewPolicy === plan.reviewPolicy && event.plan.revision === plan.revision + 1,
         "Invalid revision");
       ensure(event.plan.writerId === plan.writerId && same(event.plan.memory, plan.memory) &&
-        same(event.plan.outcomeReview, plan.outcomeReview) &&
+        event.plan.recheck === plan.recheck && same(event.plan.outcomeReview, plan.outcomeReview) &&
         JSON.stringify(event.plan.modelLimit) === JSON.stringify(plan.modelLimit), "Cannot change writer limits");
       if (plan.intent || event.plan.intent) {
         ensure(same(event.plan.intent, plan.intent) && same(event.plan.project, plan.project) &&
           same(event.plan.writable, plan.writable), "Cannot change an approved scope or its checks");
       }
       return { ...initial(event.plan), charges: state.charges, spentMs: state.spentMs, builds: state.builds, attempts: state.attempts,
+        ...(state.stoppedAttempts && { stoppedAttempts: state.stoppedAttempts }),
         ...(state.correction && { correction: state.correction }) };
     case "approved":
       ensure(!active && phase === "planning" && event.grant && Number.isSafeInteger(event.expires), "Cannot approve");
@@ -291,6 +356,9 @@ export function transition(previous: State | undefined, event: Event): State {
         }
       }
       return { ...state, active: null, phase: canceled ? "canceled" : "waiting",
+        ...(!event.correction && (active.kind === "baseline" || active.kind === "candidate") && {
+          stoppedAttempts: [...(state.stoppedAttempts ?? []), { operation: active, plan, elapsedMs: event.elapsedMs }],
+        }),
         charges: state.charges.some(c => c.attemptId === active.id && c.status === "reserved")
           ? settle(state.charges, active.id, null, "unknown") : state.charges,
         spentMs: state.spentMs + elapsed(event.elapsedMs) };
@@ -303,40 +371,57 @@ export function transition(previous: State | undefined, event: Event): State {
       return { ...state, phase: "ready", active: null, plan: event.plan, spentMs: state.spentMs + elapsed(event.elapsedMs) };
     }
     case "received": {
-      ensure(!planningStep(plan), "A planning call cannot produce a verdict");
       const receipt = event.receipt;
+      ensure(!receipt.preliminary, "A writer cannot request reassessment");
       const { review } = receipt;
-      const prior = state.receipts.find(r => r.review.task.attemptId === review.task.attemptId);
+      const id = review.task.attemptId;
+      const stopped = state.stoppedAttempts?.find(s => s.operation.id === id);
+      const prior = stopped?.receipt ?? state.receipts.find(r => r.review.task.attemptId === id);
       if (prior) {
-        ensure(JSON.stringify(prior) === JSON.stringify(receipt), "Conflicting receipt");
+        ensure(same(prior, receipt), "Conflicting receipt");
         return state;
       }
-      ensure(active && active.kind !== "judge" && active.id === review.task.attemptId && bound(plan, review), "Receipt does not match dispatch");
-      if (plan.outcomeReview) {
-        const source = active.id + ".outcome-review";
+      const attempt = stopped?.operation ?? active;
+      const original = stopped?.plan ?? plan;
+      ensure(!planningStep(original), "A planning call cannot produce a verdict");
+      ensure(attempt && (attempt.kind === "baseline" || attempt.kind === "candidate") && attempt.id === id &&
+        bound(original, review), "Receipt does not match dispatch");
+      if (original.outcomeReview) {
+        const source = id + ".outcome-review";
         ensure(!review.evidence.some(e => e.criterionId === "outcome-review" || e.id === source || e.sourceId === source) &&
           !receipt.artifacts.some(a => a.sourceId === source), "Outcome review requires a separate judgment");
       }
-      ensure(active.id === review.task.candidateId, "Candidate does not match dispatch");
+      ensure(id === review.task.candidateId, "Candidate does not match dispatch");
       const decision = assess(review);
-      if (plan.mode === "project") {
+      if (original.mode === "project") {
         ensure(receipt.manifest === review.task.buildId &&
-          (active.kind === "candidate" ? receipt.writer + "-writer" === plan.writerId
-            : receipt.manifest === plan.inputDigest && receipt.writer === "none"), "Project receipt scope mismatch");
+          (attempt.kind === "candidate" ? receipt.writer + "-writer" === original.writerId
+            : receipt.manifest === original.inputDigest && receipt.writer === "none"), "Project receipt scope mismatch");
         ensure(!decision.excluded.length, "Ineligible project observation");
       }
-      ensure(receipt.elapsedMs <= active.limitMs, "Time limit exceeded");
-      ensure((active.kind === "candidate") === Boolean(receipt.patch), "Unexpected or missing patch");
-      if (plan.modelLimit && active.kind === "candidate") {
-        const charge = state.charges.find(c => c.attemptId === active.id);
-        ensure(receipt.writer && receipt.writer + "-writer" === plan.writerId, "Receipt writer mismatch");
-        ensure(charge?.status === "settled" && totals(state.charges).usageComplete &&
+      ensure(elapsed(receipt.elapsedMs) <= attempt.limitMs, "Time limit exceeded");
+      ensure((attempt.kind === "candidate") === Boolean(receipt.patch), "Unexpected or missing patch");
+      if (original.modelLimit && attempt.kind === "candidate") {
+        const charge = state.charges.find(c => c.attemptId === id);
+        ensure(receipt.writer && receipt.writer + "-writer" === original.writerId, "Receipt writer mismatch");
+        // The original supervisor must have metered this call independently.
+        // A later operation can legitimately have its own open reservation.
+        ensure(charge?.status === "settled" && (stopped || totals(state.charges).usageComplete) &&
           receipt.usage && charge.usage && charge.usage.inputTokens === receipt.usage.inputTokens &&
           charge.usage.outputTokens === receipt.usage.outputTokens &&
           charge.usage.cachedInputTokens === receipt.usage.cachedInputTokens, "Missing or inconsistent usage receipt");
       }
-      const total = state.spentMs + elapsed(receipt.elapsedMs);
-      const controlDiscrepancy = (active.kind === "baseline" && failedControls(plan, decision.findings)) ||
+      if (stopped) {
+        // The stop already charged this entire interval. Only a result produced
+        // within that window can be reconciled, regardless of arrival order.
+        ensure(receipt.elapsedMs <= stopped.elapsedMs && !decision.excluded.length &&
+          (!receipt.patch || receipt.patch.startsWith(id + "/")) &&
+          receipt.artifacts.every(a => a.file.startsWith(id + "/")), "Receipt conflicts with stopped attempt");
+        return { ...state, stoppedAttempts: state.stoppedAttempts!.map(s => s === stopped ? { ...s, receipt } : s) };
+      }
+      const total = state.spentMs + receipt.elapsedMs;
+      const uncovered = plan.project && review.evidence.find(e => e.outcome === "unavailable");
+      const controlDiscrepancy = uncovered?.detail || (attempt.kind === "baseline" && failedControls(plan, decision.findings)) ||
         (plan.reviewPolicy === "strict-v1" && decision.findings.some(f =>
           f.criterionId === "acceptance-review" && f.status === "failed") &&
           "Acceptance checks need review. Inspect the counterexamples and create a new task with stronger checks before editing.");
@@ -375,12 +460,27 @@ export function transition(previous: State | undefined, event: Event): State {
         const { artifact, uncertain, operationId } = event;
         ensure(observation.criterionId === "outcome-review" && observation.method === "design-review" &&
           observation.reviewerId === "outcome-judge" && observation.sourceId === source && observation.id === source &&
-          (observation.outcome === "met" || observation.outcome === "violated") &&
-          typeof uncertain === "boolean" && (!uncertain || observation.outcome === "violated"), "Invalid outcome judgment");
+          typeof uncertain === "boolean" && (uncertain
+            ? observation.outcome === "violated" || (plan.recheck === "once" && observation.outcome === "unavailable")
+            : observation.outcome === "met" || observation.outcome === "violated"), "Invalid outcome judgment");
         ensure(artifact.file === attemptId + "/evidence/" + operationId + ".judgment.json" &&
           /^[a-f0-9]{64}$/.test(artifact.sha256) && Number.isSafeInteger(artifact.bytes) && artifact.bytes > 0 &&
           !receipt.artifacts.some(a => a.file === artifact.file), "Invalid judgment artifact");
         spentMs += elapsed(event.elapsedMs);
+      }
+      if (event.type === "judged" && event.supplement) {
+        const accounting = totals(state.charges);
+        ensure(plan.recheck === "once" && !receipt.preliminary && event.uncertain && observation.outcome === "unavailable" &&
+          accounting.calls < plan.modelLimit!.maxCalls && (plan.modelLimit!.maxTokens === undefined ||
+            accounting.totalTokens < plan.modelLimit!.maxTokens) &&
+          plan.budget.totalMs - spentMs - plan.budget.reserveMs > 10000,
+          "Supplement requires an inconclusive review and available budget");
+        // The first opinion remains inspectable. Only another independent
+        // judgment is allowed next and the writer receives no new authority.
+        const pending = { ...receipt, preliminary: { review: event.review, artifact: event.artifact },
+          artifacts: [...receipt.artifacts, event.artifact] };
+        return { ...state, active: null, spentMs, phase: "ready",
+          receipts: [...state.receipts.slice(0, -1), pending] };
       }
       const updated = { ...receipt, review: event.review, artifacts: [...receipt.artifacts, event.artifact] };
       const uncertain = event.type === "judged" && event.uncertain;
