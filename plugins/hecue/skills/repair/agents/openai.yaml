@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:repair"
   short_description: "Fix a measured failure and retest the change"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:repair Find the smallest repair for the measured failure in my-task."
 policy:
   allow_implicit_invocation: false

@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:evidence"
   short_description: "Trace a verdict to its builds and observations"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:evidence Show the evidence behind my-task and explain what remains open."
 policy:
   allow_implicit_invocation: false

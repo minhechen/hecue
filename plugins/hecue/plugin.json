@@ -9,6 +9,8 @@
         "displayName": "hecue",
         "shortDescription": "Plan changes, fix issues and verify real-world outcomes",
         "longDescription": "Define what success looks like, check the original behavior and test a proposed change. Inspect the evidence for each result and see what still needs review.",
+        "logo": "./skills/hecue/assets/logo-02.png",
+        "composerIcon": "./skills/hecue/assets/avatar-20.png",
         "defaultPrompt": [
           "@hecue Fix the settings page so saved preferences survive a reload. Verify what a returning user sees.",
           "@hecue Find a case where a broken change could still pass our checks. Stop before editing.",

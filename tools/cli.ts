@@ -4,6 +4,7 @@ import { existsSync, lstatSync, realpathSync, mkdirSync, readFileSync } from "no
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { chromium } from "playwright";
 import { menu, selection } from "./actions.ts";
+import { appearance } from "./appearance.ts";
 import { route } from "./route.ts";
 import { dispatch } from "./runtime/dispatch.ts";
 import { schedule } from "./runtime/schedule.ts";
@@ -41,6 +42,8 @@ In a terminal, use hecue COMMAND with no chat prefix.
   doctor
   schema
   actions
+  appearance [01|02|03|04|05|20|reset|sync|--edit]
+  appearance [--assistant ID] [--skills ID]
   route ROOT "REQUEST" [--action NAME]
   dispatch ID [--action NAME] [--run [--proposal DIRECTORY]]
   scan ROOT "REQUEST"
@@ -74,6 +77,9 @@ In a terminal, use hecue COMMAND with no chat prefix.
   restore BUNDLE NEW_DIRECTORY
   migrate ID NEW_JOURNAL_DIRECTORY
 
+Appearance shows the active settings and paths. Use --edit for the local picker.
+01 to 05 select a logo. 20 selects the portrait. Defaults are assistant 20 and skills 02.
+Use sync after upgrading, then refresh the client from the personal source.
 Route is a read-only chat preview. Use --action auto when the client already consumed the selector.
 Dispatch previews an existing task. --run advances only approved work. Explicit actions narrow the scope.
 Use a fresh lowercase ID. Demo authorizes only an offline example and fixture repair.
@@ -114,6 +120,7 @@ function limits(args: string[], planning = false, judging = false) {
 }
 
 async function main([command, ...args]: string[]) {
+  if (command === "appearance") return appearance(args);
   if (command === "memory") return memoryCommand(home, args);
   const reviewAt = command === "task" ? args.indexOf("--outcome-review", 5) : -1;
   const outcome = reviewAt >= 0 ? args.splice(reviewAt, 3) : undefined;

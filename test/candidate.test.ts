@@ -23,6 +23,9 @@ test("candidate receipt binds new sources and the exact archive while excluding 
     ...["hecue", ...actionNames].flatMap(name => [
       `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
     ]),
+    ...actionNames.map(name => `plugins/hecue/skills/${name}/assets/icon.png`),
+    ...["appearance.html", "avatar-20.png", "logo-02.svg", "logo-01.png", "logo-02.png", "logo-03.png", "logo-04.png", "logo-05.png"]
+      .map(file => "plugins/hecue/skills/hecue/assets/" + file),
   ];
   for (const prefix of ["dist", "package"]) {
     for (const file of files) write(prefix + "/" + file, file);
@@ -50,6 +53,7 @@ test("candidate receipt binds new sources and the exact archive while excluding 
   write(".local/subdir/report.json", "changed");
   assert.notEqual(second, digest());
   for (const file of ["writer.mjs", "plugins/hecue/plugin.json",
+    "plugins/hecue/skills/hecue/assets/avatar-20.png", "plugins/hecue/skills/verify/assets/icon.png",
     "plugins/hecue/skills/scan/SKILL.md", "plugins/hecue/skills/deliver/agents/openai.yaml"]) {
     write("package/" + file, "changed");
     archive();

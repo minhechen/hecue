@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -25,7 +26,8 @@ test("each explicit plugin action has a distinct English menu entry and a matchi
     assert.ok(config.includes(`display_name: "${label}"`), name);
     assert.ok(config.includes(`short_description: "${description}"`), name);
     assert.ok(config.includes(`default_prompt: "$${label} `), name);
-    assert.doesNotMatch(config, /^\s*icon_(small|large):/m);
+    for (const size of ["small", "large"]) assert.ok(config.includes(`icon_${size}: "./assets/icon.png"`), name);
+    assert.deepEqual(readFileSync(join(root, name, "assets/icon.png")), readFileSync(join(root, "hecue/assets/logo-02.png")), name);
     assert.match(config, /^policy:\n  allow_implicit_invocation: false$/m);
     for (const guide of guides) assert.ok(guide.includes("`$" + label + "`"), name);
   }
@@ -69,7 +71,7 @@ test("the naming check covers the marketplace, plugin, skill and client prompts"
   }
 });
 
-test("the plugin and portable skill share a lowercase label and English summary with host defaults", () => {
+test("the catalog and skills share the brand mark while the assistant uses its portrait", () => {
   const plugin = "plugins/hecue";
   const skill = join(plugin, "skills/hecue");
   const ui = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")).extensions["com.openai"].interface;
@@ -87,7 +89,26 @@ test("the plugin and portable skill share a lowercase label and English summary 
   assert.ok(header);
   assert.equal(header.match(/^name: (.+)$/m)?.[1], ui.displayName);
   assert.equal(header.match(/^description: (.+)$/m)?.[1], ui.shortDescription);
-  assert.equal("logo" in ui, false);
-  assert.equal("composerIcon" in ui, false);
-  assert.doesNotMatch(config, /^\s*icon_(small|large):/m);
+  assert.equal(ui.logo, "./skills/hecue/assets/logo-02.png");
+  assert.equal(ui.composerIcon, "./skills/hecue/assets/avatar-20.png");
+  assert.equal(field("icon_small"), "./assets/logo-02.png");
+  assert.equal(field("icon_large"), field("icon_small"));
+  assert.equal(realpathSync(join(plugin, ui.logo)), realpathSync(join(skill, field("icon_small"))));
+});
+
+test("the six appearance IDs retain the original 512px artwork", () => {
+  const images = {
+    "logo-01.png": "673e1550c7c1b6b6718db367bdc726ff8bfa4aeb078d3d636b5b4b6623007adf",
+    "logo-02.png": "3d71db068188b4227f12e9df9bcda79c33bd94a08a23d26297bf56c368891d32",
+    "logo-03.png": "f4d220fa62b095e9af674759231be14b5ee63ad9d9f0b4b3447b4122cfd2a9b0",
+    "logo-04.png": "84d4056a6cada0bcf7b40b83f8033b6034978b5958f3512df729cf207ce0581b",
+    "logo-05.png": "746d7dcc4bc9b72d2448c05b6e599902803fa79213b44df2b1fa713411f385d5",
+    "avatar-20.png": "7a4263894b0f7a13d0923f85cd01437c5ffe4d79389a4eaf795b93561b52ec43",
+  };
+  for (const [name, sha256] of Object.entries(images)) {
+    const image = readFileSync(join("plugins/hecue/skills/hecue/assets", name));
+    assert.equal(image.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", name);
+    assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [512, 512], name);
+    assert.equal(createHash("sha256").update(image).digest("hex"), sha256, name);
+  }
 });

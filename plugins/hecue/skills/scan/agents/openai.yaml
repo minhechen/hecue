@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:scan"
   short_description: "Map project files and likely entry points"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:scan Map where this app saves user settings. Keep the scan read-only."
 policy:
   allow_implicit_invocation: false

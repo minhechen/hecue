@@ -1,3 +1,5 @@
+<img src="plugins/hecue/skills/hecue/assets/logo-02.png" width="64" height="64" alt="">
+
 # Hecue
 
 **Outcome-Driven Agent Framework**
@@ -16,7 +18,7 @@ Type shortcuts in lowercase. Select `@hecue` in the plugin picker and describe t
 
 The chat agent interprets the request and its limits. Hecue checks the project scope, permissions and task history before each operation. A useful answer tells you what happened before and after, what still works, and which claims lack evidence. For planning only, try “`$hecue:plan` How would you detect a successful download that saved the wrong file?”
 
-Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear.
+Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear. You can [personalize the icons](#personalize-client-icons) on this device.
 
 | Where you are | What to type | What makes it available |
 | --- | --- | --- |
@@ -84,6 +86,26 @@ codex plugin add hecue@hecue-local
 This updates your user configuration. Keep the source available. You can also install `hecue` from `hecue-local` in Plugins after registering the source. Restart the client and open a new chat. Look for `@hecue` in the plugin picker and `$hecue:plan` in the skill picker. Some clients also list the general skill as `hecue:hecue`. The plugin supplies instructions. It does not install Node, the CLI or a connection to your files.
 
 For another project, see [the private archive setup](tools/archive-readme.md#choose-hecue-in-chat). The project shortcuts depend on Git preserving symbolic links. The archive includes regular skill files for clients that require a copy.
+
+## Personalize client icons
+
+The catalog always uses the navy and mint Hecue logo (02). In Codex, `@hecue` defaults to the portrait (20). The general skill and all eight actions under `$hecue:` default to 02. You can choose a different image for each group.
+
+Run `node tools/cli.ts appearance --edit` and open the local URL within five minutes. Preview the icons, save your choices and expand **Use these icons in your client**. Saving creates a personal copy under `~/.config/hecue/appearance` or `$XDG_CONFIG_HOME/hecue/appearance`. Your checkout and client registrations stay unchanged.
+
+| After `node tools/cli.ts` | What happens |
+| --- | --- |
+| `appearance` | Show the current choices and paths without writing files. |
+| `appearance --assistant 04 --skills 03` | Set both groups separately. Omit either option to leave that group alone. |
+| `appearance 05` | Use one image everywhere the client supports it. Choose a logo from `01` through `05` or the portrait `20`. |
+| `appearance reset` | Restore the defaults at the same personal path. |
+| `appearance sync` | Refresh the personal copy after upgrading Hecue and keep your choices. |
+
+**Connect Codex once.** After saving, check `codex plugin marketplace list`. If `hecue-local` already points to the personal `marketplace` path, skip registration. If it points elsewhere, confirm you want to replace that source before running `codex plugin marketplace remove hecue-local`. Register the new source with `codex plugin marketplace add "<absolute marketplace path>"` using the path from `appearance`.
+
+**Refresh Codex after each change.** Run `codex plugin add hecue@hecue-local` even when the version stays the same. Restart the client and check both pickers in a new chat outside this checkout. A project skill may take precedence over the installed one.
+
+For a portable installation, link the reported `skill` directory where supported or copy it again after each change. Clients control how suggestions appear. The tested Cursor (Grok Build) picker used a built-in symbol and VS Code Copilot Chat showed text only. Both accepted `/hecue`. Claude Code installation files were checked separately. Its picker was not tested.
 
 ## Try the wrong-file example
 

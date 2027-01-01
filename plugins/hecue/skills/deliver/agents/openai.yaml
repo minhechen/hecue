@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:deliver"
   short_description: "Recheck a passing project and restore its files"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:deliver Check whether my-task is ready for local delivery."
 policy:
   allow_implicit_invocation: false

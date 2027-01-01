@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:verify"
   short_description: "Check a baseline or reproduce a saved result"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:verify Verify the saved bundle for my-task and flag missing evidence."
 policy:
   allow_implicit_invocation: false

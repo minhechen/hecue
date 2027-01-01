@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:gaps"
   short_description: "Find missing cases and weak acceptance checks"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:gaps Look for cases my-task could pass even if saving failed."
 policy:
   allow_implicit_invocation: false

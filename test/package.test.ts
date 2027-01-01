@@ -27,16 +27,21 @@ test("a private distribution exposes only a read-only report reader to a separat
   const skills = ["hecue", ...actionNames].flatMap(name => [
     `plugins/hecue/skills/${name}/SKILL.md`, `plugins/hecue/skills/${name}/agents/openai.yaml`,
   ]);
+  const assets = [
+    ...actionNames.map(name => `plugins/hecue/skills/${name}/assets/icon.png`),
+    ...["appearance.html", "avatar-20.png", "logo-02.svg", "logo-01.png", "logo-02.png", "logo-03.png", "logo-04.png", "logo-05.png"]
+      .map(file => "plugins/hecue/skills/hecue/assets/" + file),
+  ];
   for (const file of ["VERSION", "README.md", "LICENSE", "tools/sdk.ts", "tools/runtime/writer.ts",
-    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json", ...skills,
+    ".agents/plugins/marketplace.json", "plugins/hecue/plugin.json", ...skills, ...assets,
     "examples/web/poster/index.html", "examples/web/settings/index.html"]) copy(file);
   writeFileSync(join(root, "plugins/hecue/private.md"), "excluded");
   const unlisted = "plugins/hecue/skills/unlisted/SKILL.md";
   mkdirSync(dirname(join(root, unlisted)));
   writeFileSync(join(root, unlisted), "excluded");
-  const extra = "plugins/hecue/skills/hecue/assets/draft.png";
-  mkdirSync(dirname(join(root, extra)), { recursive: true });
-  writeFileSync(join(root, extra), "excluded");
+  const extra = ["plugins/hecue/skills/hecue/assets/draft.png", "plugins/hecue/skills/hecue/assets/selected.png",
+    "plugins/hecue/skills/scan/assets/appearance.json"];
+  for (const file of extra) writeFileSync(join(root, file), "excluded");
   writeFileSync(join(root, "tools/cli.ts"), 'console.log(new URL("./writer.mjs", import.meta.url).pathname)');
   writeFileSync(join(root, "examples/web/poster/local-only.txt"), "excluded");
   const result = pack();
@@ -44,9 +49,9 @@ test("a private distribution exposes only a read-only report reader to a separat
   assert.equal(existsSync(join(dist, "examples/web/poster/local-only.txt")), false);
   assert.equal(existsSync(join(dist, "plugins/hecue/private.md")), false);
   assert.equal(existsSync(join(dist, unlisted)), false);
-  assert.equal(existsSync(join(dist, extra)), false);
+  for (const file of extra) assert.equal(existsSync(join(dist, file)), false);
   const metadata = JSON.parse(readFileSync(join(dist, "package.json"), "utf8"));
-  for (const file of skills) {
+  for (const file of [...skills, ...assets]) {
     assert.ok(metadata.files.includes(file), file);
     assert.deepEqual(readFileSync(join(dist, file)), readFileSync(file), file);
   }

@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Appearance · Hecue</title>
+<link rel="icon" href="logo-02.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#f6f8fa, #0e141b);
+  --panel: light-dark(#fff, #171f29);
+  --ink: light-dark(#101f31, #eff5fc);
+  --muted: light-dark(#526173, #adbbcc);
+  --line: light-dark(#dee4ea, #344151);
+  --accent: light-dark(#007254, #58f0b4);
+  --tint: light-dark(#e8f8f2, #173b36);
+  --error: light-dark(#a82e2e, #ffa5a5);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+* { box-sizing: border-box }
+body { margin: 0 }
+main { margin: clamp(20px, 7vh, 72px) auto; width: min(950px, 94%) }
+header, .brand, footer, .result, .prompt, .choice, .buttons { display: flex; align-items: center; gap: 10px }
+header, footer { justify-content: space-between }
+.brand { font-size: 20px; letter-spacing: -.045em; font-weight: 650 }
+h1 { font-size: clamp(27px, 4vw, 34px); letter-spacing: -.04em; margin: 30px 0 2px }
+h2, legend { font-size: 17px; font-weight: 620; margin: 0; padding: 0; letter-spacing: -.02em }
+legend { width: 100% }
+legend span { float: right; font-size: 13px; line-height: 25px; font-weight: 500; letter-spacing: 0; color: var(--muted) }
+p, .muted, #status { margin: 0; color: var(--muted) }
+small, .muted, #status, .choices, details, .sample p { font-size: 13px }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 308px; gap: 18px; align-items: start; margin-top: 22px }
+form, aside { border: 1px solid var(--line); border-radius: 18px; padding: 23px; background: var(--panel); min-width: 0 }
+fieldset { border: none; min-width: 0; margin: 0; padding: 0 }
+fieldset p { font-size: 14px; margin: 2px 0 14px }
+hr { border: 0; border-top: 1px solid var(--line); margin: 23px 0 }
+.choices { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px }
+.choice {
+  flex-direction: column; position: relative; padding: 12px 0 9px; gap: 7px;
+  border-radius: 12px; border: 1px solid transparent; color: var(--muted); cursor: pointer;
+}
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: inherit; margin: 0 }
+.choice img { width: min(72%, 50px); height: auto }
+.choice:hover { background: var(--paper) }
+.choice:has(:checked) { background: var(--tint); border-color: var(--accent); color: var(--accent); font-weight: 600 }
+.choice:has(:checked)::after {
+  content: "✓"; pointer-events: none; position: absolute; top: -4px; right: -4px; width: 19px; height: 19px;
+  text-align: center; background: var(--accent); border-radius: 50%; color: var(--panel); font: bold 13px/19px system-ui;
+}
+.choice:has(:focus-visible), button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+.choice:has(:disabled), button:disabled { cursor: default }
+img[src="avatar-20.png"] { border-radius: 50% }
+footer { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 22px; flex-wrap: wrap }
+.buttons { margin-left: auto }
+button, summary { font: inherit; font-weight: 550; color: var(--ink); cursor: pointer }
+button { border: none; background: transparent; font-size: 14px; padding: 0 13px; min-height: 44px; border-radius: 10px }
+button:hover:enabled { background: var(--paper) }
+button:disabled { color: var(--muted) }
+#save { color: var(--panel); background: var(--accent) }
+#save:hover:enabled { filter: brightness(.91) }
+#save:disabled { background: var(--paper); color: var(--muted) }
+#status[data-state=error] { color: var(--error) }
+#status[data-state=saved] { color: var(--accent) }
+.sample { margin: 14px 0; font-size: 14px }
+.prompt, .result { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--paper) }
+.prompt { flex-wrap: wrap; gap: 6px }
+.mention {
+  display: inline-flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 3px 7px; font-weight: 550;
+}
+.sample p { margin: 14px 0 5px }
+.result img { flex-shrink: 0 }
+.result small { display: block; margin-top: 1px; color: var(--muted); line-height: 1.4 }
+details { margin: 17px 0; padding: 0 3px; overflow-wrap: anywhere }
+details p, details pre { margin: 10px 0 }
+summary { padding: 10px 0; font-size: 14px }
+pre, code { font: 13px/1.6 ui-monospace, Menlo, monospace }
+pre { white-space: pre-wrap; border-radius: 10px; border: 1px solid var(--line); padding: 12px; background: var(--panel) }
+@media (max-width: 940px) {
+  main { width: min(610px, 94%) }
+  .columns { grid-template-columns: minmax(0, 1fr) }
+  aside { grid-row: 1 }
+  .sample { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px }
+  .sample p { margin: 0; grid-row: 1 }
+}
+@media (max-width: 580px) {
+  h1 { margin-top: 18px }
+  .columns { gap: 12px; margin-top: 16px }
+  form, aside { padding: 16px }
+  .choices { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .choice { padding: 7px 0; gap: 4px }
+  .choice img { width: 40px }
+  .sample { grid-template-columns: minmax(0, 1fr); margin: 4px 0 10px }
+  .sample p { grid-row: auto }
+  .result, .prompt { padding: 7px 10px }
+  .result small { display: none }
+  .buttons { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: wrap }
+  button { padding: 0 9px }
+  #reset { padding-inline: 0 }
+}
+</style>
+<main>
+  <header>
+    <div class="brand"><img src="logo-02.png" alt="" width="34" height="34">Hecue</div>
+    <span class="muted">On this device</span>
+  </header>
+  <h1>Appearance</h1>
+  <p>Choose the icons you see in supported clients. The public Hecue logo stays the same.</p>
+  <div class="columns">
+    <form autocomplete="off">
+      <fieldset name="assistant" disabled>
+        <legend>Assistant <span aria-hidden="true"></span></legend>
+        <p>When you mention <code>@hecue</code> in chat</p>
+        <div class="choices"></div>
+      </fieldset>
+      <hr>
+      <fieldset name="skills" disabled>
+        <legend>Skills <span aria-hidden="true"></span></legend>
+        <p>For <code>$hecue</code> and every <code>$hecue:</code> action</p>
+        <div class="choices"></div>
+      </fieldset>
+      <footer>
+        <div id="status" role="status">Loading preferences…</div>
+        <div class="buttons">
+          <button id="reset" type="button" disabled>Restore defaults</button>
+          <button id="save" type="submit" disabled>Save changes</button>
+        </div>
+      </footer>
+    </form>
+    <aside aria-label="Live preview">
+      <h2>Preview</h2>
+      <div class="sample">
+        <p>Chat</p>
+        <div class="prompt">
+          <span class="mention"><img id="assistant" src="avatar-20.png" width="22" height="22" alt="">@hecue</span>
+          Check my changes
+        </div>
+        <p>Skill picker</p>
+        <div class="result">
+          <img id="skills" src="logo-02.png" width="20" height="20" alt="">
+          <div>hecue:plan<small>Define observable outcomes and acceptance checks</small></div>
+        </div>
+      </div>
+      <p class="muted">Some clients use one icon, a built-in symbol or text only.</p>
+    </aside>
+  </div>
+  <details id="setup">
+    <summary>Use these icons in your client</summary>
+    <p id="setup-hint">Save your preferences to create a personal plugin source on this device.</p>
+    <div id="instructions" hidden>
+      <p>For a new Codex setup, run the commands below. If <code>hecue-local</code> already points elsewhere,
+        verify its path first. To replace that source, run <code>codex plugin marketplace remove hecue-local</code>
+        before adding the personal one.</p>
+      <pre id="commands"></pre>
+      <p>For later changes, run only <code>codex plugin add hecue@hecue-local</code> to refresh cached icons.
+        Reload the client and open a new chat.</p>
+      <p>For clients that load a local skill, use this folder.</p>
+      <pre id="path"></pre>
+      <p>After upgrading Hecue, run <code>hecue appearance sync</code> to update the personal copy.</p>
+    </div>
+  </details>
+</main>
+<script>
+const choices = [
+  ["20", "Portrait"], ["01", "Navy gold"], ["02", "Navy mint"],
+  ["03", "Teal gold"], ["04", "Red gold"], ["05", "Red mint"]
+];
+const defaults = { assistant: "20", skills: "02" };
+const form = document.querySelector("form");
+const fields = Array.from(form.querySelectorAll("fieldset"));
+const statusLine = document.querySelector("#status");
+const save = document.querySelector("#save");
+const reset = document.querySelector("#reset");
+const setup = document.querySelector("#setup");
+const image = id => id === "20" ? "avatar-20.png" : "logo-" + id + ".png";
+const matches = (a, b) => a.assistant === b.assistant && a.skills === b.skills;
+let saved;
+let draft;
+
+for (const field of fields) {
+  for (const [id, label] of choices) {
+    const option = document.createElement("label");
+    option.className = "choice";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = field.name;
+    input.value = id;
+    input.setAttribute("aria-label", label + " " + id);
+    const icon = new Image(50, 50);
+    icon.alt = "";
+    icon.src = image(id);
+    option.append(input, icon, label);
+    field.querySelector(".choices").append(option);
+  }
+}
+
+function render(message, state = "") {
+  for (const field of fields) {
+    field.disabled = !saved || state === "saving";
+    if (!draft) continue;
+    for (const radio of field.querySelectorAll("input")) {
+      radio.checked = radio.value === draft[field.name];
+      if (radio.checked) field.querySelector("legend span").textContent = radio.getAttribute("aria-label");
+    }
+    document.getElementById(field.name).src = image(draft[field.name]);
+  }
+  reset.disabled = !draft || matches(draft, defaults) || state === "saving";
+  save.disabled = !saved || (saved.personal && matches(draft, saved)) || state === "saving";
+  save.textContent = state === "saving" ? "Saving…" : !saved?.personal && draft && matches(draft, defaults)
+    ? "Save defaults" : "Save changes";
+  statusLine.dataset.state = state;
+  statusLine.textContent = message || (matches(draft, saved) ? saved.personal ? "Saved on this device" : "Using defaults" : "Unsaved changes");
+}
+
+function showPreferences(data, justSaved) {
+  if (!fields.every(field => choices.some(([id]) => data[field.name] === id)) ||
+      typeof data.personal !== "boolean" || typeof data.marketplace !== "string" || typeof data.skill !== "string" ||
+      (justSaved && (!data.personal || !matches(data, draft)))) throw new Error();
+  saved = data;
+  draft = { assistant: data.assistant, skills: data.skills };
+  document.querySelector("#instructions").hidden = !data.personal;
+  if (data.personal) {
+    const quoted = "'" + data.marketplace.replaceAll("'", "'\\''") + "'";
+    document.querySelector("#commands").textContent =
+      "codex plugin marketplace add " + quoted + "\ncodex plugin add hecue@hecue-local";
+    document.querySelector("#path").textContent = data.skill;
+    document.querySelector("#setup-hint").textContent =
+      "Your personal source is ready. Connect it once, then refresh your client after each change.";
+  }
+  if (justSaved) setup.open = true;
+  render(justSaved ? "Saved locally. See setup below." : "", justSaved ? "saved" : "");
+}
+
+async function preferences(update) {
+  const options = { signal: AbortSignal.timeout(8000), cache: "no-store" };
+  if (update) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(draft);
+    render("Saving…", "saving");
+  }
+  try {
+    const result = await fetch("preferences", options);
+    const data = await result.json();
+    if (!result.ok) {
+      if (typeof data.error === "string" && data.error) return render(data.error, "error");
+      throw new Error();
+    }
+    showPreferences(data, update);
+  } catch {
+    render((update ? "Could not confirm the save." : "Could not load preferences.") +
+      " Reopen the editor with hecue appearance --edit.", "error");
+  }
+}
+
+form.addEventListener("change", event => {
+  draft[event.target.name] = event.target.value;
+  render();
+});
+reset.addEventListener("click", () => {
+  draft = { ...defaults };
+  render();
+});
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  if (!save.disabled) preferences(true);
+});
+preferences(false);
+</script>
+</html>

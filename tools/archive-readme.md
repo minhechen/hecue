@@ -1,3 +1,5 @@
+<img src="plugins/hecue/skills/hecue/assets/logo-02.png" width="64" height="64" alt="">
+
 # Hecue {{VERSION}}
 
 **Outcome-Driven Agent Framework**
@@ -31,7 +33,7 @@ Expect `my-task · PENDING`. Planning creates a task and copies the example into
 
 Type the shortcut in lowercase and choose `hecue` in the suggestions. Use one integration for your client. Installing the archive leaves client settings alone.
 
-Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear.
+Look for `hecue` with the English description “Plan changes, fix issues and verify real-world outcomes”. The skill follows your request language for replies and defaults to English when no language is clear. You can [personalize the icons](#personalize-client-icons) on this device.
 
 | Client | Shortcut | Project skill directory |
 | --- | --- | --- |
@@ -79,6 +81,26 @@ Try “`@hecue` My preferences disappear after a reload. Fix the save flow and c
 Use `./node_modules/.bin/hecue actions` for the full menu. After the quick start, `./node_modules/.bin/hecue dispatch my-task` previews the next step without running code. Expect a stop for approval. With an approved task, adding `--run` can continue the entire managed workflow and spend the remaining budget. Include `--action verify` to limit execution to the initial baseline. The `attempts` list records work done by this invocation. The `outcome` field separates passing checks, regressions, missing evidence and open reviews.
 
 Chat prefixes belong to the client. In the terminal use `./node_modules/.bin/hecue --help`. A selection grants no permission to run a project, transmit files or spend model calls.
+
+## Personalize client icons
+
+The catalog always uses the navy and mint Hecue logo (02). In Codex, `@hecue` defaults to the portrait (20). The general skill and all eight actions under `$hecue:` default to 02. You can choose a different image for each group.
+
+Run `./node_modules/.bin/hecue appearance --edit` and open the local URL within five minutes. Preview the icons, save your choices and expand **Use these icons in your client**. Saving creates a personal copy under `~/.config/hecue/appearance` or `$XDG_CONFIG_HOME/hecue/appearance`. Your checkout and client registrations stay unchanged.
+
+| After `./node_modules/.bin/hecue` | What happens |
+| --- | --- |
+| `appearance` | Show the current choices and paths without writing files. |
+| `appearance --assistant 04 --skills 03` | Set both groups separately. Omit either option to leave that group alone. |
+| `appearance 05` | Use one image everywhere the client supports it. Choose a logo from `01` through `05` or the portrait `20`. |
+| `appearance reset` | Restore the defaults at the same personal path. |
+| `appearance sync` | Refresh the personal copy after upgrading Hecue and keep your choices. |
+
+**Connect Codex once.** After saving, check `codex plugin marketplace list`. If `hecue-local` already points to the personal `marketplace` path, skip registration. If it points elsewhere, confirm you want to replace that source before running `codex plugin marketplace remove hecue-local`. Register the new source with `codex plugin marketplace add "<absolute marketplace path>"` using the path from `appearance`.
+
+**Refresh Codex after each change.** Run `codex plugin add hecue@hecue-local` even when the version stays the same. Restart the client and check both pickers in a new chat outside this checkout. A project skill may take precedence over the installed one.
+
+For a portable installation, link the reported `skill` directory where supported or copy it again after each change. Clients control how suggestions appear. The tested Cursor (Grok Build) picker used a built-in symbol and VS Code Copilot Chat showed text only. Both accepted `/hecue`. Claude Code installation files were checked separately. Its picker was not tested.
 
 ## Read a report with the SDK
 

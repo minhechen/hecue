@@ -18,11 +18,14 @@ const cache = join(stage, "cache");
 const deps = join(stage, "dependencies");
 const dist = resolve("dist");
 const binary = "@esbuild/" + process.platform + "-" + process.arch;
-const skillFiles = ["SKILL.md", "agents/openai.yaml"];
+const skillFiles = [
+  "SKILL.md", "agents/openai.yaml", "assets/appearance.html", "assets/avatar-20.png", "assets/logo-02.svg",
+  "assets/logo-01.png", "assets/logo-02.png", "assets/logo-03.png", "assets/logo-04.png", "assets/logo-05.png",
+];
 // Check the shipped plugin against the public picker entries independently of the build list.
 const actions = ["scan", "plan", "gaps", "repair", "verify", "challenge", "evidence", "deliver"];
 const actionFiles = actions.flatMap(name => [
-  `skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`,
+  `skills/${name}/SKILL.md`, `skills/${name}/agents/openai.yaml`, `skills/${name}/assets/icon.png`,
 ]);
 
 function checkActions(plugin) {
@@ -42,7 +45,35 @@ function checkSkill(folder) {
     assert.deepEqual(readFileSync(path), readFileSync(join("plugins/hecue/skills/hecue", file)), path);
   }
   const config = readFileSync(join(folder, "agents/openai.yaml"), "utf8");
-  assert.doesNotMatch(config, /^\s*icon_(small|large):/m);
+  for (const size of ["small", "large"]) assert.ok(config.includes(`icon_${size}: "./assets/logo-02.png"`));
+}
+
+// Verify the actual files a client would load, independent of the CLI's reported preferences.
+function checkAppearance(settings, assistant, skills) {
+  assert.equal(settings.personal, true);
+  assert.equal(settings.assistant, assistant);
+  assert.equal(settings.skills, skills);
+  const icon = id => readFileSync(join("plugins/hecue/skills/hecue/assets", id === "20" ? "avatar-20.png" : `logo-${id}.png`));
+  const catalog = JSON.parse(readFileSync(join(settings.marketplace, ".agents/plugins/marketplace.json"), "utf8"));
+  assert.equal(catalog.name, "hecue-local");
+  const plugin = join(settings.marketplace, catalog.plugins[0].source.path);
+  const ui = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")).extensions["com.openai"].interface;
+  assert.equal(ui.displayName, "hecue");
+  assert.deepEqual(readFileSync(join(plugin, ui.logo)), icon("02"));
+  assert.deepEqual(readFileSync(join(plugin, ui.composerIcon)), icon(assistant));
+  assert.equal(settings.skill, join(plugin, "skills/hecue"));
+  const expected = icon(skills);
+  for (const name of ["hecue", ...actions]) {
+    const folder = join(plugin, "skills", name);
+    const config = readFileSync(join(folder, "agents/openai.yaml"), "utf8");
+    const label = name === "hecue" ? name : "hecue:" + name;
+    assert.ok(config.includes(`display_name: "${label}"`));
+    for (const size of ["small", "large"]) {
+      const ref = config.match(new RegExp(`^  icon_${size}: "([^"]+)"$`, "m"))?.[1];
+      assert.ok(ref, label);
+      assert.deepEqual(readFileSync(join(folder, ref)), expected, label);
+    }
+  }
 }
 
 function run(command, args, input) {
@@ -142,15 +173,15 @@ try {
   assert.equal(descriptor.version, version);
   const ui = descriptor.extensions["com.openai"].interface;
   assert.equal(ui.displayName, entry.name);
-  assert.equal("logo" in ui, false);
-  assert.equal("composerIcon" in ui, false);
+  assert.equal(ui.logo, "./skills/hecue/assets/logo-02.png");
+  assert.equal(ui.composerIcon, "./skills/hecue/assets/avatar-20.png");
   assert.equal(catalog.interface.displayName, catalog.name);
   checkSkill(join(plugin, "skills", entry.name));
   checkActions(plugin);
   const skillDirs = [".agents", ".cursor", ".claude", ".github"];
   for (const dir of skillDirs) assert.ok(!existsSync(join(prefix, dir)), dir);
   const help = run(cli, ["--help"]);
-  for (const selector of ["$hecue", "@hecue", "/hecue", "$hecue:", "dispatch ID"]) assert.ok(help.includes(selector));
+  for (const selector of ["$hecue", "@hecue", "/hecue", "$hecue:", "dispatch ID", "appearance"]) assert.ok(help.includes(selector));
   const menu = JSON.parse(run(cli, ["actions"]));
   assert.deepEqual(menu.map(item => item.selector), actions.map(name => "$hecue:" + name));
   const selected = JSON.parse(run(cli, ["route", prefix, "$hecue:evidence Show the latest result."]));
@@ -166,7 +197,18 @@ try {
   }
   assert.deepEqual(route("$HECuE:PlAn " + request), route(request, "--action", "pLaN"));
   assert.equal(route("$HECUE:PlAn " + request, "--action", "REPAIR").kind, "conflict");
+  const appearance = (...args) => JSON.parse(run(cli, ["appearance", ...args]));
+  const initialIcons = appearance();
+  assert.equal(initialIcons.personal, false);
+  assert.equal(initialIcons.assistant, "20");
+  assert.equal(initialIcons.skills, "02");
   assert.equal(existsSync(join(cache, "config")), false);
+  checkAppearance(appearance("05"), "05", "05");
+  const savedIcons = appearance("--assistant", "01", "--skills", "20");
+  checkAppearance(savedIcons, "01", "20");
+  checkActions(plugin);
+  checkSkill(join(plugin, "skills/hecue"));
+  assert.deepEqual(JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")), descriptor);
   assert.equal(existsSync(tasks), false);
   const metadata = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
   assert.deepEqual(metadata.dependencies, { playwright: "1.61.1", esbuild: "0.27.4" });
@@ -240,6 +282,10 @@ try {
   uninstall();
   assert.ok(existsSync(database));
   install();
+  const restoredIcons = appearance();
+  assert.equal(restoredIcons.marketplace, savedIcons.marketplace);
+  checkAppearance(restoredIcons, "01", "20");
+  checkAppearance(appearance("reset"), "20", "02");
   const replay = () => JSON.parse(run(cli, ["replay", "my-task"]));
   assert.deepEqual(JSON.parse(run(cli, ["replay", "titles"])), planned);
   assert.deepEqual(JSON.parse(run(cli, ["replay", "normalize"])), requestTask);
@@ -312,4 +358,4 @@ try {
   rmSync(stage, { recursive: true, force: true });
 }
 assert.equal(existsSync(stage), false);
-console.log("Verified the private Hecue " + version + " archive, offline quick start, reinstall, replay, TypeScript SDK and cleanup.");
+console.log("Verified the private Hecue " + version + " archive, appearance preferences, offline quick start, reinstall, replay, TypeScript SDK and cleanup.");

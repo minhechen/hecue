@@ -1,6 +1,8 @@
 interface:
   display_name: "hecue:plan"
   short_description: "Define observable outcomes and acceptance checks"
+  icon_small: "./assets/icon.png"
+  icon_large: "./assets/icon.png"
   default_prompt: "$hecue:plan Plan checks for a saved setting that must survive a reload."
 policy:
   allow_implicit_invocation: false
