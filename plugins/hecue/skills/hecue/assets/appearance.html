@@ -134,7 +134,7 @@ pre { white-space: pre-wrap; border-radius: 10px; border: 1px solid var(--line);
       <div class="sample">
         <p>Chat</p>
         <div class="prompt">
-          <span class="mention"><img id="assistant" src="avatar-20.png" width="22" height="22" alt="">@hecue</span>
+          <span class="mention"><img id="assistant" src="logo-02.png" width="22" height="22" alt="">@hecue</span>
           Check my changes
         </div>
         <p>Skill picker</p>
@@ -164,10 +164,10 @@ pre { white-space: pre-wrap; border-radius: 10px; border: 1px solid var(--line);
 </main>
 <script>
 const choices = [
-  ["20", "Portrait"], ["01", "Navy gold"], ["02", "Navy mint"],
-  ["03", "Teal gold"], ["04", "Red gold"], ["05", "Red mint"]
+  ["02", "Navy mint"], ["01", "Navy gold"], ["03", "Teal gold"],
+  ["04", "Red gold"], ["05", "Red mint"], ["20", "Portrait"]
 ];
-const defaults = { assistant: "20", skills: "02" };
+const defaults = { assistant: "02", skills: "02" };
 const form = document.querySelector("form");
 const fields = Array.from(form.querySelectorAll("fieldset"));
 const statusLine = document.querySelector("#status");
@@ -207,21 +207,27 @@ function render(message, state = "") {
     document.getElementById(field.name).src = image(draft[field.name]);
   }
   reset.disabled = !draft || matches(draft, defaults) || state === "saving";
-  save.disabled = !saved || (saved.personal && matches(draft, saved)) || state === "saving";
+  const unchanged = saved && matches(draft, saved);
+  save.disabled = !saved || (saved.personal && !saved.needsSync && unchanged) || state === "saving";
   save.textContent = state === "saving" ? "Saving…" : !saved?.personal && draft && matches(draft, defaults)
     ? "Save defaults" : "Save changes";
   statusLine.dataset.state = state;
-  statusLine.textContent = message || (matches(draft, saved) ? saved.personal ? "Saved on this device" : "Using defaults" : "Unsaved changes");
+  if (message) statusLine.textContent = message;
+  else if (!unchanged) statusLine.textContent = "Unsaved changes";
+  else if (saved.needsSync) statusLine.textContent = "Save to use logo 02 for @hecue. To keep the portrait, choose Portrait under Assistant and save.";
+  else statusLine.textContent = saved.personal ? "Saved on this device" : "Using defaults";
 }
 
 function showPreferences(data, justSaved) {
   if (!fields.every(field => choices.some(([id]) => data[field.name] === id)) ||
       typeof data.personal !== "boolean" || typeof data.marketplace !== "string" || typeof data.skill !== "string" ||
-      (justSaved && (!data.personal || !matches(data, draft)))) throw new Error();
+      (justSaved && (!data.personal || data.needsSync || !matches(data, draft)))) throw new Error();
   saved = data;
   draft = { assistant: data.assistant, skills: data.skills };
-  document.querySelector("#instructions").hidden = !data.personal;
-  if (data.personal) {
+  document.querySelector("#instructions").hidden = !data.personal || data.needsSync === true;
+  if (data.needsSync) {
+    document.querySelector("#setup-hint").textContent = "Save your preferences to update your personal plugin source.";
+  } else if (data.personal) {
     const quoted = "'" + data.marketplace.replaceAll("'", "'\\''") + "'";
     document.querySelector("#commands").textContent =
       "codex plugin marketplace add " + quoted + "\ncodex plugin add hecue@hecue-local";

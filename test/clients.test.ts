@@ -71,7 +71,7 @@ test("the naming check covers the marketplace, plugin, skill and client prompts"
   }
 });
 
-test("the catalog and skills share the brand mark while the assistant uses its portrait", () => {
+test("the catalog, assistant and skills all default to logo 02", () => {
   const plugin = "plugins/hecue";
   const skill = join(plugin, "skills/hecue");
   const ui = JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")).extensions["com.openai"].interface;
@@ -90,7 +90,7 @@ test("the catalog and skills share the brand mark while the assistant uses its p
   assert.equal(header.match(/^name: (.+)$/m)?.[1], ui.displayName);
   assert.equal(header.match(/^description: (.+)$/m)?.[1], ui.shortDescription);
   assert.equal(ui.logo, "./skills/hecue/assets/logo-02.png");
-  assert.equal(ui.composerIcon, "./skills/hecue/assets/avatar-20.png");
+  assert.equal(ui.composerIcon, ui.logo);
   assert.equal(field("icon_small"), "./assets/logo-02.png");
   assert.equal(field("icon_large"), field("icon_small"));
   assert.equal(realpathSync(join(plugin, ui.logo)), realpathSync(join(skill, field("icon_small"))));

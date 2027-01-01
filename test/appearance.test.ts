@@ -31,7 +31,7 @@ test("reading defaults is passive and CLI sync creates only a personal client co
   const { home, config, run } = fixture(t);
   const initial = run();
   assert.equal(initial.personal, false);
-  assert.equal(initial.assistant, "20");
+  assert.equal(initial.assistant, "02");
   assert.equal(initial.skills, "02");
   assert.equal(existsSync(config), false);
   const cli = (...args: string[]) => JSON.parse(execFileSync(process.execPath,
@@ -51,6 +51,45 @@ test("reading defaults is passive and CLI sync creates only a personal client co
   assert.deepEqual(run("reset"), synced);
   assert.deepEqual(run(), synced);
   assert.deepEqual(readdirSync(home), ["config"]);
+});
+
+test("only an explicit assistant choice enables the portrait, which survives sync until reset", t => {
+  const { config, run } = fixture(t);
+  assert.throws(() => run("20"), /--assistant 20/);
+  assert.equal(existsSync(config), false);
+  const skills = run("--skills", "20");
+  const composer = () => JSON.parse(readFileSync(join(skills.marketplace, "plugins/hecue/plugin.json"), "utf8"))
+    .extensions["com.openai"].interface.composerIcon;
+  assert.equal(skills.assistant, "02");
+  assert.equal(composer(), "./skills/hecue/assets/logo-02.png");
+  const portrait = run("--assistant", "20");
+  assert.deepEqual(run("sync"), portrait);
+  assert.equal(run("--skills", "04").assistant, "20");
+  assert.equal(composer(), "./skills/hecue/assets/avatar-20.png");
+  assert.deepEqual(run("reset"), { ...skills, skills: "02" });
+  assert.equal(composer(), "./skills/hecue/assets/logo-02.png");
+});
+
+test("a legacy portrait requires a new opt-in while other icon preferences survive an upgrade", t => {
+  const { run } = fixture(t);
+  function legacy(assistant: string) {
+    const saved = run("--assistant", assistant, "--skills", "04");
+    const marker = join(saved.marketplace, ".hecue-appearance.json");
+    const state = JSON.parse(readFileSync(marker, "utf8"));
+    writeFileSync(marker, JSON.stringify({ ...state, format: 1 }));
+    return { saved, marker };
+  }
+  const { saved, marker } = legacy("20");
+  const updated = { ...saved, assistant: "02" };
+  assert.deepEqual(run(), { ...updated, needsSync: true });
+  assert.equal(JSON.parse(readFileSync(marker, "utf8")).format, 1);
+  assert.deepEqual(run("sync"), updated);
+  assert.equal(JSON.parse(readFileSync(marker, "utf8")).format, 2);
+  legacy("20");
+  assert.deepEqual(run("--assistant", "20"), saved);
+  assert.deepEqual(run("sync"), saved);
+  const customized = legacy("03");
+  assert.deepEqual(run("sync"), customized.saved);
 });
 
 test("invalid choices and duplicate settings leave no partial preferences", t => {

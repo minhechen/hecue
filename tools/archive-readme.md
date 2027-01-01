@@ -84,7 +84,7 @@ Chat prefixes belong to the client. In the terminal use `./node_modules/.bin/hec
 
 ## Personalize client icons
 
-The catalog always uses the navy and mint Hecue logo (02). In Codex, `@hecue` defaults to the portrait (20). The general skill and all eight actions under `$hecue:` default to 02. You can choose a different image for each group.
+The catalog, `@hecue`, the general skill and all eight actions under `$hecue:` start with the navy and mint Hecue logo (02). The catalog always keeps 02. To use the portrait for `@hecue`, select **Portrait** under **Assistant** and save. Changing **Skills** alone leaves the assistant icon unchanged.
 
 Run `./node_modules/.bin/hecue appearance --edit` and open the local URL within five minutes. Preview the icons, save your choices and expand **Use these icons in your client**. Saving creates a personal copy under `~/.config/hecue/appearance` or `$XDG_CONFIG_HOME/hecue/appearance`. Your checkout and client registrations stay unchanged.
 
@@ -92,9 +92,12 @@ Run `./node_modules/.bin/hecue appearance --edit` and open the local URL within 
 | --- | --- |
 | `appearance` | Show the current choices and paths without writing files. |
 | `appearance --assistant 04 --skills 03` | Set both groups separately. Omit either option to leave that group alone. |
-| `appearance 05` | Use one image everywhere the client supports it. Choose a logo from `01` through `05` or the portrait `20`. |
+| `appearance --assistant 20` | Use the portrait for `@hecue` only. Use `--assistant 02` to switch back. |
+| `appearance 05` | Use the same logo for both groups. Choose `01` through `05`. Select portrait `20` separately with `--assistant` or `--skills`. |
 | `appearance reset` | Restore the defaults at the same personal path. |
 | `appearance sync` | Refresh the personal copy after upgrading Hecue and keep your choices. |
+
+**Upgrading from the portrait default?** Earlier copies saved the portrait even when you left the assistant untouched. If `appearance` reports `needsSync`, run `appearance sync` to apply 02 or `appearance --assistant 20` to keep the portrait. Future syncs remember that choice.
 
 **Connect Codex once.** After saving, check `codex plugin marketplace list`. If `hecue-local` already points to the personal `marketplace` path, skip registration. If it points elsewhere, confirm you want to replace that source before running `codex plugin marketplace remove hecue-local`. Register the new source with `codex plugin marketplace add "<absolute marketplace path>"` using the path from `appearance`.
 

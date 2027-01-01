@@ -42,7 +42,7 @@ In a terminal, use hecue COMMAND with no chat prefix.
   doctor
   schema
   actions
-  appearance [01|02|03|04|05|20|reset|sync|--edit]
+  appearance [01|02|03|04|05|reset|sync|--edit]
   appearance [--assistant ID] [--skills ID]
   route ROOT "REQUEST" [--action NAME]
   dispatch ID [--action NAME] [--run [--proposal DIRECTORY]]
@@ -77,8 +77,9 @@ In a terminal, use hecue COMMAND with no chat prefix.
   restore BUNDLE NEW_DIRECTORY
   migrate ID NEW_JOURNAL_DIRECTORY
 
-Appearance shows the active settings and paths. Use --edit for the local picker.
-01 to 05 select a logo. 20 selects the portrait. Defaults are assistant 20 and skills 02.
+Appearance shows local preferences and paths. Use --edit for the local picker.
+Both groups default to logo 02. Use 01 to 05 for logos or --assistant 20 for the portrait.
+If needsSync is true, save or sync to replace the old assistant default with 02.
 Use sync after upgrading, then refresh the client from the personal source.
 Route is a read-only chat preview. Use --action auto when the client already consumed the selector.
 Dispatch previews an existing task. --run advances only approved work. Explicit actions narrow the scope.

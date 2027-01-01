@@ -133,15 +133,17 @@ try {
   mkdirSync(cwd);
   mkdirSync(env.CODEX_HOME);
   assert.equal(install("marketplace", "add", source).marketplaceName, "hecue-local");
-  const original = await checkInstallation(source, "20", "02");
+  const original = await checkInstallation(source, "02", "02");
 
   // Register the personal source once. Reinstall after each change because
   // Codex caches the skill icons even when the version is unchanged.
   let marketplace;
-  const choices = [["01", "20"], ["02", "01"], ["03", "05"], ["04", "03"], ["05", "04"]];
-  for (const [assistant, skills] of choices) {
-    const saved = appearance("--assistant", assistant, "--skills", skills);
+  const choices = [];
+  async function checkChange(assistant, skills, ...args) {
+    const saved = appearance(...args);
     assert.ok(saved.personal);
+    assert.equal(saved.assistant, assistant);
+    assert.equal(saved.skills, skills);
     if (!marketplace) {
       marketplace = saved.marketplace;
       assert.ok(realpathSync(marketplace).startsWith(realpathSync(env.XDG_CONFIG_HOME) + sep));
@@ -152,13 +154,20 @@ try {
     }
     assert.equal(saved.marketplace, marketplace);
     assert.deepEqual(await checkInstallation(marketplace, assistant, skills), original);
+    choices.push([assistant, skills]);
   }
+  // A portrait on the skills must never opt the assistant into using one.
+  await checkChange("02", "20", "--skills", "20");
+  for (const [assistant, skills] of [["01", "01"], ["03", "05"], ["04", "03"], ["05", "04"]]) {
+    await checkChange(assistant, skills, "--assistant", assistant, "--skills", skills);
+  }
+  await checkChange("20", "04", "--assistant", "20");
   const persisted = appearance();
-  assert.equal(persisted.assistant, "05");
+  assert.equal(persisted.assistant, "20");
   assert.equal(persisted.skills, "04");
   appearance("reset");
-  assert.deepEqual(await checkInstallation(marketplace, "20", "02"), original);
-  console.log(JSON.stringify({ ...original, appearance: { choices, reset: ["20", "02"] } }));
+  assert.deepEqual(await checkInstallation(marketplace, "02", "02"), original);
+  console.log(JSON.stringify({ ...original, appearance: { choices, reset: ["02", "02"] } }));
 } finally {
   rmSync(home, { recursive: true, force: true });
 }

@@ -174,7 +174,7 @@ try {
   const ui = descriptor.extensions["com.openai"].interface;
   assert.equal(ui.displayName, entry.name);
   assert.equal(ui.logo, "./skills/hecue/assets/logo-02.png");
-  assert.equal(ui.composerIcon, "./skills/hecue/assets/avatar-20.png");
+  assert.equal(ui.composerIcon, ui.logo);
   assert.equal(catalog.interface.displayName, catalog.name);
   checkSkill(join(plugin, "skills", entry.name));
   checkActions(plugin);
@@ -200,12 +200,14 @@ try {
   const appearance = (...args) => JSON.parse(run(cli, ["appearance", ...args]));
   const initialIcons = appearance();
   assert.equal(initialIcons.personal, false);
-  assert.equal(initialIcons.assistant, "20");
+  assert.equal(initialIcons.assistant, "02");
   assert.equal(initialIcons.skills, "02");
   assert.equal(existsSync(join(cache, "config")), false);
+  checkAppearance(appearance("--skills", "20"), "02", "20");
   checkAppearance(appearance("05"), "05", "05");
-  const savedIcons = appearance("--assistant", "01", "--skills", "20");
-  checkAppearance(savedIcons, "01", "20");
+  checkAppearance(appearance("--assistant", "01", "--skills", "03"), "01", "03");
+  const savedIcons = appearance("--assistant", "20");
+  checkAppearance(savedIcons, "20", "03");
   checkActions(plugin);
   checkSkill(join(plugin, "skills/hecue"));
   assert.deepEqual(JSON.parse(readFileSync(join(plugin, "plugin.json"), "utf8")), descriptor);
@@ -284,8 +286,9 @@ try {
   install();
   const restoredIcons = appearance();
   assert.equal(restoredIcons.marketplace, savedIcons.marketplace);
-  checkAppearance(restoredIcons, "01", "20");
-  checkAppearance(appearance("reset"), "20", "02");
+  checkAppearance(restoredIcons, "20", "03");
+  checkAppearance(appearance("sync"), "20", "03");
+  checkAppearance(appearance("reset"), "02", "02");
   const replay = () => JSON.parse(run(cli, ["replay", "my-task"]));
   assert.deepEqual(JSON.parse(run(cli, ["replay", "titles"])), planned);
   assert.deepEqual(JSON.parse(run(cli, ["replay", "normalize"])), requestTask);

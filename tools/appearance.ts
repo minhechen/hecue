@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { actionNames } from "./actions.ts";
 
 const ids = ["01", "02", "03", "04", "05", "20"];
-const defaults = { assistant: "20", skills: "02" };
+const defaults = { assistant: "02", skills: "02" };
 type Choices = typeof defaults;
 const source = import.meta.url.endsWith(".ts") ? join(import.meta.dirname, "..") : import.meta.dirname;
 const plugin = "plugins/hecue";
@@ -17,7 +17,7 @@ const assets = skill + "/assets";
 const image = (id: string) => (id === "20" ? "avatar-" : "logo-") + id + ".png";
 const images = ids.map(image);
 const marker = ".hecue-appearance.json";
-const usage = "Usage: hecue appearance [01|02|03|04|05|20|reset|sync|--edit] or appearance [--assistant ID] [--skills ID]";
+const usage = "Usage: hecue appearance [01|02|03|04|05|reset|sync|--edit] or appearance [--assistant ID] [--skills ID]";
 
 function settingsDirectory() {
   const base = process.env.XDG_CONFIG_HOME;
@@ -62,10 +62,14 @@ function preferences() {
     throw new Error("Unrecognized appearance directory. Move it aside before saving a personal copy.");
   }
   const state = JSON.parse(readFileSync(record, "utf8"));
-  if (state?.format !== 1 || !valid(state.choices) || state.digest !== fingerprint(root, state.choices)) {
+  if ((state?.format !== 1 && state?.format !== 2) || !valid(state.choices) || state.digest !== fingerprint(root, state.choices)) {
     throw new Error("The personal Hecue copy changed. Back up your edits and move the copy aside before saving.");
   }
-  return { assistant: state.choices.assistant as string, skills: state.choices.skills as string,
+  // Format 1 saved the portrait even when only the skills were customized.
+  // Reads stay passive. The next save or sync applies the new default.
+  const choices: Choices = state.choices;
+  const inherited = state.format === 1 && choices.assistant === "20";
+  return { ...choices, ...(inherited ? { assistant: defaults.assistant, needsSync: true } : {}),
     personal: true, marketplace: root, skill: join(root, skill) };
 }
 
@@ -89,7 +93,7 @@ function generate(root: string, choices: Choices) {
     write(dir + "/SKILL.md", read(dir + "/SKILL.md"));
     write(config, read(config).toString().replace(/^(  icon_(?:small|large): )".+"$/gm, '$1"./assets/' + local + '"'));
   }
-  write(marker, JSON.stringify({ format: 1, choices, digest: fingerprint(root, choices) }) + "\n");
+  write(marker, JSON.stringify({ format: 2, choices, digest: fingerprint(root, choices) }) + "\n");
 }
 
 // Keep one stable registration path across saves and upgrades. Build the whole
@@ -181,6 +185,7 @@ export function appearance(args: string[]) {
     if (value === "--edit") return edit();
     if (value === "reset") return save(defaults);
     if (value === "sync") return save({});
+    if (value === "20") throw new Error("Choose where to use the portrait with --assistant 20 or --skills 20.");
     if (ids.includes(value)) return save({ assistant: value, skills: value });
   }
   const update: Partial<Choices> = {};
